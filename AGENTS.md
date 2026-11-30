@@ -59,8 +59,8 @@ does not carry over. Read it for Soroban and OZ mechanics only.
   `stellar contract build && npm run build:clients` first. `e2e/` runs
   Playwright separately. CI runs `cargo test --locked` on every pull request
   except one that changes only Markdown files outside `docs/evidence/`: that
-  one skips the Rust and local-network jobs. The secret scan runs on every pull
-  request.
+  one skips the Rust and local-network jobs. The secret scan runs on pull
+  requests and on pushes.
 - **Toolchain:** `nix develop` provides it, or rustup honours
   `rust-toolchain.toml`.
 
