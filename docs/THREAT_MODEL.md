@@ -433,9 +433,11 @@ the oracle directly.
   `share_token`, `asset`, `wind_down` and `oracle` reads all succeed; no
   wind-down is active; the oracle reports `Valid`; the oracle's own reads
   succeed and the converted price is above zero; and, for `price(asset, ts)`
-  only, `ts` falls inside `[attested_at, attested_at + freshness_duration)`
-  and is not later than the current ledger time. Any failed read, anywhere in
-  that chain, answers `None` rather than a stale or wrong price. Upgrading the
+  only, `ts` is no earlier than `attested_at` and not later than the current
+  ledger time. `price` keeps no window of its own: the oracle ends a report
+  at its stored expiry by leaving `Valid`, so a shorter `freshness_duration`
+  does not cut a standing report short. Any failed read, anywhere in that
+  chain, answers `None` rather than a stale or wrong price. Upgrading the
   feed goes through the vault's timelock and is signed by the vault's current
   `governance()`. The feed follows an oracle swap on its own: it reads
   `vault.oracle()` fresh on every call, so the vault's own timing of the swap
@@ -443,9 +445,10 @@ the oracle directly.
 - **Residual:** A vault pause and a proposed wind-down keep the price: both
   hold the vault's own operations, not the feed's reads, so `lastprice`
   answers through either. `resolution()` is the oracle's current
-  `freshness_duration`, which moves when governance changes the window or
-  swaps the oracle; a caller that reads it once and keeps it can be wrong
-  after such a change, which SEP-40's own text does not anticipate. Whoever
+  `freshness_duration`, the longest life of a report accepted under it,
+  which moves when governance changes the window or swaps the oracle; a
+  caller that reads it once and keeps it can be wrong after such a change,
+  which SEP-40's own text does not anticipate. Whoever
   holds the vault's governance also upgrades the feed, and a vault admin
   hand-over moves that power at once, with no delay of the feed's own. `base()`
   and `assets()` fail outright, rather than answering `None`, once the vault
@@ -464,9 +467,14 @@ the oracle directly.
   `an_active_wind_down_gives_no_price`,
   `a_proposed_wind_down_or_a_vault_pause_keeps_the_price`,
   `a_failing_read_gives_no_price`, `a_time_after_the_ledger_gives_no_price`,
-  `price_answers_inside_the_reports_window_only` and
+  `price_answers_from_the_reports_time_onward`,
+  `a_shorter_freshness_window_keeps_the_price_of_a_valid_report`,
+  `a_report_is_quoted_for_as_long_as_the_oracle_is_valid` and
   `the_feed_follows_an_oracle_swap` in
   [`sep40-feed/src/test/quotes.rs`](../contracts/sep40-feed/src/test/quotes.rs);
+  `a_shorter_freshness_window_keeps_the_standing_reports_price` and
+  `the_quote_ends_when_the_report_expires` in
+  [`sep40-feed/src/test/kit.rs`](../contracts/sep40-feed/src/test/kit.rs);
   `only_the_vaults_governance_proposes_cancels_and_applies` and
   `the_feed_follows_a_governance_hand_over_on_the_vault` in
   [`sep40-feed/src/test/timelock.rs`](../contracts/sep40-feed/src/test/timelock.rs).
