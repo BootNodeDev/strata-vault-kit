@@ -443,6 +443,16 @@ const renderVaultPreview = (
 const settlePreparation = () =>
 	act(() => new Promise<void>((resolve) => setTimeout(resolve, 700)))
 
+// Types and presses in one turn, so the delayed preparation cannot run first.
+const pressSubscribeWith = async (amount: string) => {
+	const input = await screen.findByRole("textbox", {
+		name: "Amount to subscribe",
+	})
+	const subscribe = await screen.findByRole("button", { name: "Subscribe" })
+	fireEvent.change(input, { target: { value: amount } })
+	fireEvent.click(subscribe)
+}
+
 describe("VaultPreview", () => {
 	it("renders the action panel in the side column", () => {
 		renderVaultPreview()
@@ -974,6 +984,12 @@ describe("VaultPreview", () => {
 		const gate = new Promise<void>((resolve) => {
 			resolveSend = resolve
 		})
+		// Later calls are the page simulating the amount still typed; none may be sent.
+		const sendAgain = vi.fn()
+		requestDepositMock.mockImplementation(async () => ({
+			simulation: undefined,
+			signAndSend: sendAgain,
+		}))
 		requestDepositMock.mockImplementationOnce(
 			async ({ amount }: { amount: bigint }) => ({
 				simulation: undefined,
@@ -996,11 +1012,7 @@ describe("VaultPreview", () => {
 			}),
 		)
 		renderVaultPreview(connectedWallet)
-		const input = await screen.findByRole("textbox", {
-			name: "Amount to subscribe",
-		})
-		fireEvent.change(input, { target: { value: "150" } })
-		fireEvent.click(await screen.findByRole("button", { name: "Subscribe" }))
+		await pressSubscribeWith("150")
 
 		expect(
 			await screen.findByRole("heading", { name: "Sending your request" }),
@@ -1014,7 +1026,7 @@ describe("VaultPreview", () => {
 		fireEvent.click(await screen.findByRole("tab", { name: /^Waiting/ }))
 		expect(await screen.findByText("Subscription")).toBeTruthy()
 		expect(screen.getByText("150.00 USDC")).toBeTruthy()
-		expect(requestDepositMock).toHaveBeenCalledTimes(1)
+		expect(sendAgain).not.toHaveBeenCalled()
 		expect(screen.queryByRole("dialog")).toBeNull()
 	})
 
@@ -1045,11 +1057,7 @@ describe("VaultPreview", () => {
 			}),
 		)
 		renderVaultPreview(connectedWallet)
-		const input = await screen.findByRole("textbox", {
-			name: "Amount to subscribe",
-		})
-		fireEvent.change(input, { target: { value: "150" } })
-		fireEvent.click(await screen.findByRole("button", { name: "Subscribe" }))
+		await pressSubscribeWith("150")
 
 		expect(
 			await screen.findByRole("heading", { name: "Sending your request" }),
