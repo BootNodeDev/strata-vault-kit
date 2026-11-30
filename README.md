@@ -459,6 +459,17 @@ npm run test        # stops and names any client that is missing
 npm run typecheck   # app, app-lib and the harness
 ```
 
+### Building the dApp
+
+The dApp signs for the network in the `PUBLIC_STELLAR_*` variables, read from
+`app/.env` or the shell, and for the local network when they are unset. Its
+contract ids come from `environments.toml`, for the environment named by
+`ADDRESSES_ENV`: `staging` (testnet) by default, `development` for a local
+network. The build reads `ADDRESSES_ENV` from the shell only, never from
+`app/.env`, so set it on the command line or in the host's build settings. When
+`PUBLIC_STELLAR_NETWORK_PASSPHRASE` differs from that environment's network
+passphrase, the build and the dev server stop and name both.
+
 ### Integration & On-Chain Tests
 
 From a fresh clone to a vault set deployed on a local network. Run these inside

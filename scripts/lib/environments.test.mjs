@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { contractIds, networkOf, selectedEnvironment } from "./environments.mjs"
+import {
+	addressesModule,
+	contractIds,
+	networkOf,
+	selectedEnvironment,
+} from "./environments.mjs"
 
 const toml = `
 [staging.network]
@@ -93,6 +100,18 @@ describe("contractIds", () => {
 		}
 		expect(() => contractIds(toml, "development", resolveAlias)).toThrow(
 			/alias 'asset' for \[development\.contracts\].*no contract found with alias 'asset'/,
+		)
+	})
+})
+
+describe("addressesModule", () => {
+	it("the generated addresses carry their network's passphrase", () => {
+		const repoToml = readFileSync(
+			resolve(import.meta.dirname, "../../environments.toml"),
+			"utf8",
+		)
+		expect(addressesModule(repoToml, "development", [])).toContain(
+			'passphrase: "Standalone Network ; February 2017"',
 		)
 	})
 })

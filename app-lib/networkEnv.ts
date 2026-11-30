@@ -37,3 +37,13 @@ export function parseNetworkEnv(
 		`Invalid Stellar network configuration: ${invalid.join(", ")}`,
 	)
 }
+
+export function assertSameNetwork(
+	envPassphrase: string,
+	addresses: { environment: string; passphrase: string },
+): void {
+	if (envPassphrase === addresses.passphrase) return
+	throw new Error(
+		`PUBLIC_STELLAR_NETWORK_PASSPHRASE is "${envPassphrase}" but the contract addresses are for "${addresses.passphrase}" (ADDRESSES_ENV=${addresses.environment})`,
+	)
+}
