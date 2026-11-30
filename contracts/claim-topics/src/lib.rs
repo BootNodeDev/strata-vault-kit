@@ -543,6 +543,13 @@ impl ClaimTopicsAndIssuers for ClaimTopics {
         strata_storage::bump_instance(e);
         storage::update_issuer_claim_topics(e, &trusted_issuer, &claim_topics);
     }
+
+    /// The required topics, each with the issuers trusted for it. Every
+    /// verification reads them, so the call extends the instance.
+    fn get_claim_topics_and_issuers(e: &Env) -> Map<u32, Vec<Address>> {
+        strata_storage::bump_instance(e);
+        storage::get_claim_topics_and_issuers(e)
+    }
 }
 
 #[cfg(test)]

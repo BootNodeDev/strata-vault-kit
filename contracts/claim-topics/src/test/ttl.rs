@@ -1,8 +1,10 @@
-//! A new topic or issuer entry gets its full TTL in the call that creates it.
+//! A new topic or issuer entry gets its full TTL in the call that creates it,
+//! and reading the topics and issuers renews the instance.
 
 use soroban_sdk::{
+    map,
     testutils::{storage::Persistent as _, Ledger as _},
-    Address, Env, IntoVal, Val,
+    vec, Address, Env, IntoVal, Val,
 };
 use stellar_tokens::rwa::identity_verification::claim_topics_and_issuers::{
     storage::ClaimTopicsAndIssuersStorageKey as Key, CLAIMS_EXTEND_AMOUNT, ISSUERS_EXTEND_AMOUNT,
@@ -49,6 +51,22 @@ fn setup<'a>() -> Fixture<'a> {
     f.e.ledger()
         .set_min_persistent_entry_ttl(TESTNET_MIN_PERSISTENT_TTL);
     f
+}
+
+#[test]
+fn reading_the_topics_and_issuers_extends_the_instance() {
+    let f = setup();
+    let issuer = f.kit_issuer();
+    f.topics.add_claim_topic(&KYC, &f.admin);
+    f.topics
+        .add_trusted_issuer(&issuer, &topics(&f.e, &[KYC]), &f.admin);
+
+    f.restores_the_instance(|| {
+        assert_eq!(
+            f.topics.get_claim_topics_and_issuers(),
+            map![&f.e, (KYC, vec![&f.e, issuer.clone()])]
+        );
+    });
 }
 
 #[test]
