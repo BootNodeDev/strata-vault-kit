@@ -360,8 +360,9 @@ impl FungibleToken for ShareToken {
     /// # Arguments
     ///
     /// * `from` - The sender.
-    /// * `to` - The receiver. A muxed address is accepted; the event leaves
-    ///   out its id.
+    /// * `to` - The receiver. A muxed address credits its base address and
+    ///   publishes `MuxedTransfer` with the id, which the sender chooses and
+    ///   nothing verifies.
     /// * `amount` - Share base units.
     ///
     /// # Errors
@@ -379,7 +380,7 @@ impl FungibleToken for ShareToken {
     ///
     /// # Events
     ///
-    /// * `Transfer`
+    /// * `Transfer`, or `MuxedTransfer` for a muxed `to`
     ///
     /// # Authorization
     ///

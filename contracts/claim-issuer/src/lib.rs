@@ -80,14 +80,19 @@ impl ClaimIssuerContract {
         strata_storage::get_instance(e, &DataKey::Owner).expect("constructed")
     }
 
-    /// Allows an Ed25519 key to sign claims on a topic. The registry must list
-    /// this issuer for the topic. Only the owner may call it.
+    /// Allows an Ed25519 key to sign claims on a topic. The owner names a
+    /// topics contract (`registry`), and the issuer only asks it whether it
+    /// lists this issuer for the topic. The issuer then accepts the key on that
+    /// topic whichever verifier asks. A verifier asks only the issuers its own
+    /// topics contract lists for the topic. Only the owner may call it.
     pub fn allow_key(e: &Env, public_key: Bytes, registry: Address, claim_topic: u32) {
         Self::owner(e).require_auth();
         allow_key(e, &public_key, &registry, ED25519_SCHEME, claim_topic);
     }
 
-    /// Stops a key from signing claims on a topic. Only the owner may call it.
+    /// Removes a key's allowance on a topic under one registry. The key stops
+    /// signing claims on that topic only once it has been removed under every
+    /// registry it was allowed under for the topic. Only the owner may call it.
     pub fn remove_key(e: &Env, public_key: Bytes, registry: Address, claim_topic: u32) {
         Self::owner(e).require_auth();
         remove_key(e, &public_key, &registry, ED25519_SCHEME, claim_topic);

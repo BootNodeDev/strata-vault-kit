@@ -205,6 +205,26 @@ fn a_key_not_allowed_for_the_topic_is_refused() {
 }
 
 #[test]
+fn a_key_allowed_under_two_registries_signs_until_removed_from_both() {
+    let f = fixture();
+    let key = public_key(&f.e, &f.key);
+    let second = f.e.register(TopicsDouble, ());
+    f.issuer.allow_key(&key, &second, &TOPIC);
+    let data = f.claim_data(NOW, NOW + 100);
+    let sig = f.sign(&f.key, &data);
+
+    f.issuer.remove_key(&key, &f.registry, &TOPIC);
+    assert_eq!(f.check(ED25519_SCHEME, &sig, &data), Ok(()));
+
+    f.issuer.remove_key(&key, &second, &TOPIC);
+    let error = f.check(ED25519_SCHEME, &sig, &data).unwrap_err();
+    assert_eq!(
+        contract_code(&error),
+        Some(ClaimIssuerContractError::KeyNotAllowed as u32)
+    );
+}
+
+#[test]
 fn another_scheme_is_refused() {
     let f = fixture();
     let data = f.claim_data(NOW, NOW + 100);
