@@ -518,6 +518,12 @@ lists the powers that act at once.
   so both confirm the case. Threats:
   [R9](./THREAT_MODEL.md#r9-compliance-compromised),
   [R10](./THREAT_MODEL.md#r10-compliance-and-governance-move-a-holders-shares-together).
+- **Muxed ids:** a `transfer` to a muxed address credits its base address,
+  and its event is `MuxedTransfer`, under the same `transfer` topic. The
+  event's data is then a map with `to_muxed_id` and `amount`, not a bare
+  amount. The sender chooses that id and nothing verifies it, so an indexer
+  treats it as a number chosen by the sender, never as a holder. Compliance's
+  records name the base address.
 
 ### P12. The token's rules or verifier change
 

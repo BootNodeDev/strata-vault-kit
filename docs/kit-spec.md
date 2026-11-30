@@ -326,7 +326,7 @@ The output must show `"executable": { "wasm": "<hash>" }`, where `<hash>` is wha
 **Replacing an issuer.**
 
 1. Propose `AddTrustedIssuer(new, topics)` and `RemoveTrustedIssuer(old)` together.
-2. Once the delay has run, apply the addition first. The new provider then allows its key (`allow_key`, which needs the issuer trusted for the topic), signs claims for the holders the old issuer served, and the holders add them (`add_claim`).
+2. Once the delay has run, apply the addition first. The new provider then allows its key (`allow_key`, naming the topics contract, which must trust the issuer for the topic), signs claims for the holders the old issuer served, and the holders add them (`add_claim`).
 3. Apply the removal once those holders hold the new claims. From then on, a holder whose only claim on a topic came from the old issuer is refused (304), and its priced deposits convert.
 
 Applied in the other order, a topic the old issuer served alone has no trusted issuer in between. The verifier then answers `Unavailable` for every holder: no one gets in, and priced deposits wait until the addition lands. An `UpdateIssuerTopics` change that takes a topic from its only issuer has the same effect, so apply the change that gives the topic another issuer first. During a wind-down only the removal can land, and a wind-down treats that fault like a refusal.
@@ -416,7 +416,7 @@ Applied in the other order, a topic the old issuer served alone has no trusted i
 | **`IdentityRegistry`** | `add_identity`, `batch_add_identity`, `remove_identity`, `lift_veto` | Compliance (the registry's compliance authority) | `operator` must be the compliance authority (`OperatorNotCompliance`), and it signs; instant, during a wind-down too; listing refuses a vetoed wallet and needs `check_claims` to pass | No |
 | **`IdentityRegistry`** | `recover_identity`, `bind_token`, `unbind_token` | None | Always refused (`RecoveryNotOffered`, `TokenBindingNotOffered`) | N/A |
 | **`ClaimTopics`**, **`IdentityRegistry`**, **`IdentityVerifier`** | `accept_admin_transfer` | Proposed Admin | The pending admin's `require_auth()`; refused during an active wind-down (`WindDownActive`) | No |
-| **`ClaimIssuer`** | `allow_key`, `remove_key`, `revoke_claim`, `invalidate_claims` | The KYC provider (issuer owner) | The owner's `require_auth()`; `allow_key` needs the topics contract to trust this issuer for the topic | No |
+| **`ClaimIssuer`** | `allow_key`, `remove_key`, `revoke_claim`, `invalidate_claims` | The KYC provider (issuer owner) | The owner's `require_auth()`; `allow_key` asks the topics contract the owner names (`registry`) whether it lists this issuer for the topic, then the issuer accepts the key on that topic whichever verifier asks (a verifier asks only the issuers its own topics contract lists); `remove_key` stops a key on a topic only once it is removed under every topics contract it was allowed under for that topic | No |
 | **`InvestorIdentity`** | `add_claim`, `remove_claim` | The investor (identity owner) | The owner's `require_auth()`; `add_claim` stores a claim only if its issuer accepts it and its URI is at most 256 bytes (`ClaimUriTooLong`) | No |
 | **`Compliance`** | `bind_token`, `unbind_token`, `add_module_to`, `remove_module_from` | Governance | `#[only_admin]`, `operator` is not read; instant during setup, then `propose_change` | No |
 | **`Compliance`** | `bind_vault` | Governance (compliance admin) | `#[only_admin]`; during setup, once | No |

@@ -581,8 +581,12 @@ a fix is a new deployment. The five identity contracts share one error block,
   (`CountryDataNotStored`). A deployment that wants on-chain country rules adds
   that storage and OpenZeppelin's country modules itself.
 - A claim ends when it expires, or when its provider revokes it
-  (`revoke_claim`), removes the key that signed it (`remove_key`), or
-  invalidates every claim of one identity on one topic (`invalidate_claims`).
+  (`revoke_claim`), removes the key that signed it under every topics contract
+  it was allowed under for that topic (`remove_key`), or invalidates every
+  claim of one identity on one topic (`invalidate_claims`). A removal lasts
+  until the key is allowed again: the issuer checks the key on every call, so
+  the claims it signed become valid again unless they were revoked or
+  invalidated.
   Invalidating bumps OpenZeppelin's nonce and refuses every claim created at or
   before that moment. The issuer also refuses a claim
   dated after the ledger time, so a stored claim is never dated after the moment

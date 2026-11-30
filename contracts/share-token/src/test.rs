@@ -777,11 +777,11 @@ fn each_role_call_asks_its_holder_for_one_signature() {
 mod legal_transfer {
     use soroban_sdk::{
         contract, contractimpl, contracttype,
-        testutils::Events as _,
+        testutils::{Events as _, MuxedAddress as MuxedAddressTestUtils},
         xdr::{ScErrorCode, ScErrorType},
-        Event as _,
+        Event as _, MuxedAddress,
     };
-    use stellar_tokens::rwa::identity_verification;
+    use stellar_tokens::{fungible::MuxedTransfer, rwa::identity_verification};
     use strata_timelock::{Clock, MIN_DELAY};
 
     use super::*;
@@ -999,6 +999,35 @@ mod legal_transfer {
         );
         f.token.transfer(&holder, &destination, &100);
         assert_eq!(f.token.balance(&vault), 500);
+    }
+
+    #[test]
+    fn a_muxed_destination_credits_the_base_address_and_publishes_its_id() {
+        let e = Env::default();
+        let (f, identity) = setup_live(&e);
+        let holder = Address::generate(&e);
+        let base = <MuxedAddress as MuxedAddressTestUtils>::generate(&e).address();
+        let to = <MuxedAddress as MuxedAddressTestUtils>::new(&base, 7);
+        identity.allow(&holder, &true);
+        identity.allow(&base, &true);
+        f.token.mint(&holder, &100, &f.manager);
+
+        f.token.transfer(&holder, &to, &10);
+
+        let events = e.events().all().filter_by_contract(&f.token.address);
+        assert_eq!(
+            events.events().last(),
+            Some(
+                &MuxedTransfer {
+                    from: holder,
+                    to: base.clone(),
+                    to_muxed_id: Some(7),
+                    amount: 10,
+                }
+                .to_xdr(&e, &f.token.address)
+            )
+        );
+        assert_eq!(f.token.balance(&base), 10);
     }
 
     #[test]

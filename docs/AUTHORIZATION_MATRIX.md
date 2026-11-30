@@ -293,7 +293,7 @@ Tests: [`contracts/claim-issuer/src/test.rs`](../contracts/claim-issuer/src/test
 
 | Entrypoint | Access Control / Caller Auth | State & Precondition Guards | Tested Refusal (Test Name) |
 |---|---|---|---|
-| `allow_key` | The owner's `require_auth()` | The topics contract must trust this issuer for the topic | `test::only_the_owner_manages_keys_and_revocations` |
+| `allow_key` | The owner's `require_auth()` | The topics contract the owner names (`registry`) must list this issuer for the topic. The issuer then accepts the key on the topic whichever verifier asks, until `remove_key` has removed it under every topics contract it was allowed under. A verifier asks only the issuers its own topics contract lists | `test::only_the_owner_manages_keys_and_revocations`, `test::a_key_allowed_under_two_registries_signs_until_removed_from_both` |
 | `remove_key`, `revoke_claim`, `invalidate_claims` | The owner's `require_auth()` | None | `test::only_the_owner_manages_keys_and_revocations`, `test::a_revoked_claim_is_refused_with_claim_revoked`, `test::a_bumped_nonce_invalidates_earlier_signatures` |
 | `is_claim_valid` | Open check | Refuses only with `ISSUER_REFUSALS`: OpenZeppelin's 350 and 357, and 10600 to 10605 | `test::the_refusal_codes_match_the_error_enum`, `test::an_expired_claim_is_refused_with_claim_expired`, `test::a_claim_dated_in_the_future_is_refused` |
 
