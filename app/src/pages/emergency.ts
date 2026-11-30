@@ -88,7 +88,7 @@ const oracleAdminSpecs = (
 		label: "Clear the latest price",
 		conditions: [navPaused(oracle)],
 		outcome:
-			"Removes the recorded price, so the next attestation is not limited by its distance from the last. Pricing stays stopped until the NAV is unpaused.",
+			"Removes the recorded price. While setup is open the next price lands at once. After setup, if a report was cleared, the next price waits: the cooldown within the caps of the cleared price, and the governance delay otherwise or if that price could not be read. With no report to clear, nothing changes. Pricing stays stopped until the NAV is unpaused.",
 		danger: true,
 	},
 ]

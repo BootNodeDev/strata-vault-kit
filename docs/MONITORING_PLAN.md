@@ -214,14 +214,23 @@ A compromised attester can walk the price in many steps, each inside its cap.
   If nobody planned it, treat governance's keys as compromised
   ([R2](./THREAT_MODEL.md#r2-governance-compromised-the-powers-that-act-at-once)):
   the guardian keeps the NAV paused, calling `pause_nav` again if it is lifted,
-  while the governance signers replace their keys. Then watch V7. Threat:
+  while the governance signers replace their keys. After setup, a report
+  within the caps of the cleared price can land once `cooldown_secs` has run
+  from the clear, not from the last report, so never sooner than without the
+  clear and possibly later. A report beyond the caps
+  cannot land until the governance delay, as it stands when the report is
+  attested, has run from the clear: that is the time there is to act before
+  a larger move. Then watch V7. Threat:
   [O8](./THREAT_MODEL.md#o8-clearing-the-stored-report).
 
 ### V7. The first report after a clear
 
-- **Source:** the first `NavAttested` after `LatestCleared`. No cap applies to
-  it, only the band. Compare it with the last report before the clear, which
-  the watcher keeps.
+- **Source:** the first `NavAttested` after `LatestCleared`. After setup it
+  lands no sooner than `cooldown_secs` after the clear if it stays within
+  `max_up_bps` / `max_down_bps` of the cleared price. Beyond them it lands
+  only once the governance delay has run from the clear, and then only the
+  band bounds it. Compare it with the last report before the clear, which the
+  watcher keeps.
 - **Threshold:** it moves further from that report than `max_up_bps` or
   `max_down_bps` would have allowed.
 - **Severity:** Critical over the threshold; Info otherwise. **Told:**

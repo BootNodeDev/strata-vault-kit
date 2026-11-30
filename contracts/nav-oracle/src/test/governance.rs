@@ -17,7 +17,7 @@ use strata_bindings::PRICE_SCALE;
 use strata_storage::INSTANCE_EXTEND_AMOUNT;
 use strata_timelock::{Clock, DAY_DURATION, MIN_DELAY};
 
-use crate::state::{ATTESTER_ROLE, GUARDIAN_ROLE};
+use crate::state::{ClearedReport, DataKey, ATTESTER_ROLE, GUARDIAN_ROLE};
 use crate::{
     shortens_freshness_only, ChangeApplied, ChangeProposed, ConfigSet, NavInput, NavOracleContract,
     NavOracleContractClient, OracleChange, OracleConfig, OracleError, OracleState,
@@ -97,6 +97,37 @@ impl Fixture<'_> {
             .attest(&input(&self.e, nav_per_share), &self.attester);
     }
 
+    fn attest_refused(&self, nav_per_share: i128, error: OracleError) {
+        refused(
+            self.oracle
+                .try_attest(&input(&self.e, nav_per_share), &self.attester),
+            error,
+        );
+    }
+
+    /// Pauses the NAV, clears the report and lifts the pause.
+    fn clear(&self) {
+        self.oracle.pause_nav(&self.guardian);
+        self.oracle.clear_latest();
+        self.oracle.set_nav_paused(&false);
+    }
+
+    fn advance_to(&self, timestamp: u64) {
+        self.advance(timestamp - self.e.ledger().timestamp());
+    }
+
+    fn store_latest<V: IntoVal<Env, Val>>(&self, entry: &V) {
+        self.e.as_contract(&self.oracle.address, || {
+            self.e.storage().persistent().set(&DataKey::Latest, entry)
+        });
+    }
+
+    fn cleared(&self) -> Option<ClearedReport> {
+        self.e.as_contract(&self.oracle.address, || {
+            self.e.storage().persistent().get(&DataKey::Cleared)
+        })
+    }
+
     /// Lands an `Admin` change for `next` and returns the ledger of the offer.
     fn offer_admin(&self, next: &Address) -> u32 {
         let id = self.propose(OracleChange::Admin(next.clone()));
@@ -169,6 +200,11 @@ fn config() -> OracleConfig {
         min_answer: PRICE_SCALE / 2,
         max_answer: PRICE_SCALE * 100,
     }
+}
+
+/// A price in hundredths of an asset unit per share.
+fn cents(hundredths: i128) -> i128 {
+    PRICE_SCALE * hundredths / 100
 }
 
 fn proof(e: &Env) -> BytesN<32> {
@@ -750,6 +786,195 @@ fn the_nav_pause_and_clearing_stay_instant_after_setup() {
         f.oracle.try_latest().err(),
         Some(Ok(OracleError::NoRecord.into()))
     );
+}
+
+#[test]
+fn a_jump_after_a_clear_waits_one_delay() {
+    let f = setup();
+    f.attest(cents(100));
+    f.finish();
+    let cleared_at = f.e.ledger().timestamp();
+    f.clear();
+
+    f.attest_refused(cents(150), OracleError::ClearDelayActive);
+    f.advance_to(cleared_at + MIN_DELAY - 1);
+    f.attest_refused(cents(150), OracleError::ClearDelayActive);
+
+    f.advance_to(cleared_at + MIN_DELAY);
+    f.attest(cents(150));
+    assert_eq!(f.oracle.nav_per_share(), cents(150));
+}
+
+#[test]
+fn a_price_within_the_caps_waits_the_cooldown_after_a_clear() {
+    let f = setup();
+    f.attest(cents(100));
+    f.finish();
+    let cleared_at = f.e.ledger().timestamp();
+    f.clear();
+
+    f.attest_refused(cents(105), OracleError::CooldownActive);
+    f.advance_to(cleared_at + config().cooldown_secs - 1);
+    f.attest_refused(cents(105), OracleError::CooldownActive);
+
+    f.advance_to(cleared_at + config().cooldown_secs);
+    f.attest(cents(105));
+    assert_eq!(f.oracle.nav_per_share(), cents(105));
+}
+
+#[test]
+fn repeated_clears_cannot_walk_the_price_faster_than_the_cooldown() {
+    let f = setup();
+    f.attest(cents(100));
+    f.finish();
+    f.clear();
+    f.advance(config().cooldown_secs);
+    f.attest(cents(110));
+
+    f.clear();
+
+    f.attest_refused(cents(121), OracleError::CooldownActive);
+}
+
+#[test]
+fn a_report_after_a_clear_ends_the_wait() {
+    let f = setup();
+    f.attest(cents(100));
+    f.finish();
+    f.clear();
+    f.advance(config().cooldown_secs);
+    f.attest(cents(105));
+    f.advance(config().cooldown_secs);
+
+    f.attest_refused(cents(120), OracleError::DeviationExceeded);
+    assert!(f.cleared().is_none());
+}
+
+#[test]
+fn a_clear_during_setup_does_not_make_the_first_report_wait() {
+    let f = setup();
+    f.attest(cents(100));
+    f.clear();
+
+    f.attest(cents(150));
+
+    assert_eq!(f.oracle.nav_per_share(), cents(150));
+}
+
+#[test]
+fn a_second_clear_does_not_move_the_wait() {
+    let f = setup();
+    f.attest(cents(100));
+    f.finish();
+    let cleared_at = f.e.ledger().timestamp();
+    f.clear();
+    f.advance_to(cleared_at + MIN_DELAY / 2);
+    f.clear();
+
+    f.advance_to(cleared_at + MIN_DELAY - 1);
+    f.attest_refused(cents(150), OracleError::ClearDelayActive);
+
+    f.advance_to(cleared_at + MIN_DELAY);
+    f.attest(cents(150));
+    assert_eq!(f.oracle.nav_per_share(), cents(150));
+}
+
+#[test]
+fn a_vault_pause_does_not_stretch_the_wait_after_a_clear() {
+    let f = setup();
+    f.attest(cents(100));
+    f.finish();
+    let cleared_at = f.e.ledger().timestamp();
+    f.clear();
+    f.clock(|c| c.paused = true);
+    f.advance_to(cleared_at + MIN_DELAY);
+    f.clock(|c| {
+        c.paused = false;
+        c.paused_secs = MIN_DELAY;
+    });
+
+    f.attest(cents(150));
+
+    assert_eq!(f.oracle.nav_per_share(), cents(150));
+}
+
+/// Sits under the report's key with no price field to read.
+#[contracttype]
+struct UnpricedReport {
+    expires_at: u64,
+}
+
+#[test]
+fn a_report_that_cannot_be_read_is_cleared_and_the_next_one_waits() {
+    let f = setup();
+    f.finish();
+    f.store_latest(&UnpricedReport {
+        expires_at: u64::MAX,
+    });
+    let cleared_at = f.e.ledger().timestamp();
+    f.clear();
+
+    f.attest_refused(cents(100), OracleError::ClearDelayActive);
+    f.advance_to(cleared_at + MIN_DELAY - 1);
+    f.attest_refused(cents(100), OracleError::ClearDelayActive);
+
+    f.advance_to(cleared_at + MIN_DELAY);
+    f.attest(cents(100));
+    assert_eq!(f.oracle.nav_per_share(), cents(100));
+}
+
+#[test]
+fn a_stored_entry_that_is_not_a_map_is_cleared_with_no_price() {
+    let f = setup();
+    f.store_latest(&7_u32);
+
+    f.clear();
+
+    assert_eq!(f.cleared().unwrap().nav_per_share, None);
+}
+
+/// Carries a price field of another type.
+#[contracttype]
+struct WronglyTypedReport {
+    nav_per_share: u64,
+}
+
+#[test]
+fn a_price_field_that_is_not_an_i128_is_cleared_with_no_price() {
+    let f = setup();
+    f.store_latest(&WronglyTypedReport { nav_per_share: 100 });
+
+    f.clear();
+
+    assert_eq!(f.cleared().unwrap().nav_per_share, None);
+}
+
+/// The report as earlier releases stored it.
+#[contracttype]
+struct EarlierNavReport {
+    nav_per_share: i128,
+    expires_at: u64,
+    timestamp: u64,
+}
+
+#[test]
+fn an_earlier_shape_price_caps_the_next_report_after_setup() {
+    let f = setup();
+    f.finish();
+    f.store_latest(&EarlierNavReport {
+        nav_per_share: cents(100),
+        expires_at: u64::MAX,
+        timestamp: f.e.ledger().timestamp(),
+    });
+    let cleared_at = f.e.ledger().timestamp();
+    f.clear();
+
+    assert_eq!(f.cleared().unwrap().nav_per_share, Some(cents(100)));
+    f.attest_refused(cents(105), OracleError::CooldownActive);
+
+    f.advance_to(cleared_at + config().cooldown_secs);
+    f.attest(cents(105));
+    assert_eq!(f.oracle.nav_per_share(), cents(105));
 }
 
 #[test]

@@ -1,4 +1,6 @@
-use soroban_sdk::{contracttype, panic_with_error, symbol_short, BytesN, Env, String, Symbol};
+use soroban_sdk::{
+    contracttype, panic_with_error, symbol_short, BytesN, Env, Map, String, Symbol, TryFromVal, Val,
+};
 
 use crate::OracleError;
 
@@ -63,11 +65,23 @@ pub struct OracleConfig {
     pub max_answer: i128,
 }
 
+/// What `clear_latest` keeps of the report it removes, so the next report
+/// after setup waits from the clear: the cooldown within the caps of its
+/// price, the governance delay otherwise.
+#[contracttype]
+#[derive(Clone)]
+pub struct ClearedReport {
+    /// `None` when the removed entry held no price this version can read.
+    pub nav_per_share: Option<i128>,
+    pub cleared_at: u64,
+}
+
 #[contracttype]
 pub(crate) enum DataKey {
     Config,
     Latest,
     NavPaused,
+    Cleared,
 }
 
 pub(crate) fn set_config(e: &Env, config: &OracleConfig) {
@@ -97,4 +111,31 @@ pub(crate) fn clear_latest(e: &Env) {
 
 pub(crate) fn get_latest(e: &Env) -> Option<NavReport> {
     strata_storage::get_persistent(e, &DataKey::Latest)
+}
+
+/// The stored report as a raw value, so an entry of any shape can be read.
+pub(crate) fn latest_entry(e: &Env) -> Option<Val> {
+    e.storage().persistent().get(&DataKey::Latest)
+}
+
+/// The entry's `nav_per_share`, read by field name without decoding the whole
+/// report, so a report of an earlier shape still yields its price.
+pub(crate) fn price_field(e: &Env, entry: &Val) -> Option<i128> {
+    Map::<Symbol, i128>::try_from_val(e, entry)
+        .ok()?
+        .try_get(Symbol::new(e, "nav_per_share"))
+        .ok()
+        .flatten()
+}
+
+pub(crate) fn set_cleared(e: &Env, cleared: &ClearedReport) {
+    strata_storage::set_persistent(e, &DataKey::Cleared, cleared);
+}
+
+pub(crate) fn get_cleared(e: &Env) -> Option<ClearedReport> {
+    strata_storage::get_persistent(e, &DataKey::Cleared)
+}
+
+pub(crate) fn remove_cleared(e: &Env) {
+    e.storage().persistent().remove(&DataKey::Cleared);
 }
