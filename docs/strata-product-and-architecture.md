@@ -748,8 +748,8 @@ anyway. An outside compliance contract has no exit rule.
   authority lifts a veto (`lift_veto`). Lifting does not relist: the investor onboards again. So
   self-service never undoes a platform decision.
 - **List a wallet.** The compliance authority may link a wallet itself
-  (`add_identity`), but only to a kit identity whose claims pass, and never a
-  vetoed wallet.
+  (`add_identity`), but only to a kit identity that wallet owns and whose
+  claims pass, and never a vetoed wallet.
 - **Freeze, and move shares under a legal order.** Token interventions go
   through the share token's `compliance` role, available even while the vault
   is paused. Freezing and unfreezing are compliance's alone; `legal_transfer`
