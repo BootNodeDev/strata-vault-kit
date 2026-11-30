@@ -116,7 +116,7 @@ const claimRedeemReasons = (ticker: string, uncovered?: string): Reasons => ({
 		"This request has not priced yet. Check back after the vault's next update.",
 	ClaimNotCovered:
 		uncovered !== undefined
-			? `The vault is ${uncovered} short of covering every priced claim. Try again once the reserve catches up.`
+			? `The vault is ${uncovered} short of covering every priced claim and, in a wind-down, the payouts holders have yet to collect. Try again once the reserve catches up.`
 			: `The vault does not yet hold enough ${ticker} in reserve to cover this claim. Try again shortly.`,
 	VerifierFailed:
 		"The price left nothing to pay out, but the identity check on your address could not be completed, so your shares stay with the vault. Try again later, or contact the vault's operator if this keeps happening.",
@@ -126,6 +126,7 @@ const WIND_DOWN_CLAIM_REASONS: Reasons = {
 	DistributionNotStarted:
 		"The wind-down has not made its first payout yet. Check back once it does.",
 	NoEntitlement: "You have nothing to claim from the wind-down right now.",
+	ClaimNotCovered: CLAIM_REASONS.ClaimNotCovered,
 	Frozen: HELD_WHILE_FROZEN,
 }
 

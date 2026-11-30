@@ -149,12 +149,11 @@ spec" is the [Kit specification](./kit-spec.md).
 11. **An issuer clawback of the vault's cash is outside the kit's control.**
     The deposit asset's issuer can take back the vault's cash, and the kit
     cannot stop it. After a clawback the vault pays in a fixed order: first
-    deposits that can still be cancelled, then priced redemptions, and only
-    then anything else. A cancellation or a priced claim the cash cannot cover
-    is refused with a named error (`EscrowNotCovered` or `ClaimNotCovered`)
-    until the treasury authority sends cash to cover the gap. A wind-down claim
-    is the exception: it does not check coverage first. It can take cash held
-    for pending deposits, or fail with the asset's own error. The kit does not
+    deposits that can still be cancelled, then priced redemptions and
+    wind-down claims, and only then anything else. A cancellation or a claim
+    the cash cannot cover is refused with a named error (`EscrowNotCovered` or
+    `ClaimNotCovered`) until the treasury authority sends cash to cover the
+    gap. The kit does not
     insure the loss: it reaches holders through the NAV the attester reports.
     If the issuer freezes the vault's balance instead, every cash exit waits
     until the freeze is lifted. See threat model

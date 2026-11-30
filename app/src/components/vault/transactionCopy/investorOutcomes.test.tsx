@@ -213,6 +213,7 @@ describe("TransactionModal, claiming from the wind-down", () => {
 	it.each<[string, RegExp]>([
 		["DistributionNotStarted", /first payout/],
 		["NoEntitlement", /nothing to claim from the wind-down/],
+		["ClaimNotCovered", /not yet hold enough in reserve/],
 		["Frozen", /held until the freeze is lifted/],
 	])("names refusal %s in the dapp's words", (name, text) => {
 		renderClaimWindDownModal({

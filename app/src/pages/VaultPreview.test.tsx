@@ -1804,7 +1804,7 @@ describe("VaultPreview", () => {
 
 		expect(
 			await screen.findByText(
-				"The vault is 5,000.00 USDC short of covering every priced claim. Try again once the reserve catches up.",
+				"The vault is 5,000.00 USDC short of covering every priced claim and, in a wind-down, the payouts holders have yet to collect. Try again once the reserve catches up.",
 			),
 		).toBeTruthy()
 	})

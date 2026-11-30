@@ -239,7 +239,8 @@ The vault's figures, all in asset base units:
 - `liquid_reserve()`: what the vault holds, less `cancellable_escrow()`, the
   deposits that can still be cancelled.
 - `committed()`: owed to priced redemptions not yet claimed.
-- `uncovered()`: `committed()` less `liquid_reserve()`, when that is positive.
+- `uncovered()`: `committed()` plus `wind_down_owed()`, less
+  `liquid_reserve()`, when that is positive.
 - `free_reserve()`: what is left after escrow, `committed()` and
   `wind_down_owed()`. It is all treasury can send to the custodian.
 
@@ -256,9 +257,10 @@ The vault's figures, all in asset base units:
 - **Response:** treasury brings capital back from the custodian and calls
   `fund`. Threat:
   [X1](./THREAT_MODEL.md#x1-the-reserve-cannot-pay-a-priced-exit).
-- **In a wind-down:** `uncovered()` leaves out `wind_down_owed()`. Watch
-  `liquid_reserve() - committed() - wind_down_owed()` instead; below zero is
-  Critical ([X8](./THREAT_MODEL.md#x8-wind-down)).
+- **In a wind-down:** `uncovered()` counts what finalized rounds owe, so the
+  same alert covers them. A wind-down claim the liquid reserve cannot cover
+  fails with `ClaimNotCovered` and stays owed
+  ([X8](./THREAT_MODEL.md#x8-wind-down)).
 
 ### C2. Not enough cash for the next pricing
 
