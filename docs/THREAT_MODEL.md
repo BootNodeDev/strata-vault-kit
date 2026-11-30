@@ -64,7 +64,7 @@ Console tests, also cited by title, run with `npm run test`.
 | Manager | Seals the open epoch with `close_epoch` (vault `manager`) at any time; "sealed" below means closed by the manager or by anyone once the minimum epoch duration has run. A role, not one of the five authorities. |
 | Treasury | Sends free reserve to the custodian (vault `treasury`). |
 | Attester | Posts the share price (oracle `attester`). |
-| Compliance | Freezes holders, and with governance makes legal transfers and recoveries (share token `compliance`). By deploy, also the identity registry's compliance authority: delists and vetoes wallets, lifts vetoes, and lists wallets whose claims pass. |
+| Compliance | Freezes holders, and with governance makes legal transfers and recoveries (share token `compliance`). By deploy, also the identity registry's compliance authority: delists and vetoes wallets, lifts vetoes, and lists wallets whose claims pass, each under an identity that wallet owns. |
 | KYC provider | Owns a claim issuer: allows its signing keys per topic, signs claims off-chain, revokes a claim or invalidates an identity's claims on a topic. Governance decides which topics trust its issuer. |
 | The vault contract | Mints, burns and moves escrowed shares (share token `manager`, which `finish_setup` requires it to hold alone). |
 | Anyone | Prices a sealed epoch, funds the vault, activates a wind-down once it is due, finalizes a round, seals an epoch that has been open for the minimum epoch duration once governance has set one. Each holder signs their own requests, cancellations and claims. Each investor onboards itself on the identity registry and owns its identity contract. |
@@ -844,11 +844,12 @@ lists an address it should not.
   token's timelock even during a wind-down, after the normal delay. The deploy
   grants a cold backup holder during setup. A delisted holder still leaves in
   cash (X4), and what a frozen holder is owed stays recorded (X3). On the
-  identity registry, compliance lists a wallet only to a kit identity whose
-  claims pass the verifier, so it cannot let in a wallet the providers have not
-  vouched for. Delisting the vault's own address changes nothing: the verifier
-  passes the vault as a protocol address, which no listing action removes.
-  Every listing act is published (R14).
+  identity registry, compliance lists a wallet only to a kit identity that
+  wallet owns (`NotIdentityOwner`) and whose claims pass the verifier, so it
+  cannot let in a wallet the providers have not vouched for, or let one wallet
+  pass on another investor's claims. Delisting the vault's own address
+  changes nothing: the verifier passes the vault as a protocol address, which
+  no listing action removes. Every listing act is published (R14).
 - **Residual:** A wrongful freeze holds all of a holder's exits, covered claims
   included, until it is lifted; nothing on chain checks for a legal order. A
   frozen holder's exits, a wind-down claim included, wait for a live
@@ -878,6 +879,8 @@ lists an address it should not.
   `a_redemption_request_works_whatever_the_vault_listing` in
   [`identity_stack.rs`](../contracts/async-vault/src/test/identity_stack.rs);
   `only_compliance_lists_and_delists`, `compliance_lists_a_wallet_whose_claims_pass`,
+  `compliance_cannot_list_a_wallet_under_another_wallets_identity`,
+  `a_batch_refuses_an_identity_owned_by_another_wallet`,
   `only_compliance_lifts_a_veto` and
   `delisting_and_lifting_act_at_once_during_a_wind_down` in
   [`identity-registry/src/test/platform.rs`](../contracts/identity-registry/src/test/platform.rs);

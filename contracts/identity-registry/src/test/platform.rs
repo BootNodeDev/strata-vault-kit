@@ -262,6 +262,24 @@ fn compliance_lists_a_wallet_whose_claims_pass() {
 }
 
 #[test]
+fn compliance_cannot_list_a_wallet_under_another_wallets_identity() {
+    let f = bound();
+    let owner = Address::generate(&f.e);
+    let identity = f.own_identity(&owner);
+    let wallet = Address::generate(&f.e);
+
+    refused(
+        f.registry
+            .try_add_identity(&wallet, &identity, &f.no_country_data(), &f.compliance),
+        IdentityRegistryError::NotIdentityOwner,
+    );
+    refused(
+        f.registry.try_stored_identity(&wallet),
+        IRSError::IdentityNotFound,
+    );
+}
+
+#[test]
 fn a_batch_lists_every_wallet_or_none() {
     let f = bound();
     let first = Address::generate(&f.e);
@@ -325,6 +343,33 @@ fn a_batch_lists_every_wallet_or_none() {
 
     assert_eq!(f.registry.stored_identity(&first), first_identity);
     assert_eq!(f.registry.stored_identity(&second), second_identity);
+}
+
+#[test]
+fn a_batch_refuses_an_identity_owned_by_another_wallet() {
+    let f = bound();
+    let first = Address::generate(&f.e);
+    let second = Address::generate(&f.e);
+    let third = Address::generate(&f.e);
+    let first_identity = f.own_identity(&first);
+    let third_identity = f.own_identity(&third);
+    let none = f.no_country_data();
+
+    refused(
+        f.registry.try_batch_add_identity(
+            &vec![&f.e, first.clone(), second.clone(), third.clone()],
+            &vec![&f.e, first_identity.clone(), first_identity, third_identity],
+            &vec![&f.e, none.clone(), none.clone(), none],
+            &f.compliance,
+        ),
+        IdentityRegistryError::NotIdentityOwner,
+    );
+    for wallet in [&first, &second, &third] {
+        refused(
+            f.registry.try_stored_identity(wallet),
+            IRSError::IdentityNotFound,
+        );
+    }
 }
 
 #[test]

@@ -628,6 +628,7 @@ impl IdentityRegistryStorage for IdentityRegistry {
     /// * `VerifierNotBound` - No verifier is bound.
     /// * `NotKitIdentity` - `identity` does not run the code at
     ///   `identity_wasm`.
+    /// * `NotIdentityOwner` - `identity` belongs to another owner.
     /// * The verifier's refusal or fault from `check_claims`.
     ///
     /// # Events
@@ -650,6 +651,7 @@ impl IdentityRegistryStorage for IdentityRegistry {
         guards::not_registered(e, &account);
         guards::verifier_bound(e);
         guards::runs_kit_identity_code(e, &identity);
+        guards::owns_identity(e, &account, &identity);
         operator.require_auth();
         strata_storage::bump_instance(e);
         registry::register(e, &account, &identity, governance::identity_wasm(e));
@@ -702,6 +704,7 @@ impl IdentityRegistryStorage for IdentityRegistry {
             guards::not_vetoed(e, &account);
             guards::not_registered(e, &account);
             guards::runs_kit_identity_code(e, &identity);
+            guards::owns_identity(e, &account, &identity);
             registry::register(e, &account, &identity, code.clone());
         }
     }
