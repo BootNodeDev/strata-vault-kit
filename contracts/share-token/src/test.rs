@@ -538,6 +538,42 @@ fn a_mint_to_a_frozen_account_is_refused() {
 }
 
 #[test]
+fn a_frozen_spender_cannot_spend_an_allowance() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let owner = Address::generate(&e);
+    let spender = Address::generate(&e);
+    let receiver = Address::generate(&e);
+    for account in [&owner, &spender, &receiver] {
+        identity.allow(account, &true);
+    }
+    f.token.mint(&owner, &1_000, &f.manager);
+    f.token.mint(&spender, &100, &f.manager);
+    let live_until = e.ledger().sequence() + 1_000;
+    f.token.approve(&owner, &spender, &50, &live_until);
+
+    f.token
+        .set_address_frozen(&spender, &true, &f.compliance_authority);
+    assert_eq!(
+        f.token
+            .try_transfer_from(&spender, &owner, &receiver, &10)
+            .err(),
+        Some(Ok(RWAError::AddressFrozen.into())),
+    );
+    assert_eq!(f.token.balance(&owner), 1_000);
+
+    f.token
+        .set_address_frozen(&spender, &false, &f.compliance_authority);
+    f.token.transfer_from(&spender, &owner, &receiver, &10);
+    assert_eq!(f.token.balance(&receiver), 10);
+
+    f.token
+        .freeze_partial_tokens(&spender, &100, &f.compliance_authority);
+    f.token.transfer_from(&spender, &owner, &receiver, &10);
+    assert_eq!(f.token.balance(&receiver), 20);
+}
+
+#[test]
 fn a_batch_mint_with_unequal_lists_is_refused() {
     let e = Env::default();
     let (f, identity) = setup_live(&e);

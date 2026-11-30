@@ -1216,7 +1216,10 @@ A freeze is used to take or redirect a holder's value.
   escrowed shares, priced cash in `committed`, and a wind-down credit in
   `wind_down_owed`. A partial freeze limits a redemption or a wind-down claim to
   the free shares. Lifting the freeze releases everything. A legal transfer
-  reaches only wallet shares (R10).
+  reaches only wallet shares (R10). On the token, a frozen account cannot send
+  or receive shares, or spend an allowance (`AddressFrozen`). A partial freeze
+  locks shares in an account's own balance, not the address, so the account
+  can still spend an allowance.
 - **Residual:** A freeze holds even a covered claim, for as long as it lasts.
   Lifting a freeze needs a live `compliance` holder (R9). The record is safe,
   but the cash behind it is pooled: while the reserve is short, other covered
@@ -1234,7 +1237,9 @@ A freeze is used to take or redirect a holder's value.
   [`compliance.rs`](../contracts/async-vault/src/test/compliance.rs);
   `a_frozen_holders_slice_stays_owed_until_the_freeze_lifts` and
   `a_partial_freeze_keeps_frozen_shares_out_of_a_wind_down_claim` in
-  [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs).
+  [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs);
+  `a_frozen_spender_cannot_spend_an_allowance` in
+  [`share-token/src/test.rs`](../contracts/share-token/src/test.rs).
 
 ### X4. A delisted holder
 
