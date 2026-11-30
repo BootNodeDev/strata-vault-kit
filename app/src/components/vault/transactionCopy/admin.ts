@@ -68,7 +68,7 @@ const EMERGENCY_COPY: Record<EmergencyModalAction, AdminCopy> = {
 		signing: "Signing removes the recorded price.",
 		done: "Latest price cleared",
 		doneBody:
-			"The next attestation is not limited by its distance from the last. Pricing stays stopped until the NAV is unpaused.",
+			"While setup is open the next price lands at once. After setup, if a report was cleared, the next price waits: the cooldown within the caps of the cleared price, and the governance delay otherwise or if that price could not be read. With no report to clear, nothing changes. Pricing stays stopped until the NAV is unpaused.",
 	},
 	"pause-token": {
 		refuser: "share token",

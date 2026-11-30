@@ -77,6 +77,11 @@ fn vault_clock(e: &Env) -> Clock {
     <NavOracleContract as TimelockHost>::clock(e).unwrap_or_else(|r| refuse(e, r))
 }
 
+/// Seconds a change proposed now waits, from the vault's clock.
+pub(crate) fn delay(e: &Env) -> u64 {
+    vault_clock(e).delay
+}
+
 pub(crate) fn bind_vault(e: &Env, vault: &Address) {
     setup::bind_source(e, vault).unwrap_or_else(|r| refuse(e, r));
     VaultBound {

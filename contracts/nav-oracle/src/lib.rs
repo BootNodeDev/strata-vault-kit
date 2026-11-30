@@ -18,19 +18,23 @@
 //!   limit change waits the full delay.
 //! - **The band applies on read.** A stored report outside the band reads as
 //!   stale. The cost: narrowing the band away from it stops pricing, and new
-//!   reports far from it fail the cap until `clear_latest`.
+//!   reports far from it fail the cap until `clear_latest` and one governance
+//!   delay.
 //! - **Both moves are capped.** Both caps are required; a 10,000 bps fall cap
 //!   lets any loss land at once. The cost of a lower one: a loss takes several
 //!   reports, and exits priced meanwhile are paid above value.
 //! - **Revoking is instant, granting waits.** After setup a new attester or
 //!   guardian waits for the timelock. The cost: replacing a compromised
 //!   attester keeps the NAV paused for the whole delay.
-//! - **Clearing needs a paused NAV.** `clear_latest` runs only while the NAV is
-//!   paused, so the next report is a separate act. The cost: that report has no
-//!   earlier price to cap it; only the band bounds it.
+//! - **A clear keeps the cleared price.** `clear_latest` runs only while the
+//!   NAV is paused. After setup the next report waits from the clear: the
+//!   cooldown within the caps of the cleared price, so clearing never walks
+//!   the price faster, and the governance delay otherwise. The cost: after a
+//!   real jump larger than the caps, the oracle has no price for one delay.
 //! - **One report per cooldown.** The cooldown runs from one second to
-//!   `freshness_duration`, so no two reports share a ledger. The cost: an epoch
-//!   sealed just after a report waits up to a cooldown for the next.
+//!   `freshness_duration`, and after a clear it runs from the clear, so after
+//!   setup no two reports share a ledger. The cost: an epoch sealed just after
+//!   a report waits up to a cooldown for the next.
 //! - **A report outlives its own cooldown.** `attest` refuses a stored expiry
 //!   that would fall before `cooldown_secs` has run from acceptance. The cost:
 //!   an attester cannot give a very short report a very short life; the
@@ -53,7 +57,7 @@ use stellar_contract_utils::upgradeable;
 use stellar_macros::{only_admin, only_role};
 use strata_bindings::{OracleFeed, VaultBinding, PRICE_SCALE};
 
-use state::{get_config, get_latest, nav_paused, ATTESTER_ROLE, GUARDIAN_ROLE};
+use state::{get_config, get_latest, nav_paused, ClearedReport, ATTESTER_ROLE, GUARDIAN_ROLE};
 
 pub use governance::{
     shortens_freshness_only, OracleChange, OraclePendingChange, ADMIN_ACCEPT_LEDGERS,
@@ -92,7 +96,8 @@ strata_bindings::error_enum! {
         InvalidConfig = 3001,
         /// `nav_per_share <= 0`, or outside `[min_answer, max_answer]`.
         NavOutOfBand = 3002,
-        /// Attested before `cooldown_secs` elapsed since the last record.
+        /// Attested before `cooldown_secs` elapsed since the last record or,
+        /// after setup, since `clear_latest`.
         CooldownActive = 3003,
         /// The move from the last record exceeds `max_up_bps` (a rise) or
         /// `max_down_bps` (a fall).
@@ -153,6 +158,10 @@ strata_bindings::error_enum! {
         /// freshness window, would fall before `cooldown_secs` has run from
         /// now: the next report could not land once this one goes stale.
         ExpiresBeforeCooldown = 3027,
+        /// Only after setup: after `clear_latest`, the report moves beyond the
+        /// caps of the cleared price, or that price could not be read, and the
+        /// governance delay, as it stands now, has not run since the clear.
+        ClearDelayActive = 3028,
     }
 }
 
@@ -590,16 +599,13 @@ impl NavOracleContract {
         guards::consumable(e);
     }
 
-    /// Stores a valuation and its proof for the vault to price epochs from.
-    /// The stored `expires_at` is the earlier of the input's and the
-    /// freshness window. It never verifies the proof.
+    /// Stores a valuation and its proof, which it never verifies. The stored
+    /// `expires_at` is the earlier of the input's and the freshness window.
     ///
     /// # Arguments
     ///
     /// * `input` - `nav_per_share` at 14 decimals: asset base units per
     ///   share base unit. `expires_at` in seconds: the attester's own expiry.
-    ///   `proof_hash` hashes the evidence; `proof_uri` says where to read it,
-    ///   or is empty.
     /// * `caller` - An `attester`.
     ///
     /// # Errors
@@ -611,8 +617,10 @@ impl NavOracleContract {
     ///   future, or falls inside the cooldown.
     /// * `EmptyProofHash` - `proof_hash` is all zeros.
     /// * `ProofUriTooLong` - `proof_uri` is over 256 bytes.
-    /// * `CooldownActive` - The last report is younger than `cooldown_secs`.
+    /// * `CooldownActive` - Too soon after the last report or a clear.
     /// * `DeviationExceeded` - The move from the last report exceeds its cap.
+    /// * `ClearDelayActive` - The delay since a clear has not run, and the
+    ///   move from its price exceeds the cap or that price is unknown.
     ///
     /// # Events
     ///
@@ -630,9 +638,16 @@ impl NavOracleContract {
         guards::expires_covers_cooldown(e, &cfg, input.expires_at);
         guards::proof_hash_not_empty(e, &input.proof_hash);
         guards::proof_uri_fits(e, &input.proof_uri);
-        if let Some(last) = get_latest(e) {
-            guards::cooldown_elapsed(e, &cfg, &last);
-            guards::within_deviation(e, &cfg, &last, input.nav_per_share);
+        let cleared = match get_latest(e) {
+            Some(last) => {
+                guards::cooldown_elapsed(e, &cfg, &last);
+                guards::within_deviation(e, &cfg, &last, input.nav_per_share);
+                None
+            }
+            None => state::get_cleared(e),
+        };
+        if let Some(cleared) = &cleared {
+            guards::jump_after_clear_allowed(e, &cfg, cleared, input.nav_per_share);
         }
 
         strata_storage::bump_instance(e);
@@ -647,6 +662,9 @@ impl NavOracleContract {
             proof_uri: input.proof_uri,
         };
         state::set_latest(e, &stored);
+        if cleared.is_some() {
+            state::remove_cleared(e);
+        }
 
         NavAttested {
             attester: caller,
@@ -701,9 +719,13 @@ impl NavOracleContract {
         NavPausedSet { paused }.publish(e);
     }
 
-    /// Removes the stored record, so one in-band value can land again whatever
-    /// its distance from the last. Only while the NAV is paused, so
-    /// resuming is always a deliberate second act.
+    /// Removes the stored record. Only while the NAV is paused, so resuming is
+    /// always a deliberate second act. It keeps the record's price and the
+    /// time; it reads only the price field, so a record of an earlier shape
+    /// still clears. After setup the next report waits from the clear:
+    /// `cooldown_secs` within the caps of that price, and the governance
+    /// delay otherwise or when no price was read. With no stored record it
+    /// changes nothing.
     ///
     /// # Errors
     ///
@@ -719,7 +741,16 @@ impl NavOracleContract {
     #[only_admin]
     pub fn clear_latest(e: &Env) {
         guards::nav_paused(e);
-        state::clear_latest(e);
+        if let Some(entry) = state::latest_entry(e) {
+            state::set_cleared(
+                e,
+                &ClearedReport {
+                    nav_per_share: state::price_field(e, &entry),
+                    cleared_at: e.ledger().timestamp(),
+                },
+            );
+            state::clear_latest(e);
+        }
         LatestCleared {}.publish(e);
     }
 

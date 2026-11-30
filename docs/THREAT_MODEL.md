@@ -139,14 +139,18 @@ The asset really loses, or gains, more than one report may show.
 
 - **Control:** Governance chooses the caps. A fall cap of 10,000 basis points
   lets a loss of any size land in one report. With a lower cap, the oracle admin
-  can pause the NAV, which stops pricing, and call `clear_latest`, so the next
-  report can land anywhere in the band (O8). After setup, changing a cap waits
+  can pause the NAV, which stops pricing, and call `clear_latest`. After setup,
+  a clear does not land the move at once: a report within the caps of the
+  cleared price waits the cooldown from the clear, and one beyond them waits
+  one governance delay from the clear (O8). After setup, changing a cap waits
   for the timelock, tightening included.
 - **Residual:** With a fall cap below 10,000, a large loss lands over several
-  reports. Holders who leave meanwhile are paid above value, at the cost of
-  those who stay, unless someone pauses the NAV. A capped rise does the same in
-  reverse for those who enter. With a fall cap of 10,000, one false report can
-  drop the price to `min_answer`.
+  reports, one cap per cooldown. Holders who leave meanwhile are paid above
+  value, at the cost of those who stay, unless someone pauses the NAV. A capped
+  rise does the same in reverse for those who enter. With a fall cap of 10,000,
+  one false report can drop the price to `min_answer`. After setup, the other
+  way to land the whole move in one report is to pause and clear, and then the
+  oracle has no price for one governance delay.
 - **Tests:** `a_full_downside_cap_lets_a_large_loss_land_at_once`,
   `a_full_downside_cap_leaves_min_answer_as_the_only_floor` and
   `a_configured_downside_still_bounds_a_fall` in
@@ -268,22 +272,43 @@ A compromised guardian pauses the NAV, again and again.
 
 ### O8. Clearing the stored report
 
-`clear_latest` removes the last report, so the next one has no earlier price to
-cap it.
+`clear_latest` removes the last report, so the next one is not capped by it.
 
 - **Control:** Only the oracle admin clears, and only while the NAV is paused,
   so lifting the pause and posting the next report are separate acts. The
   oracle publishes `LatestCleared`. The band still bounds the next report.
-- **Residual:** The first report after a clear can land anywhere in the band,
-  and so can the first report after deployment. Pausing the NAV, clearing and
-  lifting the pause are all instant, also after setup, so the oracle admin and
-  an attester acting together can set any price in the band at once. Alerts on
-  `LatestCleared` and on the report after it belong to the
+  `clear_latest` keeps the cleared price and the time of the clear. After
+  setup, every wait runs from the clear, in plain ledger time: a vault pause
+  does not stretch it. A next report within `max_up_bps` / `max_down_bps` of
+  the cleared price fails with `CooldownActive` until `cooldown_secs` has run
+  from the clear, not from the last report, so this wait is never shorter
+  than without the clear and can be longer. Any other fails with
+  `ClearDelayActive` until the governance delay, as it stands when the report
+  is attested, has run. If the cleared entry holds no price the oracle can
+  read, every report waits that delay. A second clear, with no report stored,
+  does not move the time of the clear. An accepted report ends the wait.
+- **Residual:** The first report after deployment can land anywhere in the
+  band, and so can the first report after a clear while setup is open. After
+  setup, the oracle admin and an attester acting together can move the price
+  one cap per cooldown, as an attester alone can, or to any price in the band
+  one governance delay after a clear that `LatestCleared` announces. The cost:
+  after a real jump larger than the caps, the oracle has no price for one
+  delay. Alerts on `LatestCleared` and on the report after it belong to the
   [monitoring plan](./MONITORING_PLAN.md#v6-the-stored-report-is-cleared).
 - **Tests:** `the_record_clears_only_while_the_nav_is_paused` and
   `only_admin_can_clear_latest` in
   [`nav-oracle/src/test/oracle.rs`](../contracts/nav-oracle/src/test/oracle.rs);
-  `the_nav_pause_and_clearing_stay_instant_after_setup` in
+  `the_nav_pause_and_clearing_stay_instant_after_setup`,
+  `a_jump_after_a_clear_waits_one_delay`,
+  `a_price_within_the_caps_waits_the_cooldown_after_a_clear`,
+  `repeated_clears_cannot_walk_the_price_faster_than_the_cooldown`,
+  `a_report_after_a_clear_ends_the_wait`,
+  `a_clear_during_setup_does_not_make_the_first_report_wait`,
+  `a_second_clear_does_not_move_the_wait`,
+  `a_vault_pause_does_not_stretch_the_wait_after_a_clear`,
+  `a_report_that_cannot_be_read_is_cleared_and_the_next_one_waits`,
+  `a_stored_entry_that_is_not_a_map_is_cleared_with_no_price` and
+  `a_price_field_that_is_not_an_i128_is_cleared_with_no_price` in
   [`nav-oracle/src/test/governance.rs`](../contracts/nav-oracle/src/test/governance.rs).
 
 ### O9. Governance changes the limits or the feed
@@ -371,16 +396,24 @@ vault or during a wind-down still works: the vault does not ask the feed then.
   [kit spec](./kit-spec.md#upgrading-the-oracle-from-an-earlier-release): pause
   the NAV before the upgrade applies, apply it, call `clear_latest`, lift the
   pause, and attest. While the NAV is paused, `state()` answers `Paused` without
-  reading the report, and neither `pause_nav` nor `clear_latest` reads it. After
-  setup the upgrade itself waits for the timelock.
+  reading the report, and `pause_nav` does not read it. `clear_latest` reads
+  only the price field of the stored entry and never decodes the whole report,
+  so a report of the earlier shape is still cleared. After setup the upgrade
+  itself waits for the timelock.
 - **Residual:** If the upgrade lands before the NAV pause, pricing and those
   cancellations fail until the NAV is paused. Deposits are refused while the
   NAV is paused (`FeedNotValid`) or the feed cannot answer, so the vault takes
   none from the upgrade or the pause until the first report after the clear.
-  That report has no earlier price to cap it (O8). A fresh deployment has no
-  old report.
+  After setup, that report waits `cooldown_secs` from the clear if it stays
+  within the caps of the old report's price, and otherwise the governance
+  delay, as it stands when the report is attested. If the old entry holds no
+  price the oracle can read, it always waits the delay (O8). A fresh
+  deployment has no old report.
 - **Tests:** `a_report_of_the_earlier_shape_is_cleared_and_replaced` in
-  [`nav-oracle/src/test/oracle.rs`](../contracts/nav-oracle/src/test/oracle.rs).
+  [`nav-oracle/src/test/oracle.rs`](../contracts/nav-oracle/src/test/oracle.rs);
+  `an_earlier_shape_price_caps_the_next_report_after_setup` and
+  `a_report_that_cannot_be_read_is_cleared_and_the_next_one_waits` in
+  [`nav-oracle/src/test/governance.rs`](../contracts/nav-oracle/src/test/governance.rs).
 
 ### O12. An integrator reads a price the vault would refuse
 
@@ -573,16 +606,18 @@ Someone takes governance's keys and uses the powers that need no delay.
     delay of 7 to 90 days and which governance may cancel until then;
   - co-sign a legal transfer or a recovery (`recover_balance`) with compliance
     (R10).
-- **Residual:** With an attester, governance can set any price in the band at
-  once (O8). With compliance, it can move any holder's wallet shares at once
-  (R10). A raised notice delays pricing for every epoch sealed afterwards, and
-  holds back queued changes with a shorter delay. A token pause stops trading
+- **Residual:** With an attester, governance can move the price one cap per
+  cooldown, or to any price in the band one governance delay after a clear
+  (O8). With compliance, it can move any holder's wallet shares at once (R10).
+  A raised notice delays pricing for every epoch sealed afterwards, and holds
+  back queued changes with a shorter delay. A token pause stops trading
   between holders, though not entries or exits.
 - **Tests:** `the_deposit_cap_stays_instant_both_ways`,
   `raising_the_notice_is_instant_and_lowering_waits` and
   `revoking_treasury_or_guardian_stays_instant` in
   [`governance.rs`](../contracts/async-vault/src/test/governance.rs);
-  `the_nav_pause_and_clearing_stay_instant_after_setup` and
+  `the_nav_pause_and_clearing_stay_instant_after_setup`,
+  `a_jump_after_a_clear_waits_one_delay` and
   `revoking_an_attester_or_a_guardian_stays_instant_after_setup` in
   [`nav-oracle/src/test/governance.rs`](../contracts/nav-oracle/src/test/governance.rs);
   `revoking_compliance_stays_instant_after_setup` in
