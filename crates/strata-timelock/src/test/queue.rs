@@ -1,7 +1,17 @@
-use soroban_sdk::{testutils::Address as _, vec};
+use soroban_sdk::{
+    testutils::{
+        storage::{Instance as _, Persistent as _},
+        Address as _,
+    },
+    vec,
+};
 
 use super::*;
+use crate::keys::Key;
 use crate::queue::{cancel, open_ids, pending, propose, take_ready, MAX_PENDING};
+use crate::DAY_DURATION;
+
+const DAY_IN_LEDGERS: u32 = 17_280;
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -26,6 +36,40 @@ fn a_change_lands_one_delay_after_it_was_proposed() {
             Ok(Change::Upgrade(2))
         );
         assert_eq!(pending::<Change>(&e, change_id), None);
+    });
+}
+
+#[test]
+fn a_change_whose_entry_ttl_ran_out_still_lands() {
+    let (e, id) = ready_owner();
+    // Read before the advance: reading an archived entry restores it.
+    let (change_id, pending_until, instance_until) = e.as_contract(&id, || {
+        let change_id = propose::<Owner, _>(&e, &Change::Upgrade(2)).unwrap();
+        let now = e.ledger().sequence();
+        (
+            change_id,
+            now + e
+                .storage()
+                .persistent()
+                .get_ttl(&Key::TimelockPending(change_id)),
+            now + e.storage().instance().get_ttl(),
+        )
+    });
+
+    e.ledger().with_mut(|l| {
+        l.timestamp += 31 * DAY_DURATION;
+        l.sequence_number += 31 * DAY_IN_LEDGERS;
+    });
+    assert!(pending_until < e.ledger().sequence());
+    assert!(instance_until < e.ledger().sequence());
+
+    e.as_contract(&id, || {
+        assert_eq!(
+            take_ready::<Owner, Change>(&e, change_id),
+            Ok(Change::Upgrade(2))
+        );
+        assert_eq!(pending::<Change>(&e, change_id), None);
+        assert_eq!(open_ids(&e).len(), 0);
     });
 }
 
