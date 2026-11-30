@@ -1573,10 +1573,12 @@ An idle contract's instance, code or entries archive, so calls fail.
 
 - **Control:** Each contract extends its instance and the kit's own entries on
   the calls kit spec §5 lists: on the vault, every call that reads or writes
-  them; on the token, every call that moves shares or changes a setting.
-  OpenZeppelin extends an entry when it reads it, and the kit reads back each
-  entry it creates through OpenZeppelin, so a new entry gets its full lifetime
-  in the transaction that creates it. Role entries are the exception: after a
+  them; on the token, every call that moves shares or changes a setting; on
+  the topics contract, every admin call and the read of its topics and
+  issuers that every verification makes. OpenZeppelin extends an entry when
+  it reads it, and the kit reads back each entry it creates through
+  OpenZeppelin, so a new entry gets its full lifetime in the transaction that
+  creates it. Role entries are the exception: after a
   grant, a role check extends only that account's role entry, and a revoke
   rewrites the member list without extending it.
   `npm run extend -w scripts/harness` restores and extends each instance, its
@@ -1598,7 +1600,9 @@ An idle contract's instance, code or entries archive, so calls fail.
   `reading_a_decayed_entry_restores_the_full_ttl` in
   [`strata-storage/src/test.rs`](../crates/strata-storage/src/test.rs);
   `reading_a_claim_extends_the_instance` in
-  [`investor-identity/src/test.rs`](../contracts/investor-identity/src/test.rs).
+  [`investor-identity/src/test.rs`](../contracts/investor-identity/src/test.rs);
+  `reading_the_topics_and_issuers_extends_the_instance` in
+  [`claim-topics/src/test/ttl.rs`](../contracts/claim-topics/src/test/ttl.rs).
 
 ### X12. Resource limits, contention and griefing
 
