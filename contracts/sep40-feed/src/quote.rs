@@ -27,9 +27,8 @@ fn winding_down(wind_down: &Option<WindDownInfo>) -> bool {
     )
 }
 
-/// The latest price of `asset` and the oracle it came from, so a caller that
-/// also needs the oracle's own state reads it once, not twice.
-fn quote<'a>(e: &'a Env, asset: &Asset) -> Option<(PriceData, OracleFeedClient<'a>)> {
+/// The most recent price of `asset`, while the oracle reports `Valid`.
+pub(crate) fn latest(e: &Env, asset: &Asset) -> Option<PriceData> {
     let vault = VaultViewClient::new(e, &bound_vault(e));
     let share_token = ok(vault.try_share_token())?;
     let base = ok(vault.try_asset())?;
@@ -58,26 +57,17 @@ fn quote<'a>(e: &'a Env, asset: &Asset) -> Option<(PriceData, OracleFeedClient<'
         PRICE_SCALE
     };
 
-    Some((PriceData { price, timestamp }, oracle))
+    Some(PriceData { price, timestamp })
 }
 
-/// The most recent price of `asset`, if any.
-pub(crate) fn latest(e: &Env, asset: &Asset) -> Option<PriceData> {
-    quote(e, asset).map(|(data, _)| data)
-}
-
-/// The latest report's price if its window covers `timestamp`, which must
-/// not be later than the ledger time.
+/// The latest report's price from its attestation time to the ledger time.
+/// The oracle ends it at the report's stored expiry by leaving `Valid`.
 pub(crate) fn at(e: &Env, asset: &Asset, timestamp: u64) -> Option<PriceData> {
     if timestamp > e.ledger().timestamp() {
         return None;
     }
 
-    let (data, oracle) = quote(e, asset)?;
-    let freshness = ok(oracle.try_freshness_duration())?;
-    let expires_at = data.timestamp.checked_add(freshness)?;
-
-    (data.timestamp <= timestamp && timestamp < expires_at).then_some(data)
+    latest(e, asset).filter(|data| data.timestamp <= timestamp)
 }
 
 /// The current oracle's freshness window, in seconds; `0` when the vault or

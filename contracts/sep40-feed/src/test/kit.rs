@@ -130,6 +130,96 @@ fn the_feed_quotes_a_kit_vault_through_its_oracle() {
 }
 
 #[test]
+fn a_shorter_freshness_window_keeps_the_standing_reports_price() {
+    let e = Env::default();
+    e.mock_all_auths();
+    e.ledger().set_timestamp(10_000);
+
+    let KitVault {
+        share,
+        oracle,
+        attester,
+        vault,
+        ..
+    } = kit_vault(&e);
+
+    let feed = Sep40FeedClient::new(&e, &e.register(Sep40Feed, (vault.clone(),)));
+    let share_asset = Asset::Stellar(share);
+
+    oracle.bind_vault(&vault);
+    oracle.finish_setup();
+    oracle.attest(
+        &NavInput {
+            nav_per_share: 105 * PRICE_SCALE / 100,
+            expires_at: u64::MAX,
+            proof_hash: BytesN::from_array(&e, &[7; 32]),
+            proof_uri: String::from_str(&e, ""),
+        },
+        &attester,
+    );
+
+    oracle.set_config(&OracleConfig {
+        freshness_duration: 600,
+        ..oracle.config()
+    });
+
+    let report = oracle.latest();
+    let past_the_shorter_window = report.accepted_at + oracle.config().freshness_duration;
+    assert!(past_the_shorter_window < report.expires_at);
+    e.ledger().set_timestamp(past_the_shorter_window);
+
+    assert_eq!(
+        feed.price(&share_asset, &past_the_shorter_window),
+        Some(PriceData {
+            price: PRICE,
+            timestamp: report.accepted_at,
+        })
+    );
+}
+
+#[test]
+fn the_quote_ends_when_the_report_expires() {
+    let e = Env::default();
+    e.mock_all_auths();
+    e.ledger().set_timestamp(10_000);
+
+    let KitVault {
+        share,
+        oracle,
+        attester,
+        vault,
+        ..
+    } = kit_vault(&e);
+
+    let feed = Sep40FeedClient::new(&e, &e.register(Sep40Feed, (vault,)));
+    let share_asset = Asset::Stellar(share);
+
+    oracle.attest(
+        &NavInput {
+            nav_per_share: 105 * PRICE_SCALE / 100,
+            expires_at: u64::MAX,
+            proof_hash: BytesN::from_array(&e, &[7; 32]),
+            proof_uri: String::from_str(&e, ""),
+        },
+        &attester,
+    );
+
+    let quote = Some(PriceData {
+        price: PRICE,
+        timestamp: 10_000,
+    });
+    let expires_at = oracle.latest().expires_at;
+    e.ledger().set_timestamp(expires_at);
+    assert_eq!(feed.price(&share_asset, &expires_at), quote);
+    assert_eq!(feed.lastprice(&share_asset), quote);
+
+    let expired = expires_at + 1;
+    e.ledger().set_timestamp(expired);
+    assert_eq!(feed.price(&share_asset, &expired), None);
+    assert_eq!(feed.lastprice(&share_asset), None);
+}
+
+#[test]
 fn an_upgrade_is_signed_by_the_kit_vaults_governance() {
     let e = Env::default();
     e.mock_all_auths();

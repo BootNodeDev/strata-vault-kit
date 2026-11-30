@@ -195,20 +195,15 @@ fn resolution_is_zero_when_the_oracle_cannot_answer() {
 }
 
 #[test]
-fn price_needs_the_window_but_lastprice_does_not() {
+fn price_does_not_read_the_freshness_window() {
     let f = setup();
     f.oracle.trap(&Symbol::new(&f.e, "freshness_duration"));
 
     assert_eq!(f.feed.lastprice(&f.share_asset()), Some(at(PRICE, 10_000)));
-    assert_eq!(f.feed.price(&f.share_asset(), &10_000), None);
-}
-
-#[test]
-fn a_window_that_overflows_the_ledger_clock_gives_no_price() {
-    let f = setup();
-    f.report(|r| r.freshness_duration = u64::MAX);
-
-    assert_eq!(f.feed.price(&f.share_asset(), &10_000), None);
+    assert_eq!(
+        f.feed.price(&f.share_asset(), &10_000),
+        Some(at(PRICE, 10_000))
+    );
 }
 
 #[test]
@@ -259,7 +254,7 @@ fn the_feed_stores_no_price() {
 }
 
 #[test]
-fn price_answers_inside_the_reports_window_only() {
+fn price_answers_from_the_reports_time_onward() {
     let f = setup();
     f.advance(3_599);
 
@@ -279,21 +274,29 @@ fn price_answers_inside_the_reports_window_only() {
 }
 
 #[test]
-fn the_last_second_of_a_report_is_quoted_by_lastprice_only() {
+fn a_shorter_freshness_window_keeps_the_price_of_a_valid_report() {
     let f = setup();
-    f.advance(3_600);
+    f.advance(1_000);
+    f.report(|r| r.freshness_duration = 600);
 
-    assert_eq!(f.feed.lastprice(&f.share_asset()), Some(at(PRICE, 10_000)));
-    assert_eq!(f.feed.price(&f.share_asset(), &13_600), None);
+    assert_eq!(
+        f.feed.price(&f.share_asset(), &11_000),
+        Some(at(PRICE, 10_000))
+    );
 }
 
 #[test]
-fn price_needs_a_valid_oracle_inside_the_window() {
+fn a_report_is_quoted_for_as_long_as_the_oracle_is_valid() {
     let f = setup();
-    f.advance(1_000);
-    f.report(|r| r.state = OracleState::Stale);
+    f.advance(3_600);
 
-    assert_eq!(f.feed.price(&f.share_asset(), &11_000), None);
+    assert_eq!(
+        f.feed.price(&f.share_asset(), &13_600),
+        Some(at(PRICE, 10_000))
+    );
+
+    f.report(|r| r.state = OracleState::Stale);
+    assert_eq!(f.feed.price(&f.share_asset(), &13_600), None);
 }
 
 #[test]

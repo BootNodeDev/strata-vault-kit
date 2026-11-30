@@ -18,12 +18,13 @@
 //!   feed answers it unchanged. The cost: other decimals shift it by a power
 //!   of ten, and a price that floors to zero is no price.
 //! - **Resolution is the freshness window.** `resolution` answers the
-//!   oracle's `freshness_duration`, and a price's own timestamp is not
-//!   rounded to it. The cost: the resolution moves with the oracle, against
-//!   SEP-40's text.
+//!   oracle's current `freshness_duration`, the longest life of a report
+//!   accepted under it, and a price's own timestamp is not rounded to it.
+//!   The cost: the resolution moves with the oracle, against SEP-40's text.
 //! - **The latest report only.** No history is kept, and no time past the
-//!   ledger's own is answered. The cost: no history, and a time after the
-//!   ledger is no price.
+//!   ledger's own is answered. `price` answers from a report's attestation
+//!   time to the ledger time while the oracle is `Valid`. The cost: no
+//!   history, and a time after the ledger is no price.
 //! - **Upgrades only through the vault's timelock.** The feed carries no
 //!   admin of its own; an upgrade is signed by the vault's current
 //!   governance. The cost: a fix waits a full delay, with no hand-over of its
@@ -264,11 +265,11 @@ impl PriceFeed for Sep40Feed {
         PRICE_DECIMALS
     }
 
-    /// Seconds a report stays current: the vault's current oracle's
-    /// `freshness_duration`. `0` when the vault or the oracle cannot be
-    /// read, which a real oracle never reports; `u32::MAX` when the window
-    /// does not fit a `u32`. A caller must check for `0` before dividing by
-    /// this value.
+    /// The vault's current oracle's `freshness_duration`: the longest life,
+    /// in seconds, of a report accepted under it. `0` when the vault or the
+    /// oracle cannot be read, which a real oracle never reports; `u32::MAX`
+    /// when the window does not fit a `u32`. A caller must check for `0`
+    /// before dividing by this value.
     fn resolution(e: &Env) -> u32 {
         quote::resolution(e)
     }
@@ -283,8 +284,9 @@ impl PriceFeed for Sep40Feed {
     ///   ledger time gives `None`.
     ///
     /// `None` when `asset` is neither, the vault is winding down, its oracle
-    /// is not `Valid`, `timestamp` falls outside `[attested_at,
-    /// attested_at + resolution)`, or any read fails.
+    /// is not `Valid`, `timestamp` is before `attested_at`, or any read
+    /// fails. The oracle stops reporting `Valid` once the report passes its
+    /// stored expiry, which a shorter `resolution` does not move.
     fn price(e: &Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
         quote::at(e, &asset, timestamp)
     }
