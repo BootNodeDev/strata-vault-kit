@@ -443,8 +443,8 @@ stellar contract build && cargo test
 ```
 
 Formatting and secret-scanning run on commit via a `prek` hook — see
-`.pre-commit-config.yaml` and run `prek install` once. CI also scans every
-pull request's commits with the same gitleaks version.
+`.pre-commit-config.yaml` and run `prek install` once. CI also scans the
+commits of pull requests and pushes with the same gitleaks version.
 
 ### Console and script tests
 

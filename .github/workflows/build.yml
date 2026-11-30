@@ -111,22 +111,33 @@ jobs:
       - run: npm run test
 
   secret-scan:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Every commit of the pull request, so each one is scanned.
+          # Every branch's full history, so each new commit is scanned and origin/main exists.
           fetch-depth: 0
       - name: Install gitleaks
         run: scripts/ci/install-tools.sh gitleaks
-      # Per commit, so a key added and later removed in the same pull request still fails.
-      - name: Scan the pull request's commits for secrets
+      # Per commit, so a key added and later removed in the same push or pull request still fails.
+      - name: Scan the new commits for secrets
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: gitleaks git --redact --no-banner --log-opts="$BASE..$HEAD" .
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            RANGE="$BASE..$HEAD"
+          elif [ "$BEFORE" = 0000000000000000000000000000000000000000 ] ||
+            ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            # A new branch, or a force push whose previous commit the checkout lacks.
+            RANGE="origin/main..$SHA"
+          else
+            RANGE="$BEFORE..$SHA"
+          fi
+          gitleaks git --redact --no-banner --log-opts="$RANGE" .
 
   rust-tests:
     needs: changes
@@ -382,7 +393,7 @@ jobs:
           arguments: --locked
           command: check
 
-  # The check branch protection requires. Rust and network skip only for docs; the secret scan runs on pull requests.
+  # The check branch protection requires. Rust and network skip only for docs; the secret scan always runs.
   build:
     if: always()
     needs:
@@ -403,7 +414,7 @@ jobs:
         run: |
           echo "changes=$CHANGES contracts=$CONTRACTS js=$JS event=$EVENT secret-scan=$SECRET_SCAN rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network=$NETWORK code=$CODE"
           [ "$CHANGES" = success ] && [ "$CONTRACTS" = success ] && [ "$JS" = success ] || exit 1
-          if [ "$EVENT" = pull_request ]; then [ "$SECRET_SCAN" = success ] || exit 1; fi
+          [ "$SECRET_SCAN" = success ] || exit 1
           if [ "$CODE" != false ]; then
             [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK" = success ] || exit 1
           fi
