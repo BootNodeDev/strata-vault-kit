@@ -3,16 +3,17 @@ extern crate std;
 use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
     contract, contractimpl,
-    testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
-    Address, Bytes, Env, Error, IntoVal, InvokeError,
+    testutils::{storage::Persistent as _, Address as _, Ledger, MockAuth, MockAuthInvoke},
+    Address, Bytes, Env, Error, IntoVal, InvokeError, Val,
 };
 use stellar_tokens::rwa::identity_verification::claim_issuer::{
-    encode_claim_data_expiration, Ed25519Verifier, SignatureVerifier,
+    build_claim_identifier, encode_claim_data_expiration, ClaimIssuerStorageKey, Ed25519Verifier,
+    SignatureVerifier,
 };
 
 use crate::{
-    ClaimIssuerContract, ClaimIssuerContractClient, ClaimIssuerContractError, ED25519_SCHEME,
-    REFUSALS,
+    ClaimIssuerContract, ClaimIssuerContractClient, ClaimIssuerContractError, DataKey,
+    ED25519_SCHEME, REFUSALS,
 };
 
 #[contract]
@@ -29,6 +30,7 @@ const TOPIC: u32 = 1;
 const NOW: u64 = 1_000;
 const IDENTITY: &str = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const ISSUER: &str = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM";
+const DAY_IN_LEDGERS: u32 = 17_280;
 
 struct Fixture<'a> {
     e: Env,
@@ -105,6 +107,29 @@ impl Fixture<'_> {
             Err(error) => Err(error),
         }
     }
+
+    /// Read before an advance: reading an archived entry restores it.
+    fn live_until<K: IntoVal<Env, Val>>(&self, key: &K) -> u32 {
+        self.e.ledger().sequence()
+            + self.e.as_contract(&self.issuer.address, || {
+                self.e.storage().persistent().get_ttl(key)
+            })
+    }
+
+    /// The key OpenZeppelin stores the revocation of this claim under.
+    fn revocation_marker(&self, claim_data: &Bytes) -> ClaimIssuerStorageKey {
+        self.e.as_contract(&self.issuer.address, || {
+            let id = build_claim_identifier(&self.e, &self.identity, TOPIC, claim_data);
+            ClaimIssuerStorageKey::RevokedClaim(self.e.crypto().keccak256(&id).to_bytes())
+        })
+    }
+
+    /// Moves the ledger on but not the clock, so no claim expires meanwhile.
+    fn age_days(&self, days: u32) {
+        self.e
+            .ledger()
+            .with_mut(|l| l.sequence_number += days * DAY_IN_LEDGERS);
+    }
 }
 
 fn contract_code(error: &Result<Error, InvokeError>) -> Option<u32> {
@@ -163,6 +188,24 @@ fn a_revoked_claim_is_refused_with_claim_revoked() {
 }
 
 #[test]
+fn a_revoked_claim_stays_refused_after_its_marker_ttl_runs_out() {
+    let f = fixture();
+    let data = f.claim_data(NOW, NOW + 100);
+    let sig = f.sign(&f.key, &data);
+    f.issuer.revoke_claim(&f.identity, &TOPIC, &data);
+    let marker_until = f.live_until(&f.revocation_marker(&data));
+
+    f.age_days(31);
+    assert!(marker_until < f.e.ledger().sequence());
+
+    let error = f.check(ED25519_SCHEME, &sig, &data).unwrap_err();
+    assert_eq!(
+        contract_code(&error),
+        Some(ClaimIssuerContractError::ClaimRevoked as u32)
+    );
+}
+
+#[test]
 fn a_bumped_nonce_invalidates_earlier_signatures() {
     let f = fixture();
     let earlier = f.claim_data(NOW, NOW + 1_000);
@@ -180,6 +223,24 @@ fn a_bumped_nonce_invalidates_earlier_signatures() {
     let later = f.claim_data(NOW + 10, NOW + 1_000);
     let later_sig = f.sign(&f.key, &later);
     assert_eq!(f.check(ED25519_SCHEME, &later_sig, &later), Ok(()));
+}
+
+#[test]
+fn an_invalidated_claim_stays_refused_after_the_cutoff_ttl_runs_out() {
+    let f = fixture();
+    let earlier = f.claim_data(NOW, NOW + 1_000);
+    let earlier_sig = f.sign(&f.key, &earlier);
+    f.issuer.invalidate_claims(&f.identity, &TOPIC);
+    let cutoff_until = f.live_until(&DataKey::Cutoff(f.identity.clone(), TOPIC));
+
+    f.age_days(31);
+    assert!(cutoff_until < f.e.ledger().sequence());
+
+    let error = f.check(ED25519_SCHEME, &earlier_sig, &earlier).unwrap_err();
+    assert_eq!(
+        contract_code(&error),
+        Some(ClaimIssuerContractError::ClaimInvalidated as u32)
+    );
 }
 
 #[test]

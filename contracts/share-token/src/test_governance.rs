@@ -3,12 +3,13 @@ extern crate std;
 use soroban_sdk::{
     contract, contractimpl, symbol_short,
     testutils::{
-        storage::Instance as _, Address as _, AuthorizedFunction, AuthorizedInvocation,
-        Events as _, Ledger as _, MockAuth, MockAuthInvoke,
+        storage::{Instance as _, Persistent as _},
+        Address as _, AuthorizedFunction, AuthorizedInvocation, Events as _, Ledger as _, MockAuth,
+        MockAuthInvoke,
     },
     vec, Address, BytesN, Env, Event as _, IntoVal, String, Symbol, Vec,
 };
-use stellar_access::role_transfer::RoleTransferError;
+use stellar_access::{access_control::AccessControlStorageKey, role_transfer::RoleTransferError};
 use strata_storage::INSTANCE_EXTEND_AMOUNT;
 use strata_timelock::{Clock, DAY_DURATION, MIN_DELAY};
 
@@ -427,6 +428,37 @@ fn grants_and_manager_revokes_wait_after_setup() {
         ShareTokenError::UseTimelock,
     );
     assert!(f.token.has_role(&early, &manager()).is_some());
+}
+
+#[test]
+fn a_second_manager_that_renounces_leaves_the_vault_its_role() {
+    let f = setup();
+    let verifier = f.verifier();
+    let rules = f.rules();
+    rules.bind_token(&f.token.address, &f.admin);
+    f.token.set_identity_verifier(&verifier.address, &f.admin);
+    f.token.set_compliance(&rules.address, &f.admin);
+    let second = Address::generate(&f.e);
+    // Granted first, so its renounce moves the vault's member-list slot.
+    f.token.grant_role(&second, &manager(), &f.admin);
+    f.token.grant_role(&f.vault.address, &manager(), &f.admin);
+
+    f.token.renounce_role(&manager(), &second);
+    let has_role = AccessControlStorageKey::HasRole(f.vault.address.clone(), manager());
+    // Read before the advance: reading an archived entry restores it.
+    let role_until = f.e.ledger().sequence()
+        + f.e.as_contract(&f.token.address, || {
+            f.e.storage().persistent().get_ttl(&has_role)
+        });
+    let holder = Address::generate(&f.e);
+    verifier.allow(&holder, &true);
+    f.advance(91 * DAY_DURATION);
+    assert!(role_until < f.e.ledger().sequence());
+
+    f.token.mint(&holder, &100, &f.vault.address);
+    assert_eq!(f.token.balance(&holder), 100);
+    assert_eq!(f.token.has_role(&f.vault.address, &manager()), Some(0));
+    assert!(f.token.has_role(&second, &manager()).is_none());
 }
 
 #[test]

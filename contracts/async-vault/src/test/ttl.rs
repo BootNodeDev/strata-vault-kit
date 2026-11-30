@@ -17,6 +17,11 @@ fn persistent_ttl(f: &Fixture, key: &DataKey) -> u32 {
     f.e.as_contract(&f.vault.address, || f.e.storage().persistent().get_ttl(key))
 }
 
+/// Read before an advance: reading an archived entry restores it.
+fn live_until(f: &Fixture, key: &DataKey) -> u32 {
+    f.e.ledger().sequence() + persistent_ttl(f, key)
+}
+
 fn ttl_in<K: IntoVal<Env, Val>>(e: &Env, contract: &Address, key: &K) -> u32 {
     e.as_contract(contract, || e.storage().persistent().get_ttl(key))
 }
@@ -160,6 +165,40 @@ fn a_pending_request_still_claims_after_most_of_a_month() {
     f.vault.fulfill_epoch(&epoch);
 
     assert_eq!(f.vault.claim_deposit(&user, &epoch), 200);
+}
+
+#[test]
+fn a_request_still_claims_after_its_entries_archive() {
+    let f = setup();
+    let user = f.investor(1_000);
+    f.vault.request_deposit(&user, &400);
+    let epoch = f.close_epoch();
+    let request_until = live_until(&f, &DataKey::UserDeposit(epoch, user.clone()));
+    let epoch_until = live_until(&f, &DataKey::Epoch(epoch));
+
+    f.advance(61 * DAY_DURATION);
+    assert!(request_until < f.e.ledger().sequence());
+    assert!(epoch_until < f.e.ledger().sequence());
+
+    f.fulfill_epoch_at(epoch, price(2));
+    f.vault.claim_deposit(&user, &epoch);
+
+    assert_eq!(f.shares(&user), 200);
+}
+
+#[test]
+fn an_open_request_still_cancels_after_its_entry_archives() {
+    let f = setup();
+    let user = f.investor(1_000);
+    let epoch = f.vault.request_deposit(&user, &400);
+    let request_until = live_until(&f, &DataKey::UserDeposit(epoch, user.clone()));
+
+    f.advance(31 * DAY_DURATION);
+    assert!(request_until < f.e.ledger().sequence());
+
+    assert_eq!(f.vault.cancel_deposit(&user, &epoch), 400);
+    assert_eq!(f.balance(&user), 1_000);
+    assert_eq!(f.vault.get_deposit_request(&epoch, &user), None);
 }
 
 #[test]

@@ -11,7 +11,7 @@ use stellar_tokens::{
         total_supply::TotalSupplyStorageKey, FungibleStorageKey, BALANCE_EXTEND_AMOUNT,
         TOTAL_SUPPLY_EXTEND_AMOUNT,
     },
-    rwa::{identity_verification, RWAStorageKey, FROZEN_EXTEND_AMOUNT},
+    rwa::{identity_verification, RWAError, RWAStorageKey, FROZEN_EXTEND_AMOUNT},
 };
 use strata_timelock::{Clock, MIN_DELAY};
 
@@ -95,6 +95,11 @@ impl Fixture<'_> {
         self.e.as_contract(&self.token.address, || {
             self.e.storage().persistent().get_ttl(key)
         })
+    }
+
+    /// Read before an advance: reading an archived entry restores it.
+    fn live_until<K: IntoVal<Env, Val>>(&self, key: &K) -> u32 {
+        self.e.ledger().sequence() + self.persistent_ttl(key)
     }
 
     fn balance_ttl(&self, account: &Address) -> u32 {
@@ -338,6 +343,45 @@ fn a_partial_freeze_writes_its_entry_with_the_full_ttl() {
             FROZEN_EXTEND_AMOUNT
         );
     }
+}
+
+#[test]
+fn a_freeze_still_holds_after_its_entry_expires() {
+    let f = setup();
+    let (_, holder) = f.holder(100);
+    f.token
+        .set_address_frozen(&holder, &true, &f.compliance_authority);
+    let frozen_until = f.live_until(&RWAStorageKey::AddressFrozen(holder.clone()));
+
+    f.age_days(60);
+    assert!(frozen_until < f.e.ledger().sequence());
+
+    assert_eq!(
+        f.token
+            .try_transfer(&holder, Address::generate(&f.e), &40)
+            .err(),
+        Some(Ok(RWAError::AddressFrozen.into()))
+    );
+}
+
+#[test]
+fn a_partial_freeze_still_holds_after_its_entry_expires() {
+    let f = setup();
+    let (_, holder) = f.holder(100);
+    f.token
+        .freeze_partial_tokens(&holder, &60, &f.compliance_authority);
+    let frozen_until = f.live_until(&RWAStorageKey::FrozenTokens(holder.clone()));
+    let to = Address::generate(&f.e);
+
+    f.age_days(60);
+    assert!(frozen_until < f.e.ledger().sequence());
+
+    assert_eq!(
+        f.token.try_transfer(&holder, &to, &41).err(),
+        Some(Ok(RWAError::InsufficientFreeTokens.into()))
+    );
+    f.token.transfer(&holder, &to, &40);
+    assert_eq!(f.token.balance(&to), 40);
 }
 
 #[test]
