@@ -1436,7 +1436,9 @@ others' cost.
   finalizes a round. Each round credits only the free reserve, pro rata to a
   supply snapshot taken at the first round, and every payment rounds in the
   vault's favour. The snapshot counts holders' shares only: the share token
-  refuses a transfer into the vault.
+  refuses a transfer into the vault. A round claim pays only when the liquid
+  reserve covers it, as a priced claim does, so it never takes escrow a
+  depositor can still cancel. `uncovered()` counts what the rounds owe.
 - **Residual:**
   - It pays out only what is on chain. The vault cannot make the custodian
     return capital.
@@ -1448,14 +1450,10 @@ others' cost.
     trusted issuer or a protocol address, so nothing else can be fixed then
     (X6, R15). A verifier fault counts as a refusal then, so a broken issuer
     cannot hold a deposit open for the rest of the wind-down.
-  - `uncovered()` leaves out what the rounds owe, although `free_reserve()`
-    subtracts it. After a loss of reserve, such as an issuer clawback (X10),
-    `uncovered()` can read zero while the vault cannot pay both its priced exits
-    and its round credits. A claim of either kind can then take cash owed to the
-    other, and a wind-down claim, which checks no coverage at all, can also take
-    deposit escrow. This stays a stated limit (Known limits, item 5): the vault
-    does not decide who bears a loss of reserve (X10), and funding the gap
-    lifts it.
+  - After a loss of reserve, such as an issuer clawback (X10), priced claims
+    and round claims draw on the same liquid reserve, and whoever claims first
+    is paid. The vault does not decide who bears the loss (X10).
+    `uncovered()` shows the gap, and funding it lifts the refusals.
   - Shares sent to a vault before its token was upgraded stay in the snapshot,
     and no one can claim their slice.
 - **Tests:** `only_governance_proposes`,
@@ -1463,6 +1461,10 @@ others' cost.
   `governance_cancels_a_proposal_before_activation`,
   `an_active_wind_down_cannot_be_cancelled`, `anyone_may_finalise_a_round`,
   `a_round_leaves_priced_liabilities_alone`,
+  `uncovered_counts_what_the_rounds_owe`,
+  `a_round_claim_waits_rather_than_spend_deposit_escrow`,
+  `a_round_claim_passes_when_cover_equals_the_payout`,
+  `a_round_claim_that_pays_nothing_needs_no_cover`,
   `the_payouts_never_exceed_what_the_rounds_credited`,
   `multiple_rounds_with_floor_dust_remain_solvent_for_last_claimant`,
   `a_round_of_one_unit_at_the_lowest_price_still_credits_it`,
@@ -1474,8 +1476,7 @@ others' cost.
   `wind_down_delay_elapsed_refuses_before_the_activation_time` (the guard
   `activate_wind_down` runs) and
   `holder_not_the_vault_refuses_the_vault_itself` in
-  [`guards.rs`](../contracts/async-vault/src/test/guards.rs). For
-  `uncovered()` with round credits, none: the limit is stated, not built.
+  [`guards.rs`](../contracts/async-vault/src/test/guards.rs).
 
 ### X9. Rounding and amounts below one share
 
@@ -1528,15 +1529,17 @@ The issuer of the deposit asset freezes the vault's balance or takes it back.
   2. Priced redemptions. `claim_redeem` pays when the liquid reserve (the
      balance less cancellable escrow) covers its own amount; otherwise
      `ClaimNotCovered`, and the claim stays owed in `committed`.
-  3. What wind-down rounds owe sits beside priced redemptions in the free
-     reserve.
+  3. What wind-down rounds owe sits beside priced redemptions. `claim_wind_down`
+     pays when the liquid reserve covers its own amount; otherwise
+     `ClaimNotCovered`, and the payout stays owed in `wind_down_owed`.
   4. Last, and only from the free reserve: a refund of a deposit below one
      share (`claim_deposit`, `ClaimNotCovered`) and a transfer to the custodian
      (`deploy_to_custodian`, `ReserveCommittedToExits`).
 
-  `uncovered()` shows the gap, `committed + cancellable_escrow - balance` when
-  positive. Once the treasury funds it with `fund`, the refusals for
-  cancellations, priced claims and new deposits lift. A refund of a deposit
+  `uncovered()` shows the gap,
+  `committed + wind_down_owed + cancellable_escrow - balance` when positive.
+  Once the treasury funds it with `fund`, the refusals for cancellations,
+  priced claims, wind-down claims and new deposits lift. A refund of a deposit
   below one share and a transfer to the custodian also need free reserve, which
   `uncovered()` does not show.
 - **Residual:**
@@ -1549,9 +1552,6 @@ The issuer of the deposit asset freezes the vault's balance or takes it back.
     cash exit waits until the freeze lifts.
   - No deploy script reads the asset's authorization flags yet, although the
     design doc's §8.10 says a deployment checks and reports them.
-  - In a wind-down, `uncovered()` understates the gap, and a wind-down claim
-    checks no coverage before it transfers (X8). It can take deposit escrow, or
-    fail inside the asset with the asset's own error when the balance is short.
 - **Tests:** `a_cancellation_the_balance_cannot_cover_is_refused_by_name`,
   `cancellations_are_paid_in_the_order_they_come_while_the_balance_lasts`,
   `no_deposit_is_taken_while_the_balance_is_below_the_escrow`,
@@ -1561,7 +1561,10 @@ The issuer of the deposit asset freezes the vault's balance or takes it back.
   `pricing_ignores_a_shortfall_and_mints_the_full_deposit` in
   [`clawback.rs`](../contracts/async-vault/src/test/clawback.rs);
   `a_claim_waits_until_the_reserve_covers_it` in
-  [`multi_epoch.rs`](../contracts/async-vault/src/test/multi_epoch.rs). None
+  [`multi_epoch.rs`](../contracts/async-vault/src/test/multi_epoch.rs);
+  `uncovered_counts_what_the_rounds_owe` and
+  `a_round_claim_waits_rather_than_spend_deposit_escrow` in
+  [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs). None
   freezes the vault's balance.
 
 ### X11. Storage that expires
@@ -1972,22 +1975,19 @@ These are decided, and stated as they stand:
    as both compliance and admin (R10). The checks are being redesigned so that
    a deployment may choose to run every role from one key, which the
    constructor's four refusals forbid today at construction.
-5. `uncovered()` leaves out what a wind-down owes, although `free_reserve()`
-   subtracts it, and a wind-down claim checks no coverage, so after a loss of
-   reserve it can spend deposit escrow (X8, X10).
-6. No test signs through a relayer: the kit runs none, and whoever sends a
+5. No test signs through a relayer: the kit runs none, and whoever sends a
    transaction pays its fee (R4).
-7. The testnet deployment in the README runs `tranche-3` at `56936bd`; a
+6. The testnet deployment in the README runs `tranche-3` at `56936bd`; a
    later change reaches it only through another redeploy ([Scope](#scope)).
-8. A clawback of the vault's cash by the asset's issuer is a loss of the fund
+7. A clawback of the vault's cash by the asset's issuer is a loss of the fund
    that the vault does not assign. While it lasts, the vault refuses by name
    what its balance cannot cover: `EscrowNotCovered` for cancellations and new
-   deposits, `ClaimNotCovered` for claims (X10).
-9. Wallet recovery is not offered: a lost wallet's shares move by a legal
+   deposits, `ClaimNotCovered` for claims, a wind-down claim included (X10).
+8. Wallet recovery is not offered: a lost wallet's shares move by a legal
    transfer, and the investor onboards a new wallet with a new identity (R10).
-10. An investor's identity contract that nobody verifies or changes archives,
-    and the next transaction that needs it restores it: `npm run extend` keeps
-    the identity Wasm alive, not the identities (X11).
+9. An investor's identity contract that nobody verifies or changes archives,
+   and the next transaction that needs it restores it: `npm run extend` keeps
+   the identity Wasm alive, not the identities (X11).
 
 ## What has no test yet
 
@@ -1998,7 +1998,6 @@ For Tranche 3's matrix:
   relayer (R4).
 - Role separation after construction and across contracts, which nothing
   checks yet (R5).
-- `uncovered()` with wind-down credits (X8).
 - The deposit asset's issuer freezing the vault's balance, and a deploy check
   of the asset's authorization flags (X10).
 - The cost of a call, and contention between calls in one ledger (X12).

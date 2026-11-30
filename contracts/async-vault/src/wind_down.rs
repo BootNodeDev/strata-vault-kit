@@ -240,6 +240,9 @@ pub(crate) fn claim(e: &Env, holder: &Address) -> i128 {
     let surrendered = lock_policy::free_shares(e, holder);
     let (p, assets) = settle(e, holder, surrendered);
     guards::has_entitlement(e, surrendered, assets);
+    if assets > 0 {
+        guards::payout_covered(e, assets);
+    }
 
     strata_storage::set_persistent(e, &DataKey::WindDownPosition(holder.clone()), &p);
 

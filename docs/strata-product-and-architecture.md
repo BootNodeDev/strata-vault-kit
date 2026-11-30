@@ -382,7 +382,7 @@ the price; the minimum bounds how often anyone but the manager can.
 - Request: moves shares into escrow; at most one active request per holder per epoch. A frozen holder's request is held until the freeze is lifted; a partial freeze caps it to the free shares.
 - Cancellation: atomic, and returns the escrowed shares under the same rules as subscription cancellation; stays open during an active wind-down, where the escrow joins the holder's wind-down entitlement instead of coming back as shares. Outside a wind-down, a holder the verifier fails on is refused with `VerifierFailed` and keeps the request, which still pays in cash once priced. A frozen holder's cancellation is held until the freeze is lifted.
 - Pricing: the fixed cash liability enters committed at the epoch's price. Escrowed shares remain in the vault contract and are burned lazily as each claimant executes `claim_redeem`, preserving constant-bounded resource execution per transaction. Priced claims are never re-priced.
-- Coverage: a priced claim is payable when the liquid reserve covers that claim's own amount, in any order. An earlier unpaid claim never blocks a later one that is already covered. The gap between committed and liquid reserve is the uncovered amount treasury must top up.
+- Coverage: a priced claim is payable when the liquid reserve covers that claim's own amount, in any order. An earlier unpaid claim never blocks a later one that is already covered. The uncovered amount treasury must top up is how far the liquid reserve falls short of committed claims plus what wind-down rounds owe.
 - Cash claim: pays the fixed amount; it does not depend on identity. A delisted, non-frozen investor uses the exit-only cash path and cannot cancel back to shares. A frozen investor's claim is held until the freeze is lifted.
 
 ```mermaid
@@ -433,11 +433,12 @@ liquidity figures it owns:
 ```text
 liquid_reserve = reserve - cancellable_deposit_escrow
 free_reserve   = max(liquid_reserve - committed - wind_down_owed, 0)
-uncovered      = max(committed - liquid_reserve, 0)
+uncovered      = max(committed + wind_down_owed - liquid_reserve, 0)
 ```
 
 `wind_down_owed` is what the wind-down rounds have credited to holders and they
-have not claimed yet. It is zero outside a wind-down.
+have not claimed yet. It is zero outside a wind-down. A wind-down claim, like a
+priced claim, pays only when the liquid reserve covers it.
 
 The vault also reports `total_economic_supply`: shares held outside the vault
 plus shares priced for deposits and not yet minted. It leaves out the shares

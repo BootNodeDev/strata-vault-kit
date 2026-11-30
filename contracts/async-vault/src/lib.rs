@@ -218,9 +218,9 @@ impl AsyncVault {
         state::committed(e)
     }
 
-    /// Asset base units owed to priced redemptions and cancellable escrow
-    /// beyond what the vault holds. While it is positive, nothing can be
-    /// deployed to the custodian.
+    /// Asset base units owed to priced redemptions, finalized wind-down rounds
+    /// and cancellable escrow beyond what the vault holds. While it is
+    /// positive, nothing can be deployed to the custodian.
     pub fn uncovered(e: &Env) -> i128 {
         treasury::uncovered(e)
     }
@@ -505,6 +505,7 @@ impl AsyncVault {
     /// * `AccountingMismatch` - A payout would go below what was already paid.
     /// * `NoEntitlement` - Nothing to surrender and nothing owed, or
     ///   `holder` is the vault.
+    /// * `ClaimNotCovered` - The liquid reserve cannot pay it yet.
     /// * A compliance module's own error - Compliance from outside the kit
     ///   refuses the burn.
     /// * The asset's own error when `holder` cannot receive it.
@@ -523,7 +524,8 @@ impl AsyncVault {
 
     /// What `claim_wind_down` would pay `holder` now, in asset base units:
     /// zero before the first round, for a frozen holder and for the vault;
-    /// fails where the claim fails.
+    /// fails where the claim fails, but does not check that the reserve can
+    /// pay it.
     ///
     /// # Arguments
     ///

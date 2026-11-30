@@ -411,6 +411,19 @@ fn a_round_leaves_priced_liabilities_alone() {
 }
 
 #[test]
+fn uncovered_counts_what_the_rounds_owe() {
+    let f = setup();
+    f.holder(150);
+    assert_eq!(first_round_now(&f), 300);
+    assert_eq!(f.vault.liquid_reserve(), 300);
+    assert_eq!(f.vault.uncovered(), 0);
+
+    f.claw_back(100);
+
+    assert_eq!(f.vault.uncovered(), 100);
+}
+
+#[test]
 fn two_holders_split_a_round_in_proportion() {
     let f = setup();
     let big = f.holder(600);
@@ -501,6 +514,61 @@ fn claiming_burns_the_shares_and_pays_once() {
         VaultError::NoEntitlement,
     );
     assert_eq!(f.balance(&user), paid);
+}
+
+#[test]
+fn a_round_claim_waits_rather_than_spend_deposit_escrow() {
+    let f = setup();
+    let holder = f.holder(150);
+    let depositor = f.investor(1_000);
+    let epoch = f.vault.request_deposit(&depositor, &200);
+    assert_eq!(first_round_now(&f), 300);
+    f.claw_back(100);
+    assert_eq!(f.balance(&f.vault.address), 400);
+    assert_eq!(f.vault.liquid_reserve(), 200);
+
+    refused(
+        f.vault.try_claim_wind_down(&holder),
+        VaultError::ClaimNotCovered,
+    );
+    assert_eq!(f.shares(&holder), 150);
+    assert_eq!(f.vault.wind_down_owed(), 300);
+    assert_eq!(f.vault.uncovered(), 100);
+
+    f.vault.fund(&f.unverified_investor(100), &100);
+    assert_eq!(f.vault.claim_wind_down(&holder), 300);
+    assert_eq!(f.vault.cancel_deposit(&depositor, &epoch), 200);
+}
+
+#[test]
+fn a_round_claim_passes_when_cover_equals_the_payout() {
+    let f = setup();
+    let holder = f.holder(150);
+    assert_eq!(first_round_now(&f), 300);
+    assert_eq!(f.vault.liquid_reserve(), 300);
+
+    assert_eq!(f.vault.claim_wind_down(&holder), 300);
+}
+
+#[test]
+fn a_round_claim_that_pays_nothing_needs_no_cover() {
+    let f = setup();
+    f.holder(150);
+    let small = f.holder(1);
+    let depositor = f.investor(1_000);
+    f.vault.request_deposit(&depositor, &200);
+    f.empty_reserve();
+    wind_down_now(&f);
+    f.vault.fund(&f.custodian, &100);
+    assert_eq!(f.vault.finalize_wind_down_round(), 100);
+    f.claw_back(150);
+    assert_eq!(f.vault.liquid_reserve(), -50);
+    assert_eq!(f.vault.wind_down_owed(), 100);
+
+    assert_eq!(f.vault.claim_wind_down(&small), 0);
+    assert_eq!(f.shares(&small), 0);
+    assert_eq!(f.vault.wind_down_owed(), 100);
+    assert_eq!(f.balance(&f.vault.address), 150);
 }
 
 #[test]
