@@ -404,6 +404,7 @@ impl FungibleToken for ShareToken {
     /// # Errors
     ///
     /// * `VaultAddress` - `to` is the vault.
+    /// * `RWAError::AddressFrozen` - `spender`, `from` or `to` is frozen.
     /// * The errors of `transfer`.
     /// * `FungibleTokenError::InsufficientAllowance` - `amount` exceeds the
     ///   allowance.
@@ -416,6 +417,7 @@ impl FungibleToken for ShareToken {
     ///
     /// `spender` signs.
     fn transfer_from(e: &Env, spender: Address, from: Address, to: Address, amount: i128) {
+        guards::spender_not_frozen(e, &spender);
         guards::not_vault_address(e, &to);
         strata_storage::bump_instance(e);
         <Self::ContractType as ContractOverrides>::transfer_from(e, &spender, &from, &to, amount);
@@ -927,8 +929,9 @@ impl RWAToken for ShareToken {
     }
 
     /// Freezes or unfreezes an account: a frozen account can neither send nor
-    /// receive a `transfer`, and the vault holds what it owes the account.
-    /// Never freezes the vault's address once the token is bound to it.
+    /// receive a `transfer` nor spend an allowance, and the vault holds what
+    /// it owes the account. Never freezes the vault's address once the token
+    /// is bound to it.
     ///
     /// # Arguments
     ///

@@ -4,7 +4,8 @@ use stellar_access::{
     role_transfer,
 };
 use stellar_tokens::rwa::{
-    identity_verification::IdentityVerifierClient, utils::token_binder::TokenBinderClient, RWA,
+    identity_verification::IdentityVerifierClient, utils::token_binder::TokenBinderClient,
+    RWAError, RWA,
 };
 use strata_bindings::VaultBindingClient;
 use strata_timelock::{queue, setup, TimelockHost};
@@ -162,6 +163,13 @@ pub(crate) fn not_vault_address(e: &Env, account: &Address) {
 pub(crate) fn not_freezing_vault(e: &Env, account: &Address, freeze: bool) {
     if freeze {
         not_vault_address(e, account);
+    }
+}
+
+/// A partial freeze locks only the spender's own balance, so it passes.
+pub(crate) fn spender_not_frozen(e: &Env, spender: &Address) {
+    if RWA::is_frozen(e, spender) {
+        panic_with_error!(e, RWAError::AddressFrozen);
     }
 }
 
