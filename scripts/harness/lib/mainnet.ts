@@ -3,6 +3,10 @@ import { join, relative } from "node:path"
 
 import {
 	Asset,
+	AuthClawbackEnabledFlag,
+	AuthImmutableFlag,
+	AuthRequiredFlag,
+	AuthRevocableFlag,
 	BASE_FEE,
 	Keypair,
 	Operation,
@@ -25,6 +29,7 @@ import { classicAmount } from "./balances.js"
 import {
 	PACKAGE_ROOT,
 	REPO_ROOT,
+	type IssuerFlags,
 	type SetPlan,
 	type SetStart,
 } from "./deployment.js"
@@ -242,18 +247,88 @@ export function confirmMainnet(
 }
 
 // Reads the entry itself: the SDK's account reads turn any failure into "not found".
-async function balanceOf(
+async function accountEntry(
 	server: Pick<rpc.Server, "getLedgerEntries">,
 	address: string,
-): Promise<bigint> {
+): Promise<xdr.AccountEntry | undefined> {
 	const key = xdr.LedgerKey.account(
 		new xdr.LedgerKeyAccount({
 			accountId: Keypair.fromPublicKey(address).xdrAccountId(),
 		}),
 	)
 	const [entry] = (await server.getLedgerEntries(key)).entries
-	if (entry === undefined) return 0n
-	return BigInt(entry.val.account().balance().toString())
+	return entry?.val.account()
+}
+
+async function balanceOf(
+	server: Pick<rpc.Server, "getLedgerEntries">,
+	address: string,
+): Promise<bigint> {
+	const account = await accountEntry(server, address)
+	return account === undefined ? 0n : BigInt(account.balance().toString())
+}
+
+export function issuerFlagsOf(flags: number): IssuerFlags {
+	return {
+		authRequired: (flags & AuthRequiredFlag) !== 0,
+		authRevocable: (flags & AuthRevocableFlag) !== 0,
+		authClawbackEnabled: (flags & AuthClawbackEnabledFlag) !== 0,
+		authImmutable: (flags & AuthImmutableFlag) !== 0,
+	}
+}
+
+/** The issuer's flags, or the problem that kept them from being read. */
+export async function readIssuerFlags(
+	server: Pick<rpc.Server, "getLedgerEntries">,
+	issuer: string,
+): Promise<IssuerFlags | string> {
+	try {
+		const account = await accountEntry(server, issuer)
+		if (account === undefined)
+			return `the deposit asset's issuer ${issuer} has no account on mainnet, so its flags cannot be read`
+		return issuerFlagsOf(account.flags())
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error)
+		return `the deposit asset's issuer ${issuer} could not be read (${reason}), so its flags are unknown`
+	}
+}
+
+// What each flag lets the issuer do to the vault's balance, set and not set.
+const FLAG_MEANINGS: Record<keyof IssuerFlags, [string, string, string]> = {
+	authRequired: [
+		"authorization required",
+		"The vault's contract cannot receive the asset until the issuer authorizes it, and neither can an investor's trustline.",
+		"Anyone, the vault included, can hold the asset without the issuer's approval.",
+	],
+	authRevocable: [
+		"revocable",
+		"The issuer can freeze the vault's balance: every payment into or out of the vault, new deposits included, then fails inside the asset until the freeze lifts.",
+		"The issuer cannot freeze the vault's balance.",
+	],
+	authClawbackEnabled: [
+		"clawback enabled",
+		"The issuer can take asset out of the vault's balance: the vault then pays cancellable escrow first, then priced claims, and refuses the rest by name until the treasury funds the gap.",
+		"The issuer cannot claw back a balance opened while this is off, the vault's included.",
+	],
+	authImmutable: [
+		"immutable",
+		"The issuer can never change these flags.",
+		"The issuer can change these flags later; clawback turned on later reaches only balances opened after that.",
+	],
+}
+
+/** One line per flag; the deploy never refuses on a flag. */
+export function describeIssuerFlags(
+	issuer: string,
+	flags: IssuerFlags,
+): string[] {
+	return [
+		`the deposit asset's issuer ${issuer}; the kit removes none of these risks:`,
+		...(Object.keys(FLAG_MEANINGS) as Array<keyof IssuerFlags>).map((flag) => {
+			const [name, set, unset] = FLAG_MEANINGS[flag]
+			return `  ${name}: ${flags[flag] ? `set. ${set}` : `not set. ${unset}`}`
+		}),
+	]
 }
 
 export interface MainnetStart {
@@ -271,6 +346,7 @@ export interface MainnetStart {
 interface Reads {
 	holds: bigint
 	assetId: string | undefined
+	flags: IssuerFlags | undefined
 	leftoverExists: boolean
 	problems: string[]
 }
@@ -279,7 +355,7 @@ function describeDeploy(
 	{ net, config, keys }: MainnetStart,
 	required: bigint,
 	startingBalance: string,
-	{ holds, assetId, leftoverExists, problems }: Reads,
+	{ holds, assetId, flags, leftoverExists, problems }: Reads,
 ): string[] {
 	const { code, issuer } = config.depositAsset
 	const short =
@@ -291,6 +367,7 @@ function describeDeploy(
 		assetId === undefined
 			? "deposit asset not set"
 			: `deposit asset ${code} issued by ${issuer}, its contract on ${net.name} ${assetId}`,
+		...(flags === undefined ? [] : describeIssuerFlags(issuer, flags)),
 		`roles, from ${CONFIG_NAME} (kyc-provider owns the claim issuer for good):`,
 		...ROLE_NAMES.map(
 			(name) => `  ${name.padEnd(18)} ${config.roles[name] || "not set"}`,
@@ -326,10 +403,16 @@ export async function startMainnet(
 	const leftoverExists =
 		StrKey.isValidEd25519PublicKey(config.leftoverTo) &&
 		(await exists(server, config.leftoverTo))
+	const flagsRead =
+		assetId === undefined
+			? undefined
+			: await readIssuerFlags(server, config.depositAsset.issuer)
+	const flags = typeof flagsRead === "string" ? undefined : flagsRead
 	const read = [
 		...(assetId === undefined
 			? []
 			: assetProblems(config.depositAsset, assetId, await assetAt(assetId))),
+		...(typeof flagsRead === "string" ? [flagsRead] : []),
 		...(leftoverExists || !StrKey.isValidEd25519PublicKey(config.leftoverTo)
 			? []
 			: [
@@ -340,6 +423,7 @@ export async function startMainnet(
 		const reads = {
 			holds,
 			assetId,
+			flags,
 			leftoverExists,
 			problems: [...known, ...read],
 		}
@@ -352,7 +436,7 @@ export async function startMainnet(
 			log(line)
 		return undefined
 	}
-	if (assetId === undefined || read.length > 0) {
+	if (assetId === undefined || flags === undefined || read.length > 0) {
 		throw new Error(`the deploy did not start:\n${read.join("\n")}`)
 	}
 	if (holds < funding.required) {
@@ -360,6 +444,8 @@ export async function startMainnet(
 			`the deployer ${deployer} holds ${classicAmount(holds)} XLM, and a mainnet deploy needs ${classicAmount(funding.required)} XLM: pay it ${classicAmount(funding.required - holds)} XLM more`,
 		)
 	}
+	for (const line of describeIssuerFlags(config.depositAsset.issuer, flags))
+		log(line)
 	const startLedger = (await server.getLatestLedger()).sequence
 	const created = await fund(
 		net,
@@ -369,7 +455,10 @@ export async function startMainnet(
 	)
 	log(`created ${created} accounts from the deployer`)
 	const { code, issuer } = config.depositAsset
-	return { startLedger, asset: { code, issuer, contract: assetId } }
+	return {
+		startLedger,
+		asset: { code, issuer, contract: assetId, issuerFlags: flags },
+	}
 }
 
 export async function mergeLeftover(

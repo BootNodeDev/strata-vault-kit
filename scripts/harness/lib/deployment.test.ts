@@ -280,6 +280,26 @@ describe("a mainnet deploy", () => {
 		])
 		expect(readdirSync(dir)).toContain("deployed.mainnet.json")
 	})
+
+	it("records the issuer's flags in the manifest when the deploy read them", () => {
+		const root = join(dir, "repo")
+		mkdirSync(root)
+		const issuerFlags = {
+			authRequired: false,
+			authRevocable: true,
+			authClawbackEnabled: true,
+			authImmutable: false,
+		}
+		const read = mainnet()
+
+		writeManifest({ ...read, asset: { ...read.asset, issuerFlags } }, root)
+
+		expect(
+			JSON.parse(
+				readFileSync(join(root, "deployments", "production.json"), "utf8"),
+			),
+		).toMatchObject({ asset: { id: "C", issuerFlags } })
+	})
 })
 
 describe("refuseUnreproducibleSource", () => {

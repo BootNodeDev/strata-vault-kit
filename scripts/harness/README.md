@@ -121,6 +121,14 @@ the account you write. The deploy derives the asset's contract ID from both,
 and refuses to start unless a contract is at that ID, names that asset and has
 the share token's 7 decimals.
 
+The dry run and the deploy also read the issuer's account flags and print
+one line for each: authorization required, revocable, clawback enabled and
+immutable, with what each lets the issuer do to the vault's balance. A freeze
+or a clawback of the vault's balance is a risk the kit does not remove. The
+deploy never refuses on a flag; it refuses only when the issuer's account
+cannot be read. The flags go into the deployment record and
+`deployments/production.json`.
+
 ### Deploy
 
 1. Fill in `mainnet.json` and commit it: a mainnet deploy refuses uncommitted

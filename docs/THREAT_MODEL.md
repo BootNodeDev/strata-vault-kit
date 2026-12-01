@@ -1601,8 +1601,8 @@ The issuer of the deposit asset freezes the vault's balance or takes it back.
   - A freeze leaves the vault's balance readable, so the vault's checks pass
     and the transfer fails inside the asset with the asset's own error. Every
     cash exit waits until the freeze lifts.
-  - No deploy script reads the asset's authorization flags yet, although the
-    design doc's §8.10 says a deployment checks and reports them.
+  - A mainnet deploy reads the issuer's authorization flags and prints what
+    each allows, as the design doc's §8.10 says; it refuses on none.
 - **Tests:** `a_cancellation_the_balance_cannot_cover_is_refused_by_name`,
   `cancellations_are_paid_in_the_order_they_come_while_the_balance_lasts`,
   `no_deposit_is_taken_while_the_balance_is_below_the_escrow`,

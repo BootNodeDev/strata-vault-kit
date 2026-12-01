@@ -48,6 +48,14 @@ export const EXAMPLE_NAMES = ["sep40_consumer"] as const
 
 export type ExampleName = (typeof EXAMPLE_NAMES)[number]
 
+/** What the deposit asset's issuer may do to any balance of it, from its account flags. */
+export interface IssuerFlags {
+	authRequired: boolean
+	authRevocable: boolean
+	authClawbackEnabled: boolean
+	authImmutable: boolean
+}
+
 export interface Deployment {
 	network: NetworkName
 	deployedAt: string
@@ -60,7 +68,13 @@ export interface Deployment {
 	// The latest ledger before the deploy's first transaction.
 	startLedger: number
 	ledger: number
-	asset: { code: string; issuer: string; contract: string }
+	asset: {
+		code: string
+		issuer: string
+		contract: string
+		// Read from the issuer's account before a mainnet deploy.
+		issuerFlags?: IssuerFlags
+	}
 	contracts: Record<ContractName, string>
 	wasmHashes: Record<WasmName, string>
 	wasmBytes: Record<WasmName, number>
@@ -224,7 +238,7 @@ export interface DeploymentManifest {
 	startLedger: number
 	contracts: Record<ContractName, { id: string } & ShippedCode>
 	code: Record<UploadedName, ShippedCode>
-	asset: { id: string }
+	asset: { id: string; issuerFlags?: IssuerFlags }
 }
 
 // The manifest names one commit for a whole set, and that commit must rebuild
@@ -313,7 +327,12 @@ function manifestOf(record: Deployment): DeploymentManifest {
 		code: Object.fromEntries(
 			UPLOADED_NAMES.map((name) => [name, shipped(name)]),
 		) as DeploymentManifest["code"],
-		asset: { id: record.asset.contract },
+		asset: {
+			id: record.asset.contract,
+			...(record.asset.issuerFlags === undefined
+				? {}
+				: { issuerFlags: record.asset.issuerFlags }),
+		},
 	}
 }
 

@@ -1,6 +1,10 @@
 import {
 	Account,
 	Asset,
+	AuthClawbackEnabledFlag,
+	AuthImmutableFlag,
+	AuthRequiredFlag,
+	AuthRevocableFlag,
 	Keypair,
 	Networks,
 	rpc,
@@ -16,7 +20,10 @@ import { type SetPlan } from "./deployment.js"
 import {
 	confirmMainnet,
 	configProblems,
+	describeIssuerFlags,
+	issuerFlagsOf,
 	mergeLeftover,
+	readIssuerFlags,
 	parseMainnetConfig,
 	runMainnet,
 	startMainnet,
@@ -53,8 +60,32 @@ const setupKeys = () => ({
 	governance: Keypair.random(),
 })
 
+// An account entry as the network encodes it, decoded back from its XDR.
+const accountEntryFor = (address: string, balance: bigint, flags = 0) =>
+	xdr.LedgerEntryData.fromXDR(
+		xdr.LedgerEntryData.account(
+			new xdr.AccountEntry({
+				accountId: Keypair.fromPublicKey(address).xdrAccountId(),
+				balance: xdr.Int64.fromString(balance.toString()),
+				seqNum: xdr.Int64.fromString("1"),
+				numSubEntries: 0,
+				inflationDest: null,
+				flags,
+				homeDomain: "",
+				thresholds: Buffer.from([1, 0, 0, 0]),
+				signers: [],
+				ext: new xdr.AccountEntryExt(0),
+			}),
+		).toXDR(),
+	)
+
+const USDC_FLAGS = AuthRevocableFlag | AuthClawbackEnabledFlag
+
 // Answers reads from a fixed ledger and records every read and transaction.
-function fakeMainnet(balances: Map<string, bigint>) {
+function fakeMainnet(
+	balances: Map<string, bigint>,
+	issuers = new Map([[usdcIssuer, USDC_FLAGS]]),
+) {
 	const sent: Transaction[] = []
 	const reads: string[] = []
 	const missing = (address: string) =>
@@ -66,12 +97,12 @@ function fakeMainnet(balances: Map<string, bigint>) {
 			)
 			reads.push(address)
 			const balance = balances.get(address)
-			const account = {
-				balance: () => xdr.Int64.fromString(String(balance)),
-			}
+			const flags = issuers.get(address)
 			return Promise.resolve({
 				entries:
-					balance === undefined ? [] : [{ val: { account: () => account } }],
+					balance === undefined && flags === undefined
+						? []
+						: [{ val: accountEntryFor(address, balance ?? 0n, flags) }],
 			})
 		},
 		getAccount(address: string) {
@@ -348,7 +379,17 @@ describe("startMainnet", () => {
 
 		expect(started).toEqual({
 			startLedger: 1000,
-			asset: { code: "USDC", issuer: usdcIssuer, contract: usdc },
+			asset: {
+				code: "USDC",
+				issuer: usdcIssuer,
+				contract: usdc,
+				issuerFlags: {
+					authRequired: false,
+					authRevocable: true,
+					authClawbackEnabled: true,
+					authImmutable: false,
+				},
+			},
 		})
 		expect(sent.map((tx) => tx.source)).toEqual([keys.deployer.publicKey()])
 		expect(
@@ -356,6 +397,126 @@ describe("startMainnet", () => {
 				(op) => (op as Operation.CreateAccount).destination,
 			),
 		).toEqual([keys.governance.publicKey()])
+	})
+})
+
+describe("the deposit asset's issuer flags", () => {
+	it.each([
+		[0, []],
+		[AuthRequiredFlag, ["authRequired"]],
+		[AuthRevocableFlag, ["authRevocable"]],
+		[AuthClawbackEnabledFlag, ["authClawbackEnabled"]],
+		[AuthImmutableFlag, ["authImmutable"]],
+		[
+			15,
+			["authRequired", "authRevocable", "authClawbackEnabled", "authImmutable"],
+		],
+	])("decodes flags %i from an encoded account entry", async (flags, set) => {
+		const issuer = Keypair.random().publicKey()
+		const { server } = fakeMainnet(new Map(), new Map([[issuer, flags]]))
+
+		const read = await readIssuerFlags(server, issuer)
+
+		expect(read).toEqual(issuerFlagsOf(flags))
+		expect(
+			Object.entries(read)
+				.filter(([, on]) => on)
+				.map(([flag]) => flag),
+		).toEqual(set)
+	})
+
+	it("lists an issuer with no account, or one the RPC fails on, as a problem", async () => {
+		const issuer = Keypair.random().publicKey()
+		const { server } = fakeMainnet(new Map(), new Map())
+
+		expect(await readIssuerFlags(server, issuer)).toBe(
+			`the deposit asset's issuer ${issuer} has no account on mainnet, so its flags cannot be read`,
+		)
+		server.getLedgerEntries = () =>
+			Promise.reject(new Error("503 from the RPC"))
+		expect(await readIssuerFlags(server, issuer)).toContain(
+			"could not be read (503 from the RPC)",
+		)
+	})
+
+	it("a dry run prints one line per flag with what it lets the issuer do to the vault's balance", async () => {
+		const config = configFor()
+		const { server } = fakeMainnet(new Map([[config.leftoverTo, 1n]]))
+
+		const { started, log } = start(config, setupKeys(), server, true)
+
+		await started
+		const text = log.join("\n")
+		expect(text).toContain(
+			`the deposit asset's issuer ${usdcIssuer}; the kit removes none of these risks:`,
+		)
+		expect(text).toContain("  authorization required: not set.")
+		expect(text).toContain(
+			"  revocable: set. The issuer can freeze the vault's balance: every payment into or out of the vault, new deposits included",
+		)
+		expect(text).toContain(
+			"  clawback enabled: set. The issuer can take asset out of the vault's balance",
+		)
+		expect(text).toContain(
+			"  immutable: not set. The issuer can change these flags later",
+		)
+		expect(text).toContain("is complete")
+	})
+
+	it("a real deploy prints the flags before its first transaction, records them, and refuses on none", async () => {
+		const keys = setupKeys()
+		const config = configFor()
+		const { server, sent } = fakeMainnet(
+			fundedFor(keys, config),
+			new Map([[usdcIssuer, 15]]),
+		)
+		const log: string[] = []
+		let sentWhenPrinted = -1
+
+		const started = await startMainnet({
+			net,
+			config,
+			keys,
+			server,
+			assetAt: contractsAt(),
+			dryRun: false,
+			log: (line) => {
+				if (line.startsWith("the deposit asset's issuer"))
+					sentWhenPrinted = sent.length
+				log.push(line)
+			},
+		})
+
+		expect(sentWhenPrinted).toBe(0)
+		expect(log.slice(0, 5)).toEqual(
+			describeIssuerFlags(usdcIssuer, issuerFlagsOf(15)),
+		)
+		expect(started?.asset.issuerFlags).toEqual(issuerFlagsOf(15))
+		expect(sent).toHaveLength(1)
+	})
+
+	it("an issuer with no account stops a real deploy and is listed in a dry run", async () => {
+		const keys = setupKeys()
+		const config = configFor()
+		const noIssuer = fakeMainnet(fundedFor(keys, config), new Map())
+
+		await expect(
+			start(config, keys, noIssuer.server, false).started,
+		).rejects.toThrow(`the deposit asset's issuer ${usdcIssuer} has no account`)
+		expect(noIssuer.sent).toEqual([])
+
+		const dry = start(
+			config,
+			keys,
+			fakeMainnet(fundedFor(keys, config), new Map()).server,
+			true,
+		)
+		await dry.started
+		expect(dry.log.join("\n")).toMatch(
+			new RegExp(
+				`not ready:\\n  the deposit asset's issuer ${usdcIssuer} has no account`,
+			),
+		)
 	})
 })
 
