@@ -1,3 +1,4 @@
+import { xdr, type rpc } from "@stellar/stellar-sdk"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -9,9 +10,14 @@ import {
 	instanceData,
 } from "./fake-ledger.js"
 import {
+	DAY_LEDGERS,
+	EXTEND_LEDGERS,
 	extend,
+	extendLedgers,
 	inspect,
 	latestLedger,
+	readMaxEntryTtl,
+	withinLifetime,
 	wasmHashOf,
 	type Entry,
 	type Runner,
@@ -186,6 +192,87 @@ describe("latestLedger", () => {
 	it("names the command when the sequence is missing", async () => {
 		await expect(latestLedger(RPC, run('{"id":"x"}'))).rejects.toThrow(
 			/stellar ledger latest/,
+		)
+	})
+})
+
+describe("extendLedgers", () => {
+	it("mainnet extends to 120 days", () => {
+		expect(extendLedgers("mainnet")).toBe(120 * 17_280)
+	})
+
+	it.each(["local", "testnet"] as const)("%s keeps 30 days", (network) => {
+		expect(extendLedgers(network)).toBe(30 * 17_280)
+		expect(extendLedgers(network)).toBe(EXTEND_LEDGERS)
+	})
+
+	it("an extension past the network's maximum is refused", () => {
+		expect(() => extendLedgers("mainnet", 180)).toThrow(
+			"past the network's maximum entry lifetime",
+		)
+		expect(extendLedgers("mainnet", 179)).toBe(179 * 17_280)
+	})
+
+	it.each([0, -1, 1.5, Number.NaN])("refuses %s days", (days) => {
+		expect(() => extendLedgers("local", days)).toThrow("a whole number of days")
+	})
+})
+
+describe("withinLifetime", () => {
+	it("checks against the lifetime the network reports, not only the public networks' value", () => {
+		const shorter = 60 * DAY_LEDGERS
+		expect(() => withinLifetime(90 * DAY_LEDGERS, shorter)).toThrow(
+			`maximum entry lifetime of ${shorter} ledgers: at most 59 days`,
+		)
+		expect(withinLifetime(59 * DAY_LEDGERS, shorter)).toBe(59 * DAY_LEDGERS)
+	})
+})
+
+describe("readMaxEntryTtl", () => {
+	// A state archival settings entry, encoded with the SDK's own constructors.
+	const archival = (maxEntryTtl: number) =>
+		xdr.LedgerEntryData.configSetting(
+			xdr.ConfigSettingEntry.configSettingStateArchival(
+				new xdr.StateArchivalSettings({
+					maxEntryTtl,
+					minTemporaryTtl: 17_280,
+					minPersistentTtl: 2_073_600,
+					persistentRentRateDenominator: xdr.Int64.fromString("1215"),
+					tempRentRateDenominator: xdr.Int64.fromString("2430"),
+					maxEntriesToArchive: 1000,
+					liveSorobanStateSizeWindowSampleSize: 30,
+					liveSorobanStateSizeWindowSamplePeriod: 64,
+					evictionScanSize: 500_000,
+					startingEvictionScanLevel: 7,
+				}),
+			),
+		)
+	const serverWith = (entries: xdr.LedgerEntryData[]) => {
+		const asked: string[] = []
+		const server = {
+			getLedgerEntries(...keys: xdr.LedgerKey[]) {
+				asked.push(
+					...keys.map((key) => key.configSetting().configSettingId().name),
+				)
+				return Promise.resolve({
+					entries: entries.map((val) => ({ key: keys[0], val })),
+					latestLedger: 1,
+				})
+			},
+		}
+		return { server: server as unknown as rpc.Server, asked }
+	}
+
+	it("reads the network's state archival settings", async () => {
+		const { server, asked } = serverWith([archival(3_110_400)])
+
+		await expect(readMaxEntryTtl(server)).resolves.toBe(3_110_400)
+		expect(asked).toEqual(["configSettingStateArchival"])
+	})
+
+	it("fails when the network does not answer", async () => {
+		await expect(readMaxEntryTtl(serverWith([]).server)).rejects.toThrow(
+			"did not answer its state archival settings",
 		)
 	})
 })

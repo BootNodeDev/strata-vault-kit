@@ -13,6 +13,13 @@ const ENVIRONMENTS: Record<NetworkName, string> = {
 /** The network's section name in environments.toml and deployments/. */
 export const environmentOf = (name: NetworkName): string => ENVIRONMENTS[name]
 
+export const networkOfEnvironment = (
+	environment: string,
+): NetworkName | undefined =>
+	(Object.keys(ENVIRONMENTS) as NetworkName[]).find(
+		(name) => ENVIRONMENTS[name] === environment,
+	)
+
 export interface OracleConfig {
 	freshness_duration: number
 	cooldown_secs: number

@@ -187,6 +187,22 @@ describe("keepAlive", () => {
 })
 
 describe("keepDeploymentAlive", () => {
+	it("extends every entry by the length it is given", async () => {
+		const ledger = new FakeLedger()
+		ledger.put(entryKey({ id: CONTRACT_C }), instanceData(CONTRACT_C, {}), 2000)
+
+		await keepDeploymentAlive(
+			RPC,
+			[["asset", CONTRACT_C]],
+			ledger.run,
+			() => undefined,
+			120 * 17_280,
+		)
+
+		const extended = ledger.calls.find((args) => args[1] === "extend")
+		expect(extended).toContain(String(120 * 17_280))
+	})
+
 	it("keeps alive each instance, the Wasm it runs once per hash, and each open change", async () => {
 		const ledger = new FakeLedger()
 		const lines: string[] = []

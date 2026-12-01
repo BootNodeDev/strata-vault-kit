@@ -30,6 +30,7 @@ import {
 } from "./handover.js"
 import { mergeLeftover } from "./mainnet.js"
 import { type Network, type OracleConfig } from "./network.js"
+import { readMaxEntryTtl } from "./ttl.js"
 
 const EVENTS_PAGE = 200
 
@@ -424,19 +425,7 @@ export function rpcHandoverChain(
 
 		readContract,
 
-		async maxEntryTtl() {
-			const key = xdr.LedgerKey.configSetting(
-				new xdr.LedgerKeyConfigSetting({
-					configSettingId: xdr.ConfigSettingId.configSettingStateArchival(),
-				}),
-			)
-			const [entry] = (await server.getLedgerEntries(key)).entries
-			if (entry === undefined)
-				throw new Error(
-					"the network did not answer its state archival settings",
-				)
-			return entry.val.configSetting().stateArchivalSettings().maxEntryTtl()
-		},
+		maxEntryTtl: () => readMaxEntryTtl(server),
 
 		async offer(signer, contract, to, liveUntil) {
 			const source = await server.getAccount(signer.publicKey())

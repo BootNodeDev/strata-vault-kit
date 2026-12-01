@@ -315,6 +315,21 @@ until they hold a claim from another allowed key. A wallet added to
 `wallets` later, or a lapsed claim, needs a new key in a new run, and the
 claim issuer's owner signs one more `allow_key`.
 
+### Keeping it alive
+
+`npm run extend` is the one maintenance command that runs on mainnet, paid by
+the operator's own funded identity in `STELLAR_ACCOUNT`:
+
+```sh
+STELLAR_ACCOUNT=<identity> npm run extend -w scripts/harness -- --env production
+```
+
+It restores what has archived and extends each instance, the Wasm it runs, the
+identity Wasm and each pending change: by 120 days on mainnet, and 30 days on
+the local network and testnet. `--days <n>` sets another length, and an
+extension past the maximum entry lifetime the network reports is refused
+before anything is sent.
+
 ## Account keys
 
 The harness signs with fifteen accounts: `deployer`, `governance`, `manager`,
