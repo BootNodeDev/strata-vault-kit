@@ -11,7 +11,10 @@ import { type SetupKeys } from "./accounts.js"
 import { classicAmount } from "./balances.js"
 import { type ContractName, type WasmName } from "./deployment.js"
 import {
+	clearedValue,
+	reportValue,
 	setDifferences,
+	type Acknowledged,
 	type SetExpectation,
 	type SetFacts,
 } from "./handover-comparison.js"
@@ -222,6 +225,8 @@ export interface HandoverRun {
 	commit: string
 	dryRun: boolean
 	deleteKeys: boolean
+	// Oracle records the owner cannot undo, accepted by their values.
+	acknowledged: Acknowledged
 	readConfig: () => HandoverConfig
 	readRecord: () => HandoverRecord
 	readSetupKeys: () => SetupKeys
@@ -464,6 +469,26 @@ const expectationOf = (
 	vault: run.net.vault,
 })
 
+// Says which acknowledgments matched what the chain holds.
+function acceptedRecords(
+	facts: SetFacts,
+	acknowledged: Acknowledged,
+): string[] {
+	const { report, cleared } = facts.oracle
+	return [
+		...(report !== undefined && acknowledged.report === reportValue(report)
+			? [
+					`the oracle's report ${acknowledged.report} is accepted as acknowledged`,
+				]
+			: []),
+		...(cleared !== undefined && acknowledged.cleared === clearedValue(cleared)
+			? [
+					`the oracle's cleared mark ${acknowledged.cleared} is accepted as acknowledged`,
+				]
+			: []),
+	]
+}
+
 // Before the first close the owner can still correct anything at once; after, only through the timelock.
 async function compareWithConfiguration(
 	run: HandoverRun,
@@ -475,14 +500,15 @@ async function compareWithConfiguration(
 	const facts = await retried(run, "reading the set's settings", () =>
 		chain.facts(expected, record.startLedger),
 	)
-	const differences = setDifferences(facts, expected)
+	const differences = setDifferences(facts, expected, run.acknowledged)
 	if (differences.length === 0) {
+		for (const line of acceptedRecords(facts, run.acknowledged)) run.log(line)
 		run.log("the chain matches the configuration and the deployment record")
 		return
 	}
 	const remedy = setupOpen
-		? "The owner, as admin with setup still open, can correct each difference directly; the hand-over continues on a re-run once the chain matches."
-		: "Setup is closed, so each difference can only be corrected through the timelock; the merges wait until the chain matches and the hand-over is run again."
+		? "The owner, as admin with setup still open, can correct each difference directly, except an oracle report or cleared mark, which it can only accept by the values shown; the hand-over continues on a re-run once the chain matches."
+		: "Setup is closed. An oracle report or cleared mark is accepted as before, with the option printed for it; every other difference can only be corrected through the timelock. The merges wait until the chain matches and the hand-over is run again."
 	throw new Error(
 		`the chain differs from the configuration and the deployment record:\n${differences.map((d) => `  - ${d}`).join("\n")}\n${remedy}`,
 	)
@@ -591,10 +617,9 @@ export async function runHandover(run: HandoverRun): Promise<void> {
 		log(`dry run of the hand-over on ${net.name}: nothing is signed or sent`)
 		log(`owner ${config.owner}; setup key ${record.governance}`)
 		for (const action of next) log(describeAction(action, config.owner))
-		const differences = setDifferences(
-			await chain.facts(expected, record.startLedger),
-			expected,
-		)
+		const facts = await chain.facts(expected, record.startLedger)
+		const differences = setDifferences(facts, expected, run.acknowledged)
+		for (const line of acceptedRecords(facts, run.acknowledged)) log(line)
 		for (const difference of differences) log(`differs: ${difference}`)
 		log(
 			next.length === 0

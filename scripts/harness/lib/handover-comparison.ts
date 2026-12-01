@@ -11,6 +11,126 @@ export const COMPLIANCE_HOOKS = ["Transferred", "Created", "Destroyed"] as const
 /** Members of each role that has any, by role name. */
 export type RoleMembers = Record<string, string[]>
 
+/** The oracle's stored report; times in ledger seconds, the price at 14 decimals. */
+export interface StoredReport {
+	navPerShare: bigint
+	acceptedAt: bigint
+	expiresAt: bigint
+	proofHash: string
+	proofUri: string
+}
+
+/** The account whose `nav_attested` event matches the stored report, or why none was found. */
+export type ReportPoster =
+	{ account: string; ledger: number } | { unknown: string }
+
+/** What `clear_latest` kept; the price is unknown when the removed record held none it could read. */
+export interface ClearedMark {
+	navPerShare: bigint | undefined
+	clearedAt: bigint
+}
+
+/** The owner's acceptance of an oracle record it cannot undo, named by its values. */
+export interface Acknowledged {
+	report?: string
+	cleared?: string
+}
+
+export const reportValue = (report: StoredReport): string =>
+	`${report.navPerShare}@${report.acceptedAt}`
+
+export const clearedValue = (cleared: ClearedMark): string =>
+	`${cleared.navPerShare ?? "unknown"}@${cleared.clearedAt}`
+
+const ACKNOWLEDGE_FLAGS = {
+	"--accept-report": { key: "report", pattern: /^\d+@\d+$/ },
+	"--accept-cleared": { key: "cleared", pattern: /^(\d+|unknown)@\d+$/ },
+} as const
+
+/** Reads `--accept-report <price>@<accepted at>` and `--accept-cleared <price>@<cleared at>`. */
+export function acknowledgedFrom(argv: readonly string[]): Acknowledged {
+	const acknowledged: Acknowledged = {}
+	for (const [flag, { key, pattern }] of Object.entries(ACKNOWLEDGE_FLAGS)) {
+		const at = argv.indexOf(flag)
+		if (at === -1) continue
+		const value = argv[at + 1] ?? ""
+		if (!pattern.test(value))
+			throw new Error(
+				`${flag} takes the values the refusal printed, as <price>@<time>, not "${value}"`,
+			)
+		acknowledged[key] = value
+	}
+	return acknowledged
+}
+
+const NAV_DECIMALS = 14n
+
+const priceOf = (nav: bigint): string => {
+	const scale = 10n ** NAV_DECIMALS
+	const fraction = (nav % scale).toString().padStart(Number(NAV_DECIMALS), "0")
+	return `${nav / scale}.${fraction}`
+}
+
+const timeOf = (seconds: bigint): string =>
+	`${seconds} (${new Date(Number(seconds) * 1000).toISOString()})`
+
+function posterLines(
+	poster: ReportPoster | undefined,
+	attesters: string[],
+	expected: SetExpectation,
+): string[] {
+	const holders = `the attester role is held now by ${attesters.join(", ") || "no one"}`
+	if (poster === undefined || "unknown" in poster)
+		return [
+			`Who posted it is unknown: ${poster?.unknown ?? "the oracle's events were not read"}. For reference only, not as the poster: ${holders}.`,
+		]
+	const configured = expected.roles.attester
+	const who =
+		poster.account === configured
+			? "the configured attester"
+			: expected.setupKeys.includes(poster.account)
+				? "a setup key"
+				: "neither the configured attester nor a setup key"
+	return [
+		`Posted by ${poster.account} at ledger ${poster.ledger}: ${who}; ${holders}.`,
+		...(poster.account === configured
+			? []
+			: [
+					`This report was not posted by the configured attester ${configured}.`,
+				]),
+	]
+}
+
+function reportDifference(
+	report: StoredReport,
+	poster: ReportPoster | undefined,
+	attesters: string[],
+	expected: SetExpectation,
+): string {
+	return [
+		`the oracle holds a report, though the deploy leaves none: nav_per_share ${report.navPerShare} (${priceOf(report.navPerShare)} per share), accepted at ${timeOf(report.acceptedAt)}, expires at ${timeOf(report.expiresAt)}, proof hash ${report.proofHash}, proof URI ${report.proofUri || "none"}.`,
+		...posterLines(poster, attesters, expected),
+		"The owner cannot undo this: clearing a report leaves a cleared mark, and only a new report removes that mark.",
+		`Until it expires at ${timeOf(report.expiresAt)}, this is a live price: once setup closes, the vault can price an epoch with it unless the NAV is paused.`,
+		"After it expires, what remains is the tie to the caps: the next report must come at least cooldown_secs after this one and stay within the deviation caps of its price, until a report inside the caps replaces it, or governance pauses the NAV and clears it, after which a report outside the caps waits one governance delay. From then on the cost is time, not funds.",
+		`To accept this report and continue, run the hand-over again with --accept-report ${reportValue(report)}`,
+	].join("\n    ")
+}
+
+function clearedDifference(cleared: ClearedMark): string {
+	const price =
+		cleared.navPerShare === undefined
+			? "an unknown price"
+			: `nav_per_share ${cleared.navPerShare} (${priceOf(cleared.navPerShare)} per share)`
+	return [
+		`the oracle keeps a cleared report, though the deploy leaves none: ${price}, cleared at ${timeOf(cleared.clearedAt)}.`,
+		"Who cleared it cannot be read: the clear's event (latest_cleared) carries no account and clear_latest takes no caller. Only the oracle's admin can clear, which was the setup key until the owner accepted the oracle, and the owner after.",
+		"The owner cannot undo this: only a new report removes the mark, and that report then stays.",
+		"Once setup closes, the next report waits from the clear: cooldown_secs when it is within the caps of the cleared price, the governance delay otherwise or when that price is unknown. The cost is time, not funds.",
+		`To accept this mark and continue, run the hand-over again with --accept-cleared ${clearedValue(cleared)}`,
+	].join("\n    ")
+}
+
 /** What the chain says about every setting the setup key could change while setup was open. */
 export interface SetFacts {
 	vault: {
@@ -32,9 +152,10 @@ export interface SetFacts {
 		vault: string | undefined
 		config: OracleConfig
 		paused: boolean
-		hasReport: boolean
+		report: StoredReport | undefined
+		poster: ReportPoster | undefined
 		// What `clear_latest` keeps of a removed report; the next report waits from it.
-		cleared: boolean
+		cleared: ClearedMark | undefined
 		pendingChanges: number
 	}
 	token: {
@@ -123,10 +244,11 @@ function compareRoles(
 	return differences
 }
 
-/** Every way the chain differs from what the deploy set and the configuration names. */
+/** Every way the chain differs from what the deploy set and the configuration names, less an oracle record the owner accepted by its values. */
 export function setDifferences(
 	facts: SetFacts,
 	expected: SetExpectation,
+	acknowledged: Acknowledged = {},
 ): string[] {
 	const { contracts, roles } = expected
 	const out: string[] = []
@@ -199,12 +321,23 @@ export function setDifferences(
 	bound("the oracle", oracle.vault)
 	same("the oracle's configuration", oracle.config, expected.oracle)
 	if (oracle.paused) out.push("the oracle's NAV is paused")
-	if (oracle.hasReport)
-		out.push("the oracle holds a report, though the deploy leaves none")
-	if (oracle.cleared)
+	if (
+		oracle.report !== undefined &&
+		acknowledged.report !== reportValue(oracle.report)
+	)
 		out.push(
-			"the oracle keeps a cleared report, though the deploy leaves none: the first report would wait from it",
+			reportDifference(
+				oracle.report,
+				oracle.poster,
+				oracle.roles["attester"] ?? [],
+				expected,
+			),
 		)
+	if (
+		oracle.cleared !== undefined &&
+		acknowledged.cleared !== clearedValue(oracle.cleared)
+	)
+		out.push(clearedDifference(oracle.cleared))
 	noPending("the oracle", oracle.pendingChanges)
 
 	const { token } = facts

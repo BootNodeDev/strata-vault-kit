@@ -6,6 +6,7 @@ import { rpc } from "@stellar/stellar-sdk"
 import { SETUP_KEY_NAMES } from "./lib/accounts.js"
 import { loadDeployment, REPO_ROOT } from "./lib/deployment.js"
 import { rpcHandoverChain } from "./lib/handover-chain.js"
+import { acknowledgedFrom } from "./lib/handover-comparison.js"
 import {
 	OWNER_TX_SECONDS,
 	runHandover,
@@ -53,6 +54,7 @@ async function main(): Promise<void> {
 		commit: sourceCommit(REPO_ROOT).commit,
 		dryRun: process.argv.includes("--dry-run"),
 		deleteKeys: process.argv.includes("--delete-keys"),
+		acknowledged: acknowledgedFrom(process.argv),
 		readConfig: () => readMainnetConfig(),
 		readRecord: () => {
 			const record = loadDeployment(net.name)

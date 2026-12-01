@@ -176,12 +176,20 @@ deployer too.
 
 ### Hand-over
 
+Between the deploy and the hand-over, commit what the deploy wrote:
+`environments.toml` (`[production.contracts]`) and
+`deployments/production.json`. `deployed.mainnet.json` stays git-ignored.
+The hand-over and `claims` check the confirmation against the commit
+checked out when they run and do not refuse uncommitted changes, so read
+`git rev-parse --short=8 HEAD` again after that commit and use the new value.
+
 `npm run handover -- --network mainnet` moves the seven contracts from the
-setup key to `owner` and closes their setups. It needs the same
-`CONFIRM_MAINNET` as the deploy, checked before it reads a key. It refuses an
-RPC that serves another network. `--dry-run` prints the next steps from what
-the network shows now, and how the chain differs from the configuration, and
-sends nothing.
+setup key to `owner` and closes their setups. It asks for `CONFIRM_MAINNET`,
+checked before it reads a key: the first eight characters of the commit
+checked out when the command runs, which is not the deploy's once its records
+are committed. It refuses an RPC that serves another network. `--dry-run`
+prints the next steps from what the network shows now, and how the chain
+differs from the configuration, and sends nothing.
 
 1. The setup key offers each contract to `owner` (`transfer_admin_role`). The
    harness signs and sends these seven itself. Each offer lasts seven days,
@@ -213,6 +221,26 @@ sends nothing.
    admin with setup still open, can correct it directly; a re-run continues
    once the chain matches. The deploy leaves the oracle without a report, so post
    the first NAV after the hand-over.
+
+   Two differences cannot be undone while setup is open. The oracle accepts
+   reports during setup, and a report, once stored, can only be cleared,
+   which leaves a cleared mark that only a new report removes. For a report,
+   the command prints its price, when the oracle accepted it, its expiry, its
+   proof hash and URI, and who posted it, found from the oracle's events since
+   the deploy: the configured attester, a setup key, or neither. When the
+   poster is not the configured attester, it says so on a line of its own.
+   When no event matches, it says the poster is unknown and why, and names
+   the current attester only as that. For a cleared mark, it prints the price
+   and the time of the clear; the clear's event names no account. For either,
+   it says what the record means: a report is a live price until it expires;
+   after that, and for a cleared mark, the cost is the wait for the next
+   report, time and not funds. It then prints the option to accept exactly
+   that record:
+   `--accept-report <price>@<accepted at>` or
+   `--accept-cleared <price>@<cleared at>`, with the values as printed. A run
+   that finds another record refuses again. The acceptance covers those two
+   records only, in both comparisons; every other difference must still be
+   corrected.
 4. When all seven are under `owner` with setup closed, it checks the vault's
    `health()`, that no offer is pending, and compares the chain again. Only
    then does it merge the governance account into `leftoverTo`, and the
@@ -248,8 +276,9 @@ harness's governance key, which the scenarios sign with.
 ### Onboarding the demonstration wallets
 
 After the hand-over, `npm run claims -- --network mainnet` onboards the
-team's test wallets listed under `wallets` in `mainnet.json`. It takes the same
-`CONFIRM_MAINNET`, checked before anything is read, and `--dry-run` prints each
+team's test wallets listed under `wallets` in `mainnet.json`. It asks for
+`CONFIRM_MAINNET` as the hand-over does (the commit checked out when it runs),
+checked before anything is read, and `--dry-run` prints each
 wallet's state and what a run would do, and signs, writes and sends nothing.
 The claims are demonstration claims: no KYC service stands behind them. A
 listed wallet may not be a setup key, the owner, or any role address.

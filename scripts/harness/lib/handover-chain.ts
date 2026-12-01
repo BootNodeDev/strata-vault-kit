@@ -17,9 +17,12 @@ import { type ContractName } from "./deployment.js"
 import {
 	COMPLIANCE_HOOKS,
 	namedAddresses,
+	type ClearedMark,
+	type ReportPoster,
 	type RoleMembers,
 	type SetExpectation,
 	type SetFacts,
+	type StoredReport,
 } from "./handover-comparison.js"
 import {
 	GOVERNED,
@@ -51,6 +54,35 @@ const storageKey = (
 		}),
 	)
 
+// The oracle's `NavReport` and `ClearedReport`, as `scValToNative` reads them.
+const storedReportOf = (value: unknown): StoredReport => {
+	const report = (value ?? {}) as Record<string, unknown>
+	const field = (name: string): unknown => {
+		const found = report[name]
+		if (found === undefined || found === null)
+			throw new Error(`the oracle's stored report has no ${name}`)
+		return found
+	}
+	return {
+		navPerShare: BigInt(field("nav_per_share") as bigint),
+		acceptedAt: BigInt(field("accepted_at") as bigint),
+		expiresAt: BigInt(field("expires_at") as bigint),
+		proofHash: hex(field("proof_hash")),
+		proofUri: String(field("proof_uri")),
+	}
+}
+
+const clearedMarkOf = (value: unknown): ClearedMark => {
+	const mark = value as { nav_per_share?: bigint | null; cleared_at: bigint }
+	return {
+		navPerShare:
+			mark.nav_per_share === null || mark.nav_per_share === undefined
+				? undefined
+				: BigInt(mark.nav_per_share),
+		clearedAt: BigInt(mark.cleared_at),
+	}
+}
+
 const pendingKey = (contractId: string): xdr.LedgerKey =>
 	storageKey(contractId, "PendingAdmin", xdr.ContractDataDurability.temporary())
 
@@ -61,13 +93,13 @@ const cursorLedger = (cursor: string): number =>
 type EventsServer = Pick<rpc.Server, "getEvents">
 
 // An RPC scans a bounded window of ledgers per call: a short page is not the end, the latest ledger is.
-export async function scanProtocolAddresses(
+async function scanEvents(
 	server: EventsServer,
-	verifier: string,
+	contractId: string,
 	fromLedger: number,
-): Promise<string[]> {
-	const current = new Set<string>()
-	const filters = [{ type: "contract" as const, contractIds: [verifier] }]
+	each: (event: rpc.Api.EventResponse) => void,
+): Promise<void> {
+	const filters = [{ type: "contract" as const, contractIds: [contractId] }]
 	let cursor: string | undefined
 	for (;;) {
 		const page =
@@ -78,23 +110,64 @@ export async function scanProtocolAddresses(
 						limit: EVENTS_PAGE,
 					})
 				: await server.getEvents({ cursor, filters, limit: EVENTS_PAGE })
-		for (const event of page.events) {
-			const [kind, account] = event.topic
-			if (kind === undefined || account === undefined) continue
-			const name = scValToNative(kind) as string
-			const who = scValToNative(account) as string
-			if (name === "protocol_address_added") current.add(who)
-			if (name === "protocol_address_removed") current.delete(who)
-		}
+		for (const event of page.events) each(event)
 		if (!page.cursor || page.cursor === cursor)
 			throw new Error(
 				`the events could not be read to the end: the RPC stopped at ${cursor ?? `ledger ${fromLedger}`} without a cursor to go on`,
 			)
 		const short = page.events.length < EVENTS_PAGE
-		if (short && cursorLedger(page.cursor) >= page.latestLedger)
-			return [...current]
+		if (short && cursorLedger(page.cursor) >= page.latestLedger) return
 		cursor = page.cursor
 	}
+}
+
+export async function scanProtocolAddresses(
+	server: EventsServer,
+	verifier: string,
+	fromLedger: number,
+): Promise<string[]> {
+	const current = new Set<string>()
+	await scanEvents(server, verifier, fromLedger, (event) => {
+		const [kind, account] = event.topic
+		if (kind === undefined || account === undefined) return
+		const name = scValToNative(kind) as string
+		const who = scValToNative(account) as string
+		if (name === "protocol_address_added") current.add(who)
+		if (name === "protocol_address_removed") current.delete(who)
+	})
+	return [...current]
+}
+
+/** Who posted the stored report: the `nav_attested` event with its price, expiry and proof, in the ledger that closed at its accepted-at time. */
+export async function findReportPoster(
+	server: EventsServer,
+	oracle: string,
+	fromLedger: number,
+	report: StoredReport,
+): Promise<ReportPoster> {
+	let found: ReportPoster | undefined
+	await scanEvents(server, oracle, fromLedger, (event) => {
+		const [kind, attester] = event.topic
+		if (kind === undefined || attester === undefined) return
+		if (scValToNative(kind) !== "nav_attested") return
+		const body = scValToNative(event.value) as Record<string, unknown>
+		if (
+			BigInt(body["nav_per_share"] as bigint) === report.navPerShare &&
+			BigInt(body["expires_at"] as bigint) === report.expiresAt &&
+			hex(body["proof_hash"]) === report.proofHash &&
+			BigInt(Math.floor(Date.parse(event.ledgerClosedAt) / 1000)) ===
+				report.acceptedAt
+		)
+			found = {
+				account: scValToNative(attester) as string,
+				ledger: event.ledger,
+			}
+	})
+	return (
+		found ?? {
+			unknown: `no nav_attested event from ledger ${fromLedger} to the latest ledger carries this report's price, expiry and proof hash in a ledger that closed at its accepted-at time`,
+		}
+	)
 }
 
 const accountKey = (address: string): xdr.LedgerKey =>
@@ -289,6 +362,23 @@ export function rpcHandoverChain(
 		const latest = await simulate(c.nav_oracle, "latest")
 		if ("error" in latest && !latest.error.includes(NO_RECORD))
 			throw new Error(`latest on ${c.nav_oracle} failed: ${latest.error}`)
+		const report = "error" in latest ? undefined : storedReportOf(latest.value)
+		let poster: ReportPoster | undefined
+		if (report !== undefined) {
+			try {
+				poster = await findReportPoster(
+					server,
+					c.nav_oracle,
+					fromLedger,
+					report,
+				)
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				throw new Error(
+					`the oracle's stored report cannot be traced to its poster from the oracle's events since ledger ${fromLedger} (${message}). Point HARNESS_RPC_URL at an RPC that keeps the deploy's ledgers, and run again.`,
+				)
+			}
+		}
 		const [cleared] = (
 			await server.getLedgerEntries(
 				storageKey(
@@ -345,8 +435,12 @@ export function rpcHandoverChain(
 				vault: await vaultOf(c.nav_oracle),
 				config: oracleConfig,
 				paused: state === "Paused",
-				hasReport: !("error" in latest),
-				cleared: cleared !== undefined,
+				report,
+				poster,
+				cleared:
+					cleared === undefined
+						? undefined
+						: clearedMarkOf(scValToNative(cleared.val.contractData().val())),
 				pendingChanges: await pendingCount(c.nav_oracle),
 			},
 			token: {

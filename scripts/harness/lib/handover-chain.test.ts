@@ -12,7 +12,11 @@ import { describe, expect, it } from "vitest"
 
 import { ROLE_NAMES, type RoleName } from "./accounts.js"
 import { type ContractName } from "./deployment.js"
-import { rpcHandoverChain, scanProtocolAddresses } from "./handover-chain.js"
+import {
+	findReportPoster,
+	rpcHandoverChain,
+	scanProtocolAddresses,
+} from "./handover-chain.js"
 import {
 	COMPLIANCE_HOOKS,
 	setDifferences,
@@ -214,6 +218,9 @@ interface FakeEvent {
 	ledger: number
 	name: string
 	account: string
+	value?: xdr.ScVal
+	// The close time of the event's ledger, in seconds.
+	closedAt?: number
 }
 
 // Answers views by contract, function and arguments; scans events a window of ledgers at a time.
@@ -222,7 +229,7 @@ function fakeRpc(
 	events: FakeEvent[] = [
 		{ ledger: 5, name: "protocol_address_added", account: C.async_vault },
 	],
-	storage: xdr.LedgerKey[] = [],
+	storage: Array<[xdr.LedgerKey, xdr.LedgerEntryData?]> = [],
 ) {
 	const calls: string[] = []
 	const server = {
@@ -251,8 +258,8 @@ function fakeRpc(
 			const wanted = keys.map((key) => key.toXDR("base64"))
 			return Promise.resolve({
 				entries: storage
-					.filter((key) => wanted.includes(key.toXDR("base64")))
-					.map((key) => ({ key, val: {} })),
+					.filter(([key]) => wanted.includes(key.toXDR("base64")))
+					.map(([key, val]) => ({ key, val: val ?? {} })),
 				latestLedger: LATEST,
 			})
 		},
@@ -293,6 +300,8 @@ function fakeRpc(
 				events: found.map((event) => ({
 					ledger: event.ledger,
 					topic: [xdr.ScVal.scvSymbol(event.name), address(event.account)],
+					value: event.value ?? xdr.ScVal.scvVoid(),
+					ledgerClosedAt: new Date((event.closedAt ?? 0) * 1000).toISOString(),
 				})),
 			})
 		},
@@ -303,7 +312,7 @@ function fakeRpc(
 const factsFrom = (
 	views: Map<string, Answer>,
 	events?: FakeEvent[],
-	storage?: xdr.LedgerKey[],
+	storage?: Array<[xdr.LedgerKey, xdr.LedgerEntryData?]>,
 ) =>
 	rpcHandoverChain(net, fakeRpc(views, events, storage).server, C).facts(
 		expected,
@@ -317,8 +326,8 @@ describe("facts", () => {
 		expect(setDifferences(facts, expected)).toEqual([])
 		expect(facts.oracle).toMatchObject({
 			paused: false,
-			hasReport: false,
-			cleared: false,
+			report: undefined,
+			cleared: undefined,
 		})
 		expect(facts.token).toMatchObject({
 			compliance: C.compliance,
@@ -418,8 +427,22 @@ describe("facts", () => {
 			"a report",
 			`${C.nav_oracle} latest`,
 			nativeToScVal(
-				{ nav_per_share: 1n },
-				{ type: { nav_per_share: ["symbol", "i128"] } },
+				{
+					accepted_at: 1n,
+					expires_at: 2n,
+					nav_per_share: 1n,
+					proof_hash: Buffer.alloc(32, 1),
+					proof_uri: "",
+				},
+				{
+					type: {
+						accepted_at: ["symbol", "u64"],
+						expires_at: ["symbol", "u64"],
+						nav_per_share: ["symbol", "i128"],
+						proof_hash: ["symbol", "bytes"],
+						proof_uri: ["symbol", "string"],
+					},
+				},
 			),
 			"the oracle holds a report",
 		],
@@ -457,18 +480,212 @@ describe("facts", () => {
 		expect(facts.oracle.roles["attester"]).toEqual([roles.attester, owner])
 	})
 
-	it("reads the oracle's cleared report from its storage entry", async () => {
-		const cleared = xdr.LedgerKey.contractData(
+	const clearedKey = () =>
+		xdr.LedgerKey.contractData(
 			new xdr.LedgerKeyContractData({
 				contract: new Address(C.nav_oracle).toScAddress(),
 				key: symbols("Cleared"),
 				durability: xdr.ContractDataDurability.persistent(),
 			}),
 		)
+	const clearedEntry = (price: xdr.ScVal) =>
+		xdr.LedgerEntryData.contractData(
+			new xdr.ContractDataEntry({
+				ext: new xdr.ExtensionPoint(0),
+				contract: new Address(C.nav_oracle).toScAddress(),
+				key: symbols("Cleared"),
+				durability: xdr.ContractDataDurability.persistent(),
+				val: xdr.ScVal.scvMap([
+					new xdr.ScMapEntry({
+						key: xdr.ScVal.scvSymbol("cleared_at"),
+						val: u64(1_796_156_200n),
+					}),
+					new xdr.ScMapEntry({
+						key: xdr.ScVal.scvSymbol("nav_per_share"),
+						val: price,
+					}),
+				]),
+			}),
+		)
 
-		const facts = await factsFrom(deployedViews(), undefined, [cleared])
+	it("reads the oracle's cleared mark, price and time, from its storage entry", async () => {
+		const facts = await factsFrom(deployedViews(), undefined, [
+			[clearedKey(), clearedEntry(i128(100_000_000_000_000n))],
+		])
 
-		expect(facts.oracle.cleared).toBe(true)
+		expect(facts.oracle.cleared).toEqual({
+			navPerShare: 100_000_000_000_000n,
+			clearedAt: 1_796_156_200n,
+		})
+	})
+
+	it("reads a cleared mark whose price was unknown", async () => {
+		const facts = await factsFrom(deployedViews(), undefined, [
+			[clearedKey(), clearedEntry(none())],
+		])
+
+		expect(facts.oracle.cleared).toEqual({
+			navPerShare: undefined,
+			clearedAt: 1_796_156_200n,
+		})
+	})
+
+	const PROOF = Buffer.alloc(32, 0xab)
+	// A `NavReport` as `latest` returns it, less any field named in `without`.
+	const reportView = (without?: string) =>
+		xdr.ScVal.scvMap(
+			(
+				[
+					["accepted_at", u64(1_796_155_961n)],
+					["expires_at", u64(1_796_159_561n)],
+					["nav_per_share", i128(100_000_000_000_000n)],
+					["proof_hash", xdr.ScVal.scvBytes(PROOF)],
+					["proof_uri", xdr.ScVal.scvString("ipfs://proof")],
+				] as Array<[string, xdr.ScVal]>
+			)
+				.filter(([key]) => key !== without)
+				.map(
+					([key, val]) =>
+						new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(key), val }),
+				),
+		)
+	// A `nav_attested` event's body, as the oracle publishes it.
+	const attested = (
+		ledger: number,
+		account: string,
+		price = 100_000_000_000_000n,
+		closedAt = 1_796_155_961,
+	): FakeEvent => ({
+		ledger,
+		closedAt,
+		name: "nav_attested",
+		account,
+		value: xdr.ScVal.scvMap([
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("expires_at"),
+				val: u64(1_796_159_561n),
+			}),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("nav_per_share"),
+				val: i128(price),
+			}),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("proof_hash"),
+				val: xdr.ScVal.scvBytes(PROOF),
+			}),
+			new xdr.ScMapEntry({
+				key: xdr.ScVal.scvSymbol("proof_uri"),
+				val: xdr.ScVal.scvString("ipfs://proof"),
+			}),
+		]),
+	})
+	const withReport = () => {
+		const views = deployedViews()
+		views.set(`${C.nav_oracle} latest`, reportView())
+		return views
+	}
+
+	it("reads the stored report's price, acceptance, expiry and proof", async () => {
+		const facts = await factsFrom(withReport(), [])
+
+		expect(facts.oracle.report).toEqual({
+			navPerShare: 100_000_000_000_000n,
+			acceptedAt: 1_796_155_961n,
+			expiresAt: 1_796_159_561n,
+			proofHash: PROOF.toString("hex"),
+			proofUri: "ipfs://proof",
+		})
+	})
+
+	it.each([
+		"nav_per_share",
+		"accepted_at",
+		"expires_at",
+		"proof_hash",
+		"proof_uri",
+	])(
+		"fails on a stored report with no %s instead of reading it as 0",
+		async (field) => {
+			const views = deployedViews()
+			views.set(`${C.nav_oracle} latest`, reportView(field))
+
+			await expect(factsFrom(views, [])).rejects.toThrow(
+				`the oracle's stored report has no ${field}`,
+			)
+		},
+	)
+
+	const setupKey = expected.setupKeys[0] ?? ""
+	const stranger = Keypair.random().publicKey()
+
+	it.each([
+		[
+			"the configured attester",
+			roles.attester,
+			"the configured attester;",
+			false,
+		],
+		["a setup key", setupKey, "a setup key;", true],
+		[
+			"a stranger",
+			stranger,
+			"neither the configured attester nor a setup key;",
+			true,
+		],
+	])(
+		"traces the report to its poster from encoded events when the poster is %s",
+		async (_, poster, standing, warned) => {
+			const facts = await factsFrom(withReport(), [
+				attested(3, roles.attester, 90_000_000_000_000n),
+				attested(7, poster),
+			])
+
+			expect(facts.oracle.poster).toEqual({ account: poster, ledger: 7 })
+			const text = setDifferences(facts, expected).join("\n")
+			expect(text).toContain(`Posted by ${poster} at ledger 7: ${standing}`)
+			expect(text.includes("was not posted by the configured attester")).toBe(
+				warned,
+			)
+		},
+	)
+
+	it("tells two identical reports apart by the time the oracle accepted the stored one", async () => {
+		const earlier = attested(
+			3,
+			roles.attester,
+			100_000_000_000_000n,
+			1_796_150_000,
+		)
+		const copy = attested(7, setupKey, 100_000_000_000_000n, 1_796_155_961)
+
+		const both = await factsFrom(withReport(), [earlier, copy])
+		const copyDropped = await factsFrom(withReport(), [earlier])
+
+		expect(both.oracle.poster).toEqual({ account: setupKey, ledger: 7 })
+		expect(copyDropped.oracle.poster).toEqual({
+			unknown:
+				"no nav_attested event from ledger 1 to the latest ledger carries this report's price, expiry and proof hash in a ledger that closed at its accepted-at time",
+		})
+	})
+
+	it("says the poster is unknown when its event is outside the range read, and does not name the role holder as poster", async () => {
+		const report = {
+			navPerShare: 100_000_000_000_000n,
+			acceptedAt: 1_796_155_961n,
+			expiresAt: 1_796_159_561n,
+			proofHash: PROOF.toString("hex"),
+			proofUri: "ipfs://proof",
+		}
+		const { server } = fakeRpc(new Map(), [attested(3, stranger)])
+
+		const poster = await findReportPoster(server, C.nav_oracle, 10, report)
+
+		expect(poster).toEqual({
+			unknown:
+				"no nav_attested event from ledger 10 to the latest ledger carries this report's price, expiry and proof hash in a ledger that closed at its accepted-at time",
+		})
+		const facts = await factsFrom(withReport(), [attested(3, stranger)])
+		expect(facts.oracle.poster).toEqual({ account: stranger, ledger: 3 })
 	})
 
 	it("refuses an oracle whose report cannot be read for another reason than none stored", async () => {

@@ -13,10 +13,13 @@ import { ROLE_NAMES, type RoleName } from "./accounts.js"
 import { classicAmount } from "./balances.js"
 import { type ContractName } from "./deployment.js"
 import {
+	acknowledgedFrom,
 	COMPLIANCE_HOOKS,
 	WIND_DOWN_DELAY_SECS,
+	type ClearedMark,
 	type SetExpectation,
 	type SetFacts,
+	type StoredReport,
 } from "./handover-comparison.js"
 import {
 	decodeOwnerTransaction,
@@ -236,6 +239,19 @@ describe("ownerProblems", () => {
 })
 
 const net = networkNamed("local")
+// A report an attester posted while setup was open, and the mark a clear of it leaves.
+const REPORT: StoredReport = {
+	navPerShare: 100_000_000_000_000n,
+	acceptedAt: 1_796_155_961n,
+	expiresAt: 1_796_159_561n,
+	proofHash: "ab".repeat(32),
+	proofUri: "ipfs://proof",
+}
+const CLEARED: ClearedMark = {
+	navPerShare: 100_000_000_000_000n,
+	clearedAt: 1_796_156_200n,
+}
+
 const contractId = (seed: number) =>
 	StrKey.encodeContract(Buffer.alloc(32, seed))
 const CONTRACTS = {
@@ -304,8 +320,9 @@ function factsMatching(expected: SetExpectation): SetFacts {
 			vault: c.async_vault,
 			config: { ...expected.oracle },
 			paused: false,
-			hasReport: false,
-			cleared: false,
+			report: undefined,
+			poster: undefined,
+			cleared: undefined,
 			pendingChanges: 0,
 		},
 		token: {
@@ -495,6 +512,7 @@ function runWith(
 		commit: COMMIT,
 		dryRun: false,
 		deleteKeys: false,
+		acknowledged: {},
 		readConfig: () => {
 			steps.push("config")
 			return { owner, leftoverTo, roles }
@@ -793,7 +811,7 @@ describe("runHandover", () => {
 			)
 		accounts.delete(governance.publicKey())
 		accounts.delete(deployer.publicKey())
-		setFacts((facts) => (facts.oracle.hasReport = true))
+		setFacts((facts) => (facts.oracle.report = REPORT))
 
 		await runHandover(run)
 
@@ -933,12 +951,12 @@ describe("the comparison with the configuration", () => {
 		],
 		[
 			"a report the deploy never posts",
-			(f) => (f.oracle.hasReport = true),
+			(f) => (f.oracle.report = REPORT),
 			"the oracle holds a report",
 		],
 		[
 			"a cleared report",
-			(f) => (f.oracle.cleared = true),
+			(f) => (f.oracle.cleared = CLEARED),
 			"the oracle keeps a cleared report",
 		],
 		[
@@ -1059,8 +1077,300 @@ describe("the comparison with the configuration", () => {
 		}
 
 		await expect(runHandover(run)).rejects.toThrow(
-			"Setup is closed, so each difference can only be corrected through the timelock",
+			"every other difference can only be corrected through the timelock",
 		)
 		expect(sent.some((line) => line.startsWith("merge"))).toBe(false)
+	})
+})
+
+describe("an oracle record the owner cannot undo", () => {
+	const extra = Keypair.random().publicKey()
+	const reportFlag = "100000000000000@1796155961"
+	const clearedFlag = "100000000000000@1796156200"
+
+	it.each([
+		[
+			"a report",
+			(f: SetFacts) => (f.oracle.report = REPORT),
+			[
+				"the oracle holds a report, though the deploy leaves none: nav_per_share 100000000000000 (1.00000000000000 per share), accepted at 1796155961 (2026-12-01T",
+				"expires at 1796159561 (",
+				"Until it expires at 1796159561 (",
+				"this is a live price: once setup closes, the vault can price an epoch with it unless the NAV is paused.",
+				"After it expires, what remains is the tie to the caps",
+				"From then on the cost is time, not funds.",
+				"The owner cannot undo this: clearing a report leaves a cleared mark",
+				"the next report must come at least cooldown_secs after this one and stay within the deviation caps",
+				`run the hand-over again with --accept-report ${reportFlag}`,
+			],
+		],
+		[
+			"a cleared mark",
+			(f: SetFacts) => (f.oracle.cleared = CLEARED),
+			[
+				"the oracle keeps a cleared report, though the deploy leaves none: nav_per_share 100000000000000 (1.00000000000000 per share), cleared at 1796156200 (",
+				"The owner cannot undo this: only a new report removes the mark",
+				"the next report waits from the clear",
+				`run the hand-over again with --accept-cleared ${clearedFlag}`,
+			],
+		],
+	])(
+		"refuses %s without an acknowledgment, printing its values and the option",
+		async (_, change, messages) => {
+			const { run, setFacts } = runWith(leftOpen)
+			setFacts(change)
+
+			const refused = runHandover(run)
+
+			for (const message of messages)
+				await expect(refused).rejects.toThrow(message)
+		},
+	)
+
+	it("names an unknown cleared price as unknown, in the text and the option", async () => {
+		const { run, setFacts } = runWith(leftOpen)
+		setFacts((f) => (f.oracle.cleared = { ...CLEARED, navPerShare: undefined }))
+
+		const refused = runHandover(run)
+
+		await expect(refused).rejects.toThrow("an unknown price, cleared at")
+		await expect(refused).rejects.toThrow("--accept-cleared unknown@1796156200")
+	})
+
+	it.each([
+		[
+			"a report",
+			(f: SetFacts) => (f.oracle.report = REPORT),
+			{ report: reportFlag },
+		],
+		[
+			"a cleared mark",
+			(f: SetFacts) => (f.oracle.cleared = CLEARED),
+			{ cleared: clearedFlag },
+		],
+	])(
+		"with the matching acknowledgment, %s passes both comparisons and the hand-over finishes",
+		async (_, change, acknowledged) => {
+			const { run, setFacts, sent, log } = runWith(leftOpen, () => ({
+				acknowledged,
+			}))
+			setFacts(change)
+
+			await runHandover(run)
+
+			expect(sent.filter((line) => line.startsWith("merge"))).toHaveLength(2)
+			expect(
+				log.filter((line) => line.includes("is accepted as acknowledged")),
+			).toHaveLength(2)
+		},
+	)
+
+	it.each([
+		[
+			"a report with another accepted-at time",
+			(f: SetFacts) =>
+				(f.oracle.report = { ...REPORT, acceptedAt: REPORT.acceptedAt + 1n }),
+			{ report: reportFlag },
+			"--accept-report 100000000000000@1796155962",
+		],
+		[
+			"a report at another price",
+			(f: SetFacts) => (f.oracle.report = { ...REPORT, navPerShare: 2n }),
+			{ report: reportFlag },
+			"--accept-report 2@1796155961",
+		],
+		[
+			"a cleared mark at another time",
+			(f: SetFacts) => (f.oracle.cleared = { ...CLEARED, clearedAt: 1n }),
+			{ cleared: clearedFlag },
+			"--accept-cleared 100000000000000@1",
+		],
+		[
+			"a cleared mark when only the report was acknowledged",
+			(f: SetFacts) => (f.oracle.cleared = CLEARED),
+			{ report: clearedFlag },
+			`--accept-cleared ${clearedFlag}`,
+		],
+	])(
+		"refuses %s than the one acknowledged",
+		async (_, change, acknowledged, option) => {
+			const { run, setFacts, handed } = runWith(leftOpen, () => ({
+				acknowledged,
+			}))
+			setFacts(change)
+
+			await expect(runHandover(run)).rejects.toThrow(option)
+			expect(actionsOf(handed)).toEqual(
+				GOVERNED.map((name) => `accept ${name}`),
+			)
+		},
+	)
+
+	it.each([
+		[
+			"a report",
+			(f: SetFacts) => (f.oracle.report = REPORT),
+			{ report: reportFlag },
+		],
+		[
+			"a cleared mark",
+			(f: SetFacts) => (f.oracle.cleared = CLEARED),
+			{ cleared: clearedFlag },
+		],
+	])(
+		"an acknowledgment of %s hides no other difference",
+		async (_, change, acknowledged) => {
+			const { run, setFacts } = runWith(leftOpen, () => ({ acknowledged }))
+			setFacts((f) => {
+				change(f)
+				f.vault.roles["guardian"]?.push(extra)
+				f.vault.custodian = extra
+				f.oracle.paused = true
+				f.verifier.protocolAddresses.push(extra)
+			})
+
+			const refused = runHandover(run)
+
+			await expect(refused).rejects.toThrow("vault role guardian has")
+			await expect(refused).rejects.toThrow("the vault's custodian is")
+			await expect(refused).rejects.toThrow("the oracle's NAV is paused")
+			await expect(refused).rejects.toThrow(
+				"the identity verifier's protocol addresses are",
+			)
+			await expect(refused).rejects.not.toThrow("the oracle holds a report")
+			await expect(refused).rejects.not.toThrow(
+				"the oracle keeps a cleared report",
+			)
+		},
+	)
+
+	it.each([
+		[
+			"a report",
+			(f: SetFacts) => (f.oracle.report = REPORT),
+			{ report: reportFlag },
+			"the oracle holds a report",
+		],
+		[
+			"a cleared mark",
+			(f: SetFacts) => (f.oracle.cleared = CLEARED),
+			{ cleared: clearedFlag },
+			"the oracle keeps a cleared report",
+		],
+	])(
+		"the second comparison honours the acknowledgment of %s and nothing wider",
+		async (_, change, acknowledged, hidden) => {
+			const { run, sent, setFacts, state } = runWith(leftOpen, () => ({
+				acknowledged,
+			}))
+			setFacts(change)
+			const sign = run.present
+			run.present = async (tx) => {
+				await sign(tx)
+				if (!state.contracts.async_vault.setupOpen)
+					setFacts((f) => (f.vault.custodian = extra))
+			}
+
+			const refused = runHandover(run)
+
+			await expect(refused).rejects.toThrow(
+				"every other difference can only be corrected through the timelock",
+			)
+			await expect(refused).rejects.toThrow("the vault's custodian is")
+			await expect(refused).rejects.not.toThrow(hidden)
+			expect(sent.some((line) => line.startsWith("merge"))).toBe(false)
+		},
+	)
+
+	it.each([
+		["the configured attester", "attester", "the configured attester;", false],
+		["a setup key", "setup", "a setup key;", true],
+		[
+			"a stranger",
+			"stranger",
+			"neither the configured attester nor a setup key;",
+			true,
+		],
+	] as const)(
+		"names the report's poster when it is %s, with the proof",
+		async (_, kind, standing, warned) => {
+			const fixture = runWith(leftOpen)
+			const poster =
+				kind === "attester"
+					? fixture.roles.attester
+					: kind === "setup"
+						? fixture.governance.publicKey()
+						: extra
+			fixture.setFacts((f) => {
+				f.oracle.report = REPORT
+				f.oracle.poster = { account: poster, ledger: 42 }
+			})
+
+			const message = await runHandover(fixture.run).then(
+				() => "",
+				(error: unknown) => (error instanceof Error ? error.message : ""),
+			)
+
+			expect(message).toContain(`Posted by ${poster} at ledger 42: ${standing}`)
+			expect(message).toContain(
+				`proof hash ${"ab".repeat(32)}, proof URI ipfs://proof`,
+			)
+			const warning = `This report was not posted by the configured attester ${fixture.roles.attester}.`
+			if (warned) {
+				expect(message).toContain(warning)
+				expect(message.indexOf(warning)).toBeLessThan(
+					message.indexOf("--accept-report"),
+				)
+			} else expect(message).not.toContain("was not posted by")
+		},
+	)
+
+	it("says the poster is unknown and why, and labels the current holder as only that", async () => {
+		const { run, setFacts } = runWith(leftOpen)
+		setFacts((f) => {
+			f.oracle.report = REPORT
+			f.oracle.poster = {
+				unknown:
+					"no nav_attested event from ledger 1 to the latest ledger carries this report's price, expiry and proof hash",
+			}
+		})
+
+		const refused = runHandover(run)
+
+		await expect(refused).rejects.toThrow(
+			"Who posted it is unknown: no nav_attested event from ledger 1",
+		)
+		await expect(refused).rejects.toThrow(
+			"For reference only, not as the poster: the attester role is held now by",
+		)
+		await expect(refused).rejects.not.toThrow("Posted by")
+	})
+
+	it("says the clear names no account, and the caps' cost in time", async () => {
+		const { run, setFacts } = runWith(leftOpen)
+		setFacts((f) => (f.oracle.cleared = CLEARED))
+
+		const refused = runHandover(run)
+
+		await expect(refused).rejects.toThrow(
+			"Who cleared it cannot be read: the clear's event (latest_cleared) carries no account",
+		)
+		await expect(refused).rejects.toThrow("The cost is time, not funds.")
+	})
+
+	it("reads the options as <price>@<time> and refuses anything else", () => {
+		expect(
+			acknowledgedFrom([
+				"--accept-report",
+				reportFlag,
+				"--accept-cleared",
+				"unknown@1796156200",
+			]),
+		).toEqual({ report: reportFlag, cleared: "unknown@1796156200" })
+		expect(acknowledgedFrom([])).toEqual({})
+		for (const bad of ["1.0@1", "all", "", "1@", "unknown@1"])
+			expect(() => acknowledgedFrom(["--accept-report", bad])).toThrow(
+				"--accept-report takes the values the refusal printed",
+			)
 	})
 })

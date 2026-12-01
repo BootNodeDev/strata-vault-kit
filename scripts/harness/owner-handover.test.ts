@@ -111,6 +111,7 @@ const runFor = (overrides: Partial<HandoverRun> = {}): HandoverRun => ({
 	commit: "",
 	dryRun: false,
 	deleteKeys: false,
+	acknowledged: {},
 	readConfig: () => ({
 		owner: owner.publicKey(),
 		leftoverTo: leftover.publicKey(),
