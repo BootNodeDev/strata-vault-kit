@@ -138,7 +138,7 @@ above.
 
 The notice-period queue on testnet, against the contract IDs above, run by the
 harness scenario [`redemption-queue.test.ts`](./scripts/harness/redemption-queue.test.ts)
-on 2026-11-02. Repeat it on a seeded deployment:
+on 2026-12-01. Repeat it on a seeded deployment:
 
 ```sh
 HARNESS_NETWORK=testnet npm run seed                            # once: holders hold shares
@@ -146,19 +146,19 @@ HARNESS_NETWORK=testnet npm run test:queue -w scripts/harness   # prints `tx <la
 ```
 
 The treasury deploys the free reserve first, so the redemption that follows is
-larger than the cash left in the vault. All steps are in epoch 3.
+larger than the cash left in the vault. All steps are in epoch 5.
 
 | Step | Account | Entrypoint | Transaction |
 | --- | --- | --- | --- |
-| Deploy the free reserve to the custodian (5,499 USDC) | treasury | `deploy_to_custodian` | [`93f5fad4…3c59`](https://stellar.expert/explorer/testnet/tx/93f5fad45b33751197ee31de6062a70dbff058d69a98fc176aa8f193a5c93c59) |
-| Request a redemption (10 shares) | holder-2 | `request_redeem` | [`3c507d84…ee38`](https://stellar.expert/explorer/testnet/tx/3c507d84b1b5bc40d1fd4fc231731f28ccef7aaaaa126a3ec07e16a9315aee38) |
-| Cancel it before the epoch closes | holder-2 | `cancel_redeem` | [`bd35fdcd…15c6`](https://stellar.expert/explorer/testnet/tx/bd35fdcd76cae0938b753926c1b2094a660c49b0199cbccab4479678ef6d15c6) |
-| Request again (1,001 shares) | holder-2 | `request_redeem` | [`0b72ab37…4681`](https://stellar.expert/explorer/testnet/tx/0b72ab37c7057aae3fe5466d4dc906a14bf54db20a900535d7a3be24066e4681) |
-| Seal the epoch | manager | `close_epoch` | [`d1f52849…7ec3`](https://stellar.expert/explorer/testnet/tx/d1f528498e377777bf3dc941c137dbaf6653cc0ff4821b9563fffa7797a77ec3) |
-| Attest the NAV | attester | `attest` | [`14daff3d…3543`](https://stellar.expert/explorer/testnet/tx/14daff3d640ebb5b84ca71cc2ba9326b43a57d3f50855adb70bf657b710e3543) |
-| Price the epoch | any account | `fulfill_epoch` | [`2f3b4564…9902`](https://stellar.expert/explorer/testnet/tx/2f3b4564afd92014d0db369a707e9f82eb0d16cd107e7c41a0b1afea9c689902) |
-| Return the capital | custodian | `fund` | [`074cc4be…24fd`](https://stellar.expert/explorer/testnet/tx/074cc4be2972a3ff27f3ea6ea332fa3a97da04bd460ef39eaf8c12abb71924fd) |
-| Claim the cash (1,001 USDC) | holder-2 | `claim_redeem` | [`8d169333…0eee`](https://stellar.expert/explorer/testnet/tx/8d169333d36a929616df933d64aa67b8e075a886d07b40d007b0d8696a180eee) |
+| Deploy the free reserve to the custodian (5,500 USDC) | treasury | `deploy_to_custodian` | [`7781d498…26d0`](https://stellar.expert/explorer/testnet/tx/7781d4983c3a0114f7b3d7023d8f09a588688a505c67bc42806886816c3c26d0) |
+| Request a redemption (10 shares) | holder-2 | `request_redeem` | [`45c2b1b8…f8c4`](https://stellar.expert/explorer/testnet/tx/45c2b1b8d5f368d06ffae44614049cde14639f2a0071cbf49480e99f2f0cf8c4) |
+| Cancel it before the epoch closes | holder-2 | `cancel_redeem` | [`5e0dcba4…0481`](https://stellar.expert/explorer/testnet/tx/5e0dcba4f58c7eb3ff9a3493af517be03bb37bde9cd75d78104d136d4cf20481) |
+| Request again (1,001 shares) | holder-2 | `request_redeem` | [`9403013b…c936`](https://stellar.expert/explorer/testnet/tx/9403013b2185a9a17b800ce08f6cc99093453b8456df9ce149913cefabacc936) |
+| Seal the epoch | manager | `close_epoch` | [`9f0e2f57…bc10`](https://stellar.expert/explorer/testnet/tx/9f0e2f57ca591741a7b18c5b595aba17b46f1a97403ec9053a287a22b965bc10) |
+| Attest the NAV | attester | `attest` | [`d297b5d3…3619`](https://stellar.expert/explorer/testnet/tx/d297b5d35d4f7287596dba8d88ef597530cecf53717726101fbdb4cb5a6f3619) |
+| Price the epoch | any account | `fulfill_epoch` | [`f554454b…9394`](https://stellar.expert/explorer/testnet/tx/f554454b36bcc40b43a8655a12544a9d73b20a55c614a97784099a9cf5659394) |
+| Return the capital | custodian | `fund` | [`7895d36c…314c`](https://stellar.expert/explorer/testnet/tx/7895d36ce5cb68955f4d1c0c143b4459ca5060298bef7d01c1ada03f9895314c) |
+| Claim the cash (1,001 USDC) | holder-2 | `claim_redeem` | [`2dec27ea…bec0`](https://stellar.expert/explorer/testnet/tx/2dec27ea9f760d2a667ff8d7e16950a3a15e0c156c738a21ee08b4ce3458bec0) |
 
 Once the epoch is priced the vault owes 1,001 USDC more against 1,000 USDC of
 liquid reserve, so `uncovered()` is above zero. The claim at that point is
