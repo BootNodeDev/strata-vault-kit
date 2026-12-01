@@ -42,6 +42,21 @@ whole set with `npm run deploy`. When it runs on testnet, it also updates
 table. `npm run extend` covers the feed like any other contract in the record:
 it needs no changes once the feed is in it.
 
+`npm run extend` pays with the account in `STELLAR_ACCOUNT`, which takes a
+stellar CLI identity name or a secret key. Give it a name. A secret key in an
+environment variable can be read by other processes of the same user, and one
+typed on the command line stays in the shell history. Add the paying account
+once with `stellar keys add <name> --secure-store`, which keeps its key in the
+operating system's credential store, then run, from the repository root:
+
+```sh
+STELLAR_ACCOUNT=<name> npm run extend -w scripts/harness
+```
+
+`extend` does not read `.env.keys.<network>`. The scripts that sign do, and
+`npm run keys` and `npm run deploy` set that file to mode 600, so only its
+owner can read or write it.
+
 ```sh
 # Run test suites
 npm run test:happy-path
@@ -446,12 +461,16 @@ Back the file up, and never commit it. Git ignores it, so `git clean -x`
 deletes it.
 
 To use a key you already hold for one account, write its line before the first
-deploy, then let `npm run keys` add the others. From the repository root:
+deploy, then let `npm run keys` add the others. Open `.env.keys.testnet` at the
+repository root in an editor, creating it if it is missing, and add the line
+`HOLDER_1_SECRET=S...`. An editor keeps the key out of the shell history.
+Then, from the repository root:
 
 ```sh
-echo 'HOLDER_1_SECRET=S...' >> .env.keys.testnet
 HARNESS_NETWORK=testnet npm run keys -w scripts/harness
 ```
+
+`npm run keys` sets the file to mode 600 whether or not it changes it.
 
 Each line is the account name in capitals, with `_` for `-`, then `_SECRET`:
 `DEPLOYER_SECRET`, `HOLDER_1_SECRET`, `OUTSIDER_SECRET`. The harness stops and
