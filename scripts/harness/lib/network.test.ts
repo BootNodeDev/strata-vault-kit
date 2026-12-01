@@ -69,7 +69,7 @@ describe("assertNotMainnet", () => {
 		expect(() =>
 			assertNotMainnet(networkNamed("mainnet"), "deploy:feed", FEED_ON_MAINNET),
 		).toThrow(
-			"deploy:feed does not run on mainnet: a mainnet set is deployed whole, so it always has its feed. On mainnet only deploy and extend run.",
+			"deploy:feed does not run on mainnet: a mainnet set is deployed whole, so it always has its feed. On mainnet only deploy, handover, claims and extend run.",
 		)
 	})
 

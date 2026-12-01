@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 
 import {
 	Address,
+	Asset,
 	BASE_FEE,
 	Contract,
 	Keypair,
@@ -13,7 +14,18 @@ import {
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { deployThrowaway, wasmOf } from "./deploy.js"
-import { fund, ROLE_NAMES, submit, type Accounts } from "./lib/accounts.js"
+import {
+	fund,
+	pay,
+	ROLE_NAMES,
+	submit,
+	trustline,
+	type Accounts,
+} from "./lib/accounts.js"
+import { price, units } from "./lib/amounts.js"
+import { type ClaimsRecord } from "./lib/claims-record.js"
+import { KYC_TOPIC } from "./lib/claims.js"
+import { connectTo, send, vault } from "./lib/clients.js"
 import { type Deployment } from "./lib/deployment.js"
 import { rpcHandoverChain } from "./lib/handover-chain.js"
 import {
@@ -24,6 +36,10 @@ import {
 	type HandoverRun,
 } from "./lib/handover.js"
 import { network } from "./lib/network.js"
+import { rpcClaimsChain } from "./lib/onboarding-chain.js"
+import { runClaims, type ClaimsRun, type ToSign } from "./lib/onboarding.js"
+import { attest } from "./lib/oracle.js"
+import { expectRefused } from "./lib/refused.js"
 
 const net = network()
 if (net.name !== "local") {
@@ -232,6 +248,162 @@ describe("a hand-over to the owner's wallet on the local network", () => {
 			)
 
 			expect(handed).toEqual([])
+		},
+		SCENARIO_MS,
+	)
+})
+
+describe("onboarding demonstration wallets after the hand-over", () => {
+	const first = Keypair.random()
+	const second = Keypair.random()
+	const notOnboarded = Keypair.random()
+	let kept: ClaimsRecord = { keys: [], claims: {} }
+	let keysMade = 0
+
+	// Stands in for each signer's wallet: the claim issuer's owner, then each wallet's holder.
+	const signers = () =>
+		new Map([
+			[keys["kyc-provider"].publicKey(), keys["kyc-provider"]],
+			[first.publicKey(), first],
+			[second.publicKey(), second],
+		])
+
+	const claimsRun = (shown: ToSign[]): ClaimsRun => ({
+		net,
+		argv: [],
+		env: {},
+		commit: "",
+		dryRun: false,
+		readConfig: () => ({
+			owner: owner.publicKey(),
+			wallets: [first.publicKey(), second.publicKey()],
+			roles: Object.fromEntries(
+				ROLE_NAMES.map((name) => [name, keys[name].publicKey()]),
+			) as Record<(typeof ROLE_NAMES)[number], string>,
+		}),
+		readRecord: () => ({
+			deployer: keys.deployer.publicKey(),
+			governance: keys.governance.publicKey(),
+			contracts: deployment.contracts,
+			asset: deployment.asset,
+		}),
+		readClaims: () => structuredClone(kept),
+		writeClaims: (record) => {
+			kept = structuredClone(record)
+		},
+		newKey: () => {
+			keysMade += 1
+			return Keypair.random()
+		},
+		connect: ({ contracts, asset }) =>
+			rpcClaimsChain(
+				net,
+				server,
+				contracts,
+				new Asset(asset.code, asset.issuer),
+			),
+		present: async (tx) => {
+			shown.push(tx)
+			const signer = signers().get(tx.signer)
+			if (signer === undefined) throw new Error(`no test key for ${tx.signer}`)
+			const envelope = TransactionBuilder.fromXDR(
+				tx.xdr,
+				net.passphrase,
+			) as Transaction
+			envelope.sign(signer)
+			await submit(server, envelope)
+		},
+		now: () => Date.now(),
+		sleep: (ms) => sleep(ms),
+		pollMs: 1_000,
+		log: (line) => console.log(line),
+	})
+
+	const fnOf = (tx: ToSign) => tx.description.split("(")[0]
+
+	it(
+		"one key signs both claims, the claim issuer's owner allows it, and two wallets onboard themselves",
+		async () => {
+			await fund(net, server, [first, second, notOnboarded])
+			const shown: ToSign[] = []
+
+			await runClaims(claimsRun(shown))
+
+			expect(shown.map((tx) => [tx.signer, fnOf(tx)])).toEqual([
+				[keys["kyc-provider"].publicKey(), "allow_key"],
+				[first.publicKey(), "onboard"],
+				[second.publicKey(), "onboard"],
+			])
+			expect(keysMade).toBe(1)
+			const again: ToSign[] = []
+			await runClaims(claimsRun(again))
+			expect(again).toEqual([])
+			expect(keysMade).toBe(1)
+		},
+		SCENARIO_MS,
+	)
+
+	it(
+		"an onboarded wallet's deposit request is accepted, and one from a wallet never onboarded is refused",
+		async () => {
+			const c = connectTo(net, deployment, keys)
+			const decimals = 7
+			for (const holder of [first, notOnboarded]) {
+				await trustline(net, server, holder, c.asset)
+				await pay(net, server, keys.issuer, holder.publicKey(), c.asset, "100")
+			}
+			await attest(c, price(1), "first NAV after the hand-over")
+
+			await send(
+				vault(c, first).request_deposit({
+					holder: first.publicKey(),
+					amount: units(10, decimals),
+				}),
+				"onboarded wallet requests a deposit",
+			)
+			const refused = vault(c, notOnboarded)
+			expectRefused(
+				await refused.request_deposit({
+					holder: notOnboarded.publicKey(),
+					amount: units(10, decimals),
+				}),
+				refused,
+				"NotAllowlisted",
+			)
+		},
+		SCENARIO_MS,
+	)
+
+	it(
+		"after the owner removes the key, a new key signs fresh claims that the wallets add to their identities",
+		async () => {
+			const [removed] = kept.keys
+			if (removed === undefined) throw new Error("no key was made")
+			await invoke(
+				keys["kyc-provider"],
+				deployment.contracts.claim_issuer,
+				"remove_key",
+				[
+					xdr.ScVal.scvBytes(
+						Keypair.fromPublicKey(removed.publicKey).rawPublicKey(),
+					),
+					new Address(deployment.contracts.claim_topics).toScVal(),
+					xdr.ScVal.scvU32(KYC_TOPIC),
+				],
+			)
+			const shown: ToSign[] = []
+
+			await runClaims(claimsRun(shown))
+
+			expect(shown.map((tx) => [tx.signer, fnOf(tx)])).toEqual([
+				[keys["kyc-provider"].publicKey(), "allow_key"],
+				[first.publicKey(), "add_claim"],
+				[second.publicKey(), "add_claim"],
+			])
+			expect(keysMade).toBe(2)
+			const again: ToSign[] = []
+			await runClaims(claimsRun(again))
+			expect(again).toEqual([])
 		},
 		SCENARIO_MS,
 	)

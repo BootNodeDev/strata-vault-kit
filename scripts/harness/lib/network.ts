@@ -160,6 +160,6 @@ export function assertNotMainnet(
 ): void {
 	if (net.name !== "mainnet") return
 	throw new Error(
-		`${command} does not run on mainnet: ${reason}. On mainnet only deploy and extend run.`,
+		`${command} does not run on mainnet: ${reason}. On mainnet only deploy, handover, claims and extend run.`,
 	)
 }

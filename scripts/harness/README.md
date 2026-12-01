@@ -237,6 +237,84 @@ On the local network the hand-over runs in its own scenario,
 command refuses testnet, where the deploy closes every setup under the
 harness's governance key, which the scenarios sign with.
 
+### Onboarding the demonstration wallets
+
+After the hand-over, `npm run claims -- --network mainnet` onboards the
+team's test wallets listed under `wallets` in `mainnet.json`. It takes the same
+`CONFIRM_MAINNET`, checked before anything is read, and `--dry-run` prints each
+wallet's state and what a run would do, and signs, writes and sends nothing.
+The claims are demonstration claims: no KYC service stands behind them. A
+listed wallet may not be a setup key, the owner, or any role address.
+
+1. The command reads each wallet from the chain: its account, its identity,
+   whether the verifier the share token uses accepts it, whether the share
+   token has frozen it, when its claim ends, and its trustline. It builds
+   nothing for a frozen wallet or one whose verifier fails instead of
+   answering.
+2. If any wallet needs a claim, it makes a signing key in memory, signs the
+   claim of every such wallet with it, and drops the secret before it prints
+   or writes anything. It keeps only public data in
+   `deployed.mainnet.claims.json` (git-ignored): every key's public part and
+   each wallet's latest claim.
+3. The claim issuer's owner (`kyc-provider`) signs one `allow_key` for that
+   key. The command prints it as the hand-over prints its transactions, and
+   waits for it to land.
+4. For each wallet, it prints an unsigned `onboard` transaction with the
+   wallet as source, or an `add_claim` when the wallet already has an
+   identity whose claim lapsed or is refused. Each one shows its fee (an
+   `onboard` costs about 0.17 XLM on mainnet today; the command refuses one
+   above 2 XLM) and the end of its claim, and is valid for a week. The
+   command prints them all and exits.
+
+The order for a wallet's holder:
+
+1. Create the account and fund it: 1 XLM for the account's own minimum
+   balance, 0.5 XLM more for the trustline it adds later, and the
+   transaction fee. The identity is a contract, not an account, so it needs
+   no reserve; its storage rent is part of that fee (about 0.17 XLM today).
+2. Once the operator has run the command, sign and send the printed
+   transaction before any other transaction from this wallet. Its sequence
+   number was fixed when it was built, so another transaction first makes it
+   fail with a bad sequence.
+3. Then add the trustline to the deposit asset.
+
+If the transaction fails with a bad sequence, or its week runs out, the
+operator runs the command again: it rebuilds the transaction from the kept
+claim, with no key and no new `allow_key`, as long as the claim issuer
+allows that claim's key. A kept claim is used only while its key is allowed at
+the moment of the run; otherwise the run signs a fresh claim with a key of its
+own and says so. The only `allow_key` a run ever builds is for the key it made
+itself, so the command never asks the owner to allow an earlier key, removed
+or not. One consequence: if the owner signs an `allow_key` printed by an
+earlier run after a later run has started, a key whose secret no longer
+exists gets allowed. That is harmless, and the wallets use the newer key's
+claims. Run it again also to see who has signed. A wallet whose state cannot be read, or
+whose transaction cannot be built, is reported by address and the others go
+on. A listed wallet that is a setup key, the owner or a role address stops
+the whole run before anything is read.
+
+A claim is valid for 365 days from signing. When it lapses, the verifier
+refuses the wallet. The vault then refuses its deposit requests. A deposit it
+requested earlier and that has been priced but not claimed converts at
+claim: the vault mints the shares to itself and queues them as the holder's
+redemption in the open epoch, so the holder is paid in cash at the next
+price (in a wind-down the shares join the wind-down entitlement instead).
+The holder can still cancel a deposit request and request or claim
+redemptions. To renew, run the command again: it signs a fresh claim and the
+holder signs `add_claim`.
+
+What the key could do, and why it lives for one run: the claim issuer
+accepts a claim from any key its owner allowed, and `onboard` needs only the
+wallet's own signature. So whoever held the secret could onboard any wallet,
+not only the listed ones. Each key therefore exists only during the run that
+signs with it; its secret is never in a file, an environment variable, a log
+or the terminal, and no one can use it again. Old keys stay allowed on chain
+and are harmless. If the claim issuer's owner calls `remove_key` for one,
+every claim that key signed stops verifying, and those wallets are refused
+until they hold a claim from another allowed key. A wallet added to
+`wallets` later, or a lapsed claim, needs a new key in a new run, and the
+claim issuer's owner signs one more `allow_key`.
+
 ## Account keys
 
 The harness signs with fifteen accounts: `deployer`, `governance`, `manager`,

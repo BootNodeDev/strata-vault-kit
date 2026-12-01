@@ -42,6 +42,7 @@ const configFor = (): MainnetConfig => ({
 	depositAsset: { code: "USDC", issuer: usdcIssuer },
 	owner: Keypair.random().publicKey(),
 	leftoverTo: Keypair.random().publicKey(),
+	wallets: [],
 	roles: Object.fromEntries(
 		ROLE_NAMES.map((name) => [name, Keypair.random().publicKey()]),
 	) as Record<RoleName, string>,

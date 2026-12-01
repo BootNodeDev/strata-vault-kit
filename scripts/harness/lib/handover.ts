@@ -201,14 +201,18 @@ export interface DecodedTx {
 	hash: string
 }
 
-export interface HandedOver {
-	action: OwnerAction
+/** A transaction checked against what it should call, ready for someone else to sign. */
+export interface Signable {
 	xdr: string
 	hash: string
 	validUntil: Date
 	description: string
 	labLink: string
 	cliSign: string
+}
+
+export interface HandedOver extends Signable {
+	action: OwnerAction
 }
 
 export interface HandoverRun {
@@ -257,6 +261,65 @@ export function decodeOwnerTransaction(net: Network, xdr: string): DecodedTx {
 	}
 }
 
+// Arguments as text: bytes as hex, numbers that do not fit a double as text, keys in order.
+function canonical(value: unknown): string {
+	return JSON.stringify(value, (_, v: unknown) => {
+		if (typeof v === "bigint") return v.toString()
+		const buffer = v as { type?: unknown; data?: unknown }
+		if (buffer?.type === "Buffer" && Array.isArray(buffer.data))
+			return Buffer.from(buffer.data as number[]).toString("hex")
+		if (v !== null && typeof v === "object" && !Array.isArray(v))
+			return Object.fromEntries(
+				Object.entries(v as Record<string, unknown>).sort(([a], [b]) =>
+					a.localeCompare(b),
+				),
+			)
+		return v
+	})
+}
+
+export interface ExpectedCall {
+	source: string
+	contractId: string
+	contractName: string
+	fn: string
+	args?: unknown[]
+	feeCeiling?: bigint
+}
+
+/** Decodes the XDR, refuses anything but the expected call or a fee above the ceiling, and describes it. */
+export function prepareForSigning(
+	net: Network,
+	xdr: string,
+	expected: ExpectedCall,
+): Signable {
+	const tx = decodeOwnerTransaction(net, xdr)
+	const { contractName, fn } = expected
+	if (
+		tx.source !== expected.source ||
+		tx.contractId !== expected.contractId ||
+		tx.fn !== fn ||
+		canonical(tx.args) !== canonical(expected.args ?? [])
+	)
+		throw new Error(
+			`the prepared transaction is not ${fn}() on ${contractName} from ${expected.source}: it calls ${tx.fn} on ${tx.contractId} from ${tx.source}`,
+		)
+	const ceiling = expected.feeCeiling ?? OWNER_FEE_CEILING_STROOPS
+	if (tx.fee > ceiling)
+		throw new Error(
+			`the prepared ${fn} on ${contractName} would pay ${classicAmount(tx.fee)} XLM, above the ${classicAmount(ceiling)} XLM ceiling; nothing was handed over`,
+		)
+	const args = tx.args.map((arg) => canonical(arg)).join(", ")
+	return {
+		xdr,
+		hash: tx.hash,
+		validUntil: tx.validUntil,
+		description: `${tx.fn}(${args}) on ${contractName} ${tx.contractId}, from ${tx.source}, fee at most ${classicAmount(tx.fee)} XLM, valid until ${tx.validUntil.toISOString()}`,
+		labLink: labLink(net, xdr),
+		cliSign: `stellar tx sign --sign-with-ledger --network-passphrase "${net.passphrase}" "${xdr}" | stellar tx send --rpc-url ${net.rpcUrl} --network-passphrase "${net.passphrase}"`,
+	}
+}
+
 function handedOver(
 	run: HandoverRun,
 	chain: HandoverChain,
@@ -264,34 +327,14 @@ function handedOver(
 	owner: string,
 	xdr: string,
 ): HandedOver {
-	const { net } = run
-	const tx = decodeOwnerTransaction(net, xdr)
-	const expectedId = chain.contracts[action.contract]
-	const fn = FUNCTIONS[action.kind]
-	if (
-		tx.source !== owner ||
-		tx.contractId !== expectedId ||
-		tx.fn !== fn ||
-		tx.args.length > 0
-	)
-		throw new Error(
-			`the prepared transaction is not ${fn}() on ${action.contract} from the owner: it calls ${tx.fn} on ${tx.contractId} from ${tx.source}`,
-		)
-	if (tx.fee > OWNER_FEE_CEILING_STROOPS)
-		throw new Error(
-			`the prepared ${fn} on ${action.contract} would pay ${classicAmount(tx.fee)} XLM, above the ${classicAmount(OWNER_FEE_CEILING_STROOPS)} XLM ceiling; nothing was handed over`,
-		)
-	const name = (GOVERNED as readonly string[]).find(
-		(contract) => chain.contracts[contract as GovernedName] === tx.contractId,
-	)
 	return {
 		action,
-		xdr,
-		hash: tx.hash,
-		validUntil: tx.validUntil,
-		description: `${tx.fn}(${tx.args.map((arg) => JSON.stringify(arg)).join(", ")}) on ${name} ${tx.contractId}, from ${tx.source}, fee at most ${classicAmount(tx.fee)} XLM, valid until ${tx.validUntil.toISOString()}`,
-		labLink: labLink(net, xdr),
-		cliSign: `stellar tx sign --sign-with-ledger --network-passphrase "${net.passphrase}" "${xdr}" | stellar tx send --rpc-url ${net.rpcUrl} --network-passphrase "${net.passphrase}"`,
+		...prepareForSigning(run.net, xdr, {
+			source: owner,
+			contractId: chain.contracts[action.contract],
+			contractName: action.contract,
+			fn: FUNCTIONS[action.kind],
+		}),
 	}
 }
 
@@ -310,10 +353,19 @@ function effectSeen(
 		: !contract.setupOpen
 }
 
-async function retried<T>(
-	run: HandoverRun,
+/** How a run waits: its clock, its sleep and how often it polls. */
+export interface Pace {
+	now: () => number
+	sleep: (ms: number) => Promise<void>
+	pollMs: number
+	log: (line: string) => void
+}
+
+export async function retried<T>(
+	run: Pace,
 	what: string,
 	read: () => Promise<T>,
+	command = "handover",
 ): Promise<T> {
 	for (let attempt = 1; ; attempt += 1) {
 		try {
@@ -322,7 +374,7 @@ async function retried<T>(
 			if (attempt === READ_ATTEMPTS) {
 				const message = error instanceof Error ? error.message : String(error)
 				throw new Error(
-					`${what} failed ${READ_ATTEMPTS} times in a row (${message}). Nothing is left half-done: run handover again.`,
+					`${what} failed ${READ_ATTEMPTS} times in a row (${message}). Nothing is left half-done: run ${command} again.`,
 				)
 			}
 			await run.sleep(run.pollMs)
@@ -330,54 +382,72 @@ async function retried<T>(
 	}
 }
 
-// Done when the contract shows the effect: a wallet may rebuild what it was shown, changing the hash.
-async function awaitEffect(
-	run: HandoverRun,
-	chain: HandoverChain,
-	handed: HandedOver,
-	owner: string,
+// Done when the effect shows: a wallet may rebuild what it was shown, changing the hash.
+export async function awaitLanding(
+	run: Pace,
+	status: (hash: string) => Promise<TxStatus>,
+	shows: () => Promise<boolean>,
+	signable: Pick<Signable, "hash" | "validUntil">,
+	what: string,
+	command = "handover",
 ): Promise<void> {
-	const { action, hash } = handed
-	const deadline = handed.validUntil.getTime() + GRACE_MS
-	const shows = async () =>
-		effectSeen(
-			await retried(run, `reading ${action.contract}`, () =>
-				chain.readContract(action.contract),
-			),
-			action,
-			owner,
-		)
+	const { hash } = signable
+	const deadline = signable.validUntil.getTime() + GRACE_MS
+	const effect = () =>
+		retried(run, `reading the effect of ${what}`, shows, command)
 	for (;;) {
-		// The contract before the status: an effect seen while the printed hash has not landed came from another.
-		const seen = await shows()
-		const status = await retried(run, `reading transaction ${hash}`, () =>
-			chain.status(hash),
+		// The effect before the status: seen while the printed hash has not landed, it came from another.
+		const seen = await effect()
+		const landed = await retried(
+			run,
+			`reading transaction ${hash}`,
+			() => status(hash),
+			command,
 		)
 		if (seen) {
-			if (status.kind !== "success")
+			if (landed.kind !== "success")
 				run.log(
-					`${action.kind} ${action.contract} landed under another transaction than the printed ${hash}`,
+					`${what} landed under another transaction than the printed ${hash}`,
 				)
 			return
 		}
-		if (status.kind === "failed")
+		if (landed.kind === "failed")
 			throw new Error(
-				`${action.kind} ${action.contract} failed on the network (${status.result}), transaction ${hash}. Nothing changed: run handover again for a fresh one.`,
+				`${what} failed on the network (${landed.result}), transaction ${hash}. Nothing changed: run ${command} again for a fresh one.`,
 			)
-		if (status.kind === "success") {
-			if (await shows()) return
+		if (landed.kind === "success") {
+			if (await effect()) return
 			throw new Error(
-				`transaction ${hash} succeeded, but ${action.contract} does not show its effect: run handover again to read the chain afresh`,
+				`transaction ${hash} succeeded, but ${what} does not show its effect: run ${command} again to read the chain afresh`,
 			)
 		}
 		if (run.now() > deadline) {
 			throw new Error(
-				`${action.kind} ${action.contract} was not seen on the network before ${new Date(deadline).toISOString()}, after the transaction ${hash} expired. Nothing is left half-done: run handover again for a fresh one.`,
+				`${what} was not seen on the network before ${new Date(deadline).toISOString()}, after the transaction ${hash} expired. Nothing is left half-done: run ${command} again for a fresh one.`,
 			)
 		}
 		await run.sleep(run.pollMs)
 	}
 }
+
+const awaitEffect = (
+	run: HandoverRun,
+	chain: HandoverChain,
+	handed: HandedOver,
+	owner: string,
+): Promise<void> =>
+	awaitLanding(
+		run,
+		(hash) => chain.status(hash),
+		async () =>
+			effectSeen(
+				await chain.readContract(handed.action.contract),
+				handed.action,
+				owner,
+			),
+		handed,
+		`${handed.action.kind} ${handed.action.contract}`,
+	)
 
 const expectationOf = (
 	run: HandoverRun,

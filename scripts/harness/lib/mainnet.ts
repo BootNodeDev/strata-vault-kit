@@ -42,6 +42,8 @@ export interface MainnetConfig {
 	// The account that takes the contracts over from the setup key.
 	owner: string
 	leftoverTo: string
+	// The team's demonstration wallets, onboarded with signed claims.
+	wallets: string[]
 	roles: Record<RoleName, string>
 }
 
@@ -68,6 +70,7 @@ export function parseMainnetConfig(text: string): MainnetConfig {
 		depositAsset?: { code?: unknown; issuer?: unknown } | null
 		owner?: unknown
 		leftoverTo?: unknown
+		wallets?: unknown
 		roles?: Partial<Record<string, unknown>>
 	} | null
 	return {
@@ -77,6 +80,7 @@ export function parseMainnetConfig(text: string): MainnetConfig {
 		},
 		owner: textOf(raw?.owner),
 		leftoverTo: textOf(raw?.leftoverTo),
+		wallets: Array.isArray(raw?.wallets) ? raw.wallets.map(textOf) : [],
 		roles: Object.fromEntries(
 			ROLE_NAMES.map((name) => [name, textOf(raw?.roles?.[name])]),
 		) as Record<RoleName, string>,

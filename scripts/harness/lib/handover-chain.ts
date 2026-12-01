@@ -124,6 +124,48 @@ function resultCode(response: rpc.Api.GetFailedTransactionResponse): string {
 	}
 }
 
+/** A read-only call, simulated from no account: its value, or the contract's error. */
+export async function simulateCall(
+	net: Network,
+	server: Pick<rpc.Server, "simulateTransaction">,
+	contractId: string,
+	fn: string,
+	args: xdr.ScVal[] = [],
+): Promise<{ value: unknown } | { error: string }> {
+	const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), {
+		fee: BASE_FEE,
+		networkPassphrase: net.passphrase,
+	})
+		.addOperation(new Contract(contractId).call(fn, ...args))
+		.setTimeout(30)
+		.build()
+	const simulation = await server.simulateTransaction(tx)
+	if (rpc.Api.isSimulationError(simulation)) return { error: simulation.error }
+	const retval = simulation.result?.retval
+	return { value: retval === undefined ? undefined : scValToNative(retval) }
+}
+
+export async function transactionStatus(
+	server: Pick<rpc.Server, "getTransaction">,
+	hash: string,
+): Promise<TxStatus> {
+	const response = await server.getTransaction(hash)
+	if (response.status === rpc.Api.GetTransactionStatus.SUCCESS)
+		return { kind: "success" }
+	if (response.status === rpc.Api.GetTransactionStatus.FAILED)
+		return { kind: "failed", result: resultCode(response) }
+	return { kind: "pending" }
+}
+
+// Reads the entry itself, so a failed read throws instead of reading as "no account".
+export async function accountExists(
+	server: Pick<rpc.Server, "getLedgerEntries">,
+	address: string,
+): Promise<boolean> {
+	const { entries } = await server.getLedgerEntries(accountKey(address))
+	return entries.length > 0
+}
+
 /** The hand-over's reads and sends, through one RPC server. */
 export function rpcHandoverChain(
 	net: Network,
@@ -145,20 +187,8 @@ export function rpcHandoverChain(
 			networkPassphrase: net.passphrase,
 		}).addOperation(new Contract(contractId).call(fn, ...args))
 
-	async function simulate(
-		contractId: string,
-		fn: string,
-		args: xdr.ScVal[] = [],
-	): Promise<{ value: unknown } | { error: string }> {
-		const tx = call(new Account(NULL_ACCOUNT, "0"), contractId, fn, args)
-			.setTimeout(30)
-			.build()
-		const simulation = await server.simulateTransaction(tx)
-		if (rpc.Api.isSimulationError(simulation))
-			return { error: simulation.error }
-		const retval = simulation.result?.retval
-		return { value: retval === undefined ? undefined : scValToNative(retval) }
-	}
+	const simulate = (contractId: string, fn: string, args: xdr.ScVal[] = []) =>
+		simulateCall(net, server, contractId, fn, args)
 
 	async function view(
 		contractId: string,
@@ -431,14 +461,7 @@ export function rpcHandoverChain(
 			return (await server.prepareTransaction(tx)).toXDR()
 		},
 
-		async status(hash): Promise<TxStatus> {
-			const response = await server.getTransaction(hash)
-			if (response.status === rpc.Api.GetTransactionStatus.SUCCESS)
-				return { kind: "success" }
-			if (response.status === rpc.Api.GetTransactionStatus.FAILED)
-				return { kind: "failed", result: resultCode(response) }
-			return { kind: "pending" }
-		},
+		status: (hash) => transactionStatus(server, hash),
 
 		facts,
 
@@ -446,10 +469,7 @@ export function rpcHandoverChain(
 			return (await view(ids.async_vault, "health")) as Record<string, unknown>
 		},
 
-		async exists(account) {
-			const { entries } = await server.getLedgerEntries(accountKey(account))
-			return entries.length > 0
-		},
+		exists: (account) => accountExists(server, account),
 
 		merge(from, to) {
 			return mergeLeftover(net, server, from, to)
