@@ -1,6 +1,7 @@
 mod governance;
 mod guards;
 mod oracle;
+mod properties;
 
 use crate::OracleError;
 
