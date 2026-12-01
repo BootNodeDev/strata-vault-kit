@@ -17,6 +17,7 @@ import {
 import { waitForNotice } from "./lib/notice.js"
 import { onboard } from "./lib/onboard.js"
 import { attest, freshFeed } from "./lib/oracle.js"
+import { subscribesHolders } from "./lib/seed-plan.js"
 
 function formatAmount(amount: bigint, decimals: number): string {
 	const factor = 10n ** BigInt(decimals)
@@ -159,59 +160,76 @@ async function main(): Promise<void> {
 	let currentEpoch = (await reader.current_epoch()).result
 	console.log(`Current epoch: ${currentEpoch}`)
 
-	if (currentEpoch === 1n) {
-		const ep1 = (await reader.get_epoch({ epoch_id: 1n })).result
-		const status = ep1?.status.tag ?? "Open"
-		console.log(`Epoch 1 status: ${status}`)
+	const epochId = currentEpoch
+	const status = (await reader.get_epoch({ epoch_id: epochId })).result?.status
+		.tag
+	console.log(`Epoch ${epochId} status: ${status ?? "Open"}`)
+	const positions = await Promise.all(
+		[holder1, holder2].map(async (key) => {
+			const holder = key.publicKey()
+			const [shares, deposit, redeem] = await Promise.all([
+				tokenReader.balance({ account: holder }),
+				reader.get_deposit_request({ epoch_id: epochId, holder }),
+				reader.get_redeem_request({ epoch_id: epochId, holder }),
+			])
+			return {
+				shares: shares.result,
+				hasRequest: Boolean(deposit.result) || Boolean(redeem.result),
+			}
+		}),
+	)
 
-		if (status === "Open") {
-			console.log(
-				"  + requesting deposits in Epoch 1 (holder-1: 5,000 USDC, holder-2: 3,000 USDC)...",
-			)
-			await freshFeed(c, price(1))
-			await send(
-				vault(c, holder1).request_deposit({
-					holder: holder1.publicKey(),
-					amount: usdc(5_000),
-				}),
-			)
-			await send(
-				vault(c, holder2).request_deposit({
-					holder: holder2.publicKey(),
-					amount: usdc(3_000),
-				}),
-			)
-			console.log("  ✓ deposits requested in Epoch 1")
+	if (subscribesHolders(status, positions)) {
+		console.log(
+			`  + requesting deposits in Epoch ${epochId} (holder-1: 5,000 USDC, holder-2: 3,000 USDC)...`,
+		)
+		await freshFeed(c, price(1))
+		await send(
+			vault(c, holder1).request_deposit({
+				holder: holder1.publicKey(),
+				amount: usdc(5_000),
+			}),
+		)
+		await send(
+			vault(c, holder2).request_deposit({
+				holder: holder2.publicKey(),
+				amount: usdc(3_000),
+			}),
+		)
+		console.log(`  ✓ deposits requested in Epoch ${epochId}`)
 
-			console.log("  + closing Epoch 1...")
-			await send(vault(c, manager).close_epoch({ caller: manager.publicKey() }))
-			console.log("  ✓ Epoch 1 closed")
+		console.log(`  + closing Epoch ${epochId}...`)
+		await send(vault(c, manager).close_epoch({ caller: manager.publicKey() }))
+		console.log(`  ✓ Epoch ${epochId} closed`)
 
-			const nav = price(1) // $1.00 NAV
-			console.log(`  + attesting NAV (${formatPrice(nav)})...`)
-			await attest(c, nav)
-			console.log("  ✓ NAV attested on oracle")
+		const nav = price(1) // $1.00 NAV
+		console.log(`  + attesting NAV (${formatPrice(nav)})...`)
+		await attest(c, nav)
+		console.log("  ✓ NAV attested on oracle")
 
-			console.log("  + fulfilling Epoch 1...")
-			await waitForNotice(c, reader, 1n)
-			await send(vault(c, outsider).fulfill_epoch({ epoch_id: 1n }))
-			console.log("  ✓ Epoch 1 fulfilled")
+		console.log(`  + fulfilling Epoch ${epochId}...`)
+		await waitForNotice(c, reader, epochId)
+		await send(vault(c, outsider).fulfill_epoch({ epoch_id: epochId }))
+		console.log(`  ✓ Epoch ${epochId} fulfilled`)
 
-			console.log("  + claiming shares for holder-1 and holder-2...")
-			await send(
-				vault(c, holder1).claim_deposit({
-					holder: holder1.publicKey(),
-					epoch_id: 1n,
-				}),
-			)
-			await send(
-				vault(c, holder2).claim_deposit({
-					holder: holder2.publicKey(),
-					epoch_id: 1n,
-				}),
-			)
-			console.log("  ✓ shares claimed for Epoch 1")
-		}
+		console.log("  + claiming shares for holder-1 and holder-2...")
+		await send(
+			vault(c, holder1).claim_deposit({
+				holder: holder1.publicKey(),
+				epoch_id: epochId,
+			}),
+		)
+		await send(
+			vault(c, holder2).claim_deposit({
+				holder: holder2.publicKey(),
+				epoch_id: epochId,
+			}),
+		)
+		console.log(`  ✓ shares claimed for Epoch ${epochId}`)
+	} else {
+		console.log(
+			"  • epoch not open, or holder-1 or holder-2 already holds shares or a request: skipping",
+		)
 	}
 
 	// Update current epoch after potential transition
