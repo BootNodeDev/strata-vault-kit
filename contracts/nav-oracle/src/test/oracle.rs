@@ -134,6 +134,44 @@ fn the_nav_pause_holds_regardless_of_freshness() {
     assert_eq!(f.oracle.state(), OracleState::Valid);
 }
 
+/// The value views ignore the state; only `state` and `ensure_consumable` judge a report.
+#[test]
+fn the_value_views_still_answer_while_paused_stale_or_out_of_band() {
+    let f = setup();
+    f.oracle
+        .attest(&input(&f.e, PRICE_SCALE, 1_000_000), &f.attester);
+    let unusable_yet_served = |state: OracleState| {
+        assert_eq!(f.oracle.state(), state);
+        refused(f.oracle.try_ensure_consumable(), OracleError::NotConsumable);
+        let report = f.oracle.latest();
+        assert_eq!(
+            (
+                f.oracle.nav_per_share(),
+                f.oracle.attested_at(),
+                report.nav_per_share,
+                report.accepted_at,
+                report.expires_at,
+            ),
+            (PRICE_SCALE, 10_000, PRICE_SCALE, 10_000, 10_000 + 3600)
+        );
+    };
+
+    f.oracle.set_nav_paused(&true);
+    unusable_yet_served(OracleState::Paused);
+    f.oracle.set_nav_paused(&false);
+
+    f.oracle.set_config(&OracleConfig {
+        max_answer: PRICE_SCALE / 2,
+        ..config()
+    });
+    unusable_yet_served(OracleState::Stale);
+    f.oracle.set_config(&config());
+    assert_eq!(f.oracle.state(), OracleState::Valid);
+
+    f.e.ledger().set_timestamp(10_000 + 3601);
+    unusable_yet_served(OracleState::Stale);
+}
+
 #[test]
 fn attest_rejects_out_of_band() {
     let f = setup();

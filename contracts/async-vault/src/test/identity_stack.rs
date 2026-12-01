@@ -7,9 +7,11 @@ use claim_topics::{ClaimTopics, ClaimTopicsClient};
 use ed25519_dalek::{Signer, SigningKey};
 use identity_registry::{IdentityRegistry, IdentityRegistryClient, SignedClaim};
 use identity_verifier::{
-    IdentityVerifier as KitVerifier, IdentityVerifierClient as KitVerifierClient, VerifierError,
+    IdentityVerifier as KitVerifier, IdentityVerifierClient as KitVerifierClient, VerifierChange,
+    VerifierError,
 };
 use investor_identity::InvestorIdentity;
+use share_token::TokenChange;
 use soroban_sdk::{
     contract, contractimpl, testutils::Events as _, vec, Bytes, ConstructorArgs,
     ContractExecutable, Event as _,
@@ -367,6 +369,48 @@ fn a_redemption_request_works_whatever_the_vault_listing() {
         s.f.vault.get_epoch(&epoch).unwrap().total_shares_redeeming,
         400
     );
+}
+
+/// The swap asks only whether a verifier accepts the vault; one bound elsewhere can drop it later.
+#[test]
+fn a_kit_verifier_bound_to_another_vault_can_drop_this_one() {
+    let s = ready_stack();
+    let holder = s.holder(500);
+    let e = &s.f.e;
+    let vault = &s.f.vault.address;
+    let other = KitVerifierClient::new(
+        e,
+        &e.register(
+            KitVerifier,
+            (
+                s.f.admin.clone(),
+                s.registry.address.clone(),
+                s.verifier.claim_topics_and_issuers(),
+            ),
+        ),
+    );
+    other.bind_vault(&register_with(e, distinct_roles(e)));
+    other.add_protocol_address(vault);
+    other.finish_setup();
+
+    let swap = TokenChange::IdentityVerifier(other.address.clone());
+    let swap = s.f.share.propose_change(&swap);
+    s.f.advance(MIN_UPGRADE_DELAY);
+    s.f.share.apply_change(&swap);
+    let health = s.f.vault.health();
+    assert!(health.allowlisted);
+    assert!(!health.identity_ready);
+
+    let removal = other.propose_change(&VerifierChange::RemoveProtocolAddress(vault.clone()));
+    s.f.advance(MIN_UPGRADE_DELAY);
+    other.apply_change(&removal);
+
+    assert!(!s.f.vault.health().allowlisted);
+    assert_eq!(
+        s.f.vault.try_request_redeem(&holder, &200),
+        Err(Ok(IRSError::IdentityNotFound.into()))
+    );
+    assert_eq!(s.f.shares(&holder), 500);
 }
 
 #[test]

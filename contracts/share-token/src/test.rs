@@ -475,6 +475,63 @@ fn the_manager_escrows_but_does_not_intervene() {
     assert_eq!(f.token.balance(&f.manager), 300);
 }
 
+/// The token leaves frozen holders to the vault: a manager transfer ignores the freeze.
+#[test]
+fn the_managers_forced_transfer_moves_a_frozen_holders_shares_both_ways() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let frozen = Address::generate(&e);
+    let partly = Address::generate(&e);
+    identity.allow(&frozen, &true);
+    identity.allow(&partly, &true);
+    identity.allow(&f.manager, &true);
+    f.token.mint(&frozen, &500, &f.manager);
+    f.token.mint(&partly, &500, &f.manager);
+    f.token
+        .set_address_frozen(&frozen, &true, &f.compliance_authority);
+    f.token
+        .freeze_partial_tokens(&partly, &400, &f.compliance_authority);
+
+    f.token
+        .forced_transfer(&frozen, &f.manager, &200, &f.manager);
+    f.token
+        .forced_transfer(&partly, &f.manager, &300, &f.manager);
+    assert_eq!(f.token.balance(&f.manager), 500);
+    assert!(f.token.is_frozen(&frozen));
+    assert_eq!(f.token.get_frozen_tokens(&partly), 200);
+
+    f.token
+        .forced_transfer(&f.manager, &frozen, &100, &f.manager);
+    assert_eq!(f.token.balance(&frozen), 400);
+    f.token.burn(&f.manager, &400, &f.manager);
+    assert_eq!(f.token.total_supply(), 600);
+}
+
+/// The token checks only the receiver, so a delisted holder's shares escrow but cannot come back.
+#[test]
+fn the_manager_escrows_a_delisted_holders_shares_but_cannot_return_them() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let delisted = Address::generate(&e);
+    identity.allow(&delisted, &true);
+    identity.allow(&f.manager, &true);
+    f.token.mint(&delisted, &500, &f.manager);
+    identity.allow(&delisted, &false);
+
+    f.token
+        .forced_transfer(&delisted, &f.manager, &300, &f.manager);
+    assert_eq!(f.token.balance(&f.manager), 300);
+
+    assert_eq!(
+        f.token
+            .try_forced_transfer(&f.manager, &delisted, &100, &f.manager),
+        Err(Ok(RWAError::IdentityVerificationFailed.into()))
+    );
+    f.token.burn(&f.manager, &300, &f.manager);
+    f.token.burn(&delisted, &200, &f.manager);
+    assert_eq!(f.token.total_supply(), 0);
+}
+
 #[test]
 fn a_burn_lowers_the_supply_by_the_amount_burned() {
     let e = Env::default();
