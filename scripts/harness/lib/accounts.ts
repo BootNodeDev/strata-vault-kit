@@ -33,8 +33,28 @@ export const ACCOUNT_NAMES = [
 export type AccountName = (typeof ACCOUNT_NAMES)[number]
 export type Accounts = Record<AccountName, Keypair>
 
+// The only keys the harness holds on mainnet: both sign during the deploy.
+export const SETUP_KEY_NAMES = ["deployer", "governance"] as const
+export type SetupKeyName = (typeof SETUP_KEY_NAMES)[number]
+export type SetupKeys = Pick<Accounts, SetupKeyName>
+
+// Roles the deploy only names; on mainnet, addresses (kyc-provider owns the claim issuer).
+export const ROLE_NAMES = [
+	"manager",
+	"treasury",
+	"guardian",
+	"compliance",
+	"compliance-backup",
+	"attester",
+	"custodian",
+	"kyc-provider",
+] as const
+export type RoleName = (typeof ROLE_NAMES)[number]
+
+export type SetAccounts = Pick<Accounts, SetupKeyName | RoleName>
+
 export async function submit(
-	server: rpc.Server,
+	server: Pick<rpc.Server, "sendTransaction" | "pollTransaction">,
 	tx: Transaction,
 ): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
 	const sent = await server.sendTransaction(tx)
@@ -52,14 +72,19 @@ export async function submit(
 
 const STARTING_BALANCE = "10000"
 
-async function fundFromRoot(
+type Sender = Pick<
+	rpc.Server,
+	"getAccount" | "sendTransaction" | "pollTransaction"
+>
+
+async function createFrom(
 	net: Network,
-	server: rpc.Server,
-	secret: string,
+	server: Sender,
+	source: Keypair,
 	keys: readonly Keypair[],
+	startingBalance: string,
 ): Promise<void> {
-	const root = Keypair.fromSecret(secret)
-	const account = await server.getAccount(root.publicKey())
+	const account = await server.getAccount(source.publicKey())
 	const builder = new TransactionBuilder(account, {
 		fee: BASE_FEE,
 		networkPassphrase: net.passphrase,
@@ -68,12 +93,12 @@ async function fundFromRoot(
 		builder.addOperation(
 			Operation.createAccount({
 				destination: key.publicKey(),
-				startingBalance: STARTING_BALANCE,
+				startingBalance,
 			}),
 		)
 	}
 	const tx = builder.setTimeout(60).build()
-	tx.sign(root)
+	tx.sign(source)
 	await submit(server, tx)
 }
 
@@ -100,7 +125,7 @@ async function fundFromFriendbot(
 }
 
 async function awaitVisible(
-	server: rpc.Server,
+	server: Pick<rpc.Server, "getAccount">,
 	publicKey: string,
 ): Promise<void> {
 	const attempts = 5
@@ -115,7 +140,10 @@ async function awaitVisible(
 	}
 }
 
-async function exists(server: rpc.Server, publicKey: string): Promise<boolean> {
+export async function exists(
+	server: Pick<rpc.Server, "getAccount">,
+	publicKey: string,
+): Promise<boolean> {
 	try {
 		await server.getAccount(publicKey)
 		return true
@@ -124,20 +152,34 @@ async function exists(server: rpc.Server, publicKey: string): Promise<boolean> {
 	}
 }
 
+// `deployer` pays for the others where the network has no faucet.
 export async function fund(
 	net: Network,
-	server: rpc.Server,
+	server: Sender,
 	keys: readonly Keypair[],
+	deployer?: Keypair,
 ): Promise<number> {
 	const missing: Keypair[] = []
 	for (const key of keys) {
 		if (!(await exists(server, key.publicKey()))) missing.push(key)
 	}
 	if (missing.length === 0) return 0
-	if (net.funding.kind === "root") {
-		await fundFromRoot(net, server, net.funding.secret, missing)
+	const { funding } = net
+	if (funding.kind === "root") {
+		const root = Keypair.fromSecret(funding.secret)
+		await createFrom(net, server, root, missing, STARTING_BALANCE)
+	} else if (funding.kind === "friendbot") {
+		await fundFromFriendbot(funding.url, missing)
 	} else {
-		await fundFromFriendbot(net.funding.url, missing)
+		if (deployer === undefined) {
+			throw new Error(`${net.name} has no faucet: name the deployer`)
+		}
+		if (!(await exists(server, deployer.publicKey()))) {
+			throw new Error(
+				`the deployer ${deployer.publicKey()} has no account on ${net.name}: pay it first, it creates the others`,
+			)
+		}
+		await createFrom(net, server, deployer, missing, funding.startingBalance)
 	}
 	for (const key of missing) await awaitVisible(server, key.publicKey())
 	return missing.length

@@ -18,7 +18,7 @@ KYC service runs behind it.
 # Create or complete the account keys, without deploying
 npm run keys
 
-# Deploy contracts (local or testnet)
+# Deploy contracts (local or testnet; mainnet is below)
 npm run deploy
 
 # Generate the share token's SEP-1 stellar.toml and SEP-42 asset list from a deployment (reads only)
@@ -60,7 +60,8 @@ npm run test:sep40
 npm run test:wind-down
 ```
 
-`HARNESS_NETWORK` picks the network: `local` (the default) or `testnet`.
+`HARNESS_NETWORK` picks the network: `local` (the default) or `testnet`. Only
+the deploy runs on `mainnet` (see [Mainnet](#mainnet)).
 
 Each attestation carries the SHA-256 of `docs/evidence/sample-valuation.md` and
 a URL to it: the copy on `main`, or `PROOF_URI` when set.
@@ -96,6 +97,57 @@ epoch 1 is open, so run `npm run seed` right after `npm run deploy`, then
 
 A run that stops partway can leave the NAV paused or an epoch sealed but not
 priced. Deploy again before the next run.
+
+## Mainnet
+
+The scenarios, `npm run seed`, `npm run keys` and `npm run sep1` refuse
+mainnet before they read a key: they sign with test accounts that exist only
+on the local network and testnet. `npm run deploy:feed` refuses it too: a
+mainnet set is deployed whole, so it always has its feed.
+
+On mainnet the harness holds two keys, in `.env.keys.mainnet`: `deployer` and
+`governance`. Every other role is an address in `scripts/harness/mainnet.json`,
+with the deposit asset and `leftoverTo`, the address that receives the
+deployer's leftover XLM. There, `kyc-provider` is the claim issuer's owner,
+which can never change. The file holds public values only. No role and no
+`leftoverTo` may be one of the two keys. The vault refuses `treasury` equal to
+`guardian`, and `compliance` equal to `treasury`.
+
+The deposit asset is its `code` and `issuer`. Take the issuer from the
+issuer's own `stellar.toml`, published on its home domain, and compare it with
+the account you write. The deploy derives the asset's contract ID from both,
+and refuses to start unless a contract is at that ID, names that asset and has
+the share token's 7 decimals.
+
+1. Fill in `mainnet.json` and commit it: a mainnet deploy refuses uncommitted
+   changes.
+2. `npm run deploy -- --network mainnet --dry-run` creates the two keys if
+   they are missing. It prints their public keys, the configuration, the
+   asset's code, issuer and contract ID, the balance the deployer needs, and
+   what is not ready yet. It sends nothing. The required balance, 350 XLM, is
+   set in `lib/network.ts`; estimate the deploy's cost again before a real
+   deploy, since fees and rent change.
+3. Pay the deployer that balance, from any wallet.
+4. Read the commit you mean to deploy with `git rev-parse --short=8 HEAD`,
+   and deploy with those eight characters:
+
+   ```sh
+   CONFIRM_MAINNET=<eight characters> npm run deploy -- --network mainnet
+   ```
+
+   Without `--network mainnet`, or with a value other than the checked-out
+   commit, the deploy refuses.
+
+There is no faucet. The deploy checks the deployer's balance first, creates
+the governance account from it with 5 XLM, deploys and wires the set, writes
+`[production.contracts]` and `deployments/production.json`, then merges the
+deployer's leftover XLM into `leftoverTo`. The deposit asset already exists:
+the deploy reads it and creates or mints nothing.
+
+The deploy leaves every contract's setup open, and the claim issuer allows no
+signing key yet. The owner's wallet then takes governance over, closes setup,
+and, as the claim issuer's owner, allows the claim signing key. Until setup
+closes, the vault takes no deposit.
 
 ## Account keys
 

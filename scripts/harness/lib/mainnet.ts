@@ -1,0 +1,388 @@
+import { readFileSync } from "node:fs"
+import { join, relative } from "node:path"
+
+import {
+	Asset,
+	BASE_FEE,
+	Keypair,
+	Operation,
+	StrKey,
+	TransactionBuilder,
+	xdr,
+	type rpc,
+} from "@stellar/stellar-sdk"
+
+import {
+	exists,
+	fund,
+	ROLE_NAMES,
+	submit,
+	type Accounts,
+	type RoleName,
+	type SetupKeys,
+} from "./accounts.js"
+import { classicAmount } from "./balances.js"
+import {
+	PACKAGE_ROOT,
+	REPO_ROOT,
+	type SetPlan,
+	type SetStart,
+} from "./deployment.js"
+import { type Network } from "./network.js"
+
+export const MAINNET_CONFIG_FILE = join(PACKAGE_ROOT, "mainnet.json")
+const CONFIG_NAME = relative(REPO_ROOT, MAINNET_CONFIG_FILE)
+
+// The share token's decimals: the vault refuses an asset with other decimals.
+const SHARE_DECIMALS = 7
+
+/** Public values only: the deposit asset and the owner's addresses. */
+export interface MainnetConfig {
+	depositAsset: { code: string; issuer: string }
+	leftoverTo: string
+	roles: Record<RoleName, string>
+}
+
+/** What the contract at an id says of itself. */
+export interface AssetFacts {
+	name: string
+	decimals: number
+}
+
+export type MainnetServer = Pick<
+	rpc.Server,
+	| "getAccount"
+	| "getLedgerEntries"
+	| "getLatestLedger"
+	| "sendTransaction"
+	| "pollTransaction"
+>
+
+const textOf = (value: unknown): string =>
+	typeof value === "string" ? value : ""
+
+export function parseMainnetConfig(text: string): MainnetConfig {
+	const raw = JSON.parse(text) as {
+		depositAsset?: { code?: unknown; issuer?: unknown } | null
+		leftoverTo?: unknown
+		roles?: Partial<Record<string, unknown>>
+	} | null
+	return {
+		depositAsset: {
+			code: textOf(raw?.depositAsset?.code),
+			issuer: textOf(raw?.depositAsset?.issuer),
+		},
+		leftoverTo: textOf(raw?.leftoverTo),
+		roles: Object.fromEntries(
+			ROLE_NAMES.map((name) => [name, textOf(raw?.roles?.[name])]),
+		) as Record<RoleName, string>,
+	}
+}
+
+export function readMainnetConfig(file = MAINNET_CONFIG_FILE): MainnetConfig {
+	return parseMainnetConfig(readFileSync(file, "utf8"))
+}
+
+function classicAsset({
+	code,
+	issuer,
+}: MainnetConfig["depositAsset"]): Asset | undefined {
+	if (!StrKey.isValidEd25519PublicKey(issuer)) return undefined
+	try {
+		return new Asset(code, issuer)
+	} catch {
+		return undefined
+	}
+}
+
+/** The deposit asset's contract id on `net`; undefined unless it names a classic asset. */
+const depositAssetId = (
+	net: Network,
+	depositAsset: MainnetConfig["depositAsset"],
+): string | undefined => classicAsset(depositAsset)?.contractId(net.passphrase)
+
+// The pairs the vault's constructor refuses as one address (RolesNotDistinct).
+const DISTINCT_ROLES = [
+	["treasury", "guardian"],
+	["compliance", "treasury"],
+] as const
+
+/** What makes the configuration unusable, known before any read. */
+export function configProblems(
+	config: MainnetConfig,
+	keys: SetupKeys,
+): string[] {
+	const account = (value: string) => StrKey.isValidEd25519PublicKey(value)
+	const setupKey = (value: string) =>
+		value === keys.deployer.publicKey() || value === keys.governance.publicKey()
+	const problems: string[] = []
+	if (classicAsset(config.depositAsset) === undefined)
+		problems.push(
+			"depositAsset.code and depositAsset.issuer do not name a classic asset",
+		)
+	if (!account(config.leftoverTo))
+		problems.push(
+			"leftoverTo is not an account address (G...): the deployer's leftover XLM is merged into it",
+		)
+	else if (setupKey(config.leftoverTo))
+		problems.push(
+			"leftoverTo is a setup key: the deployer's leftover must leave the harness's keys",
+		)
+	for (const name of ROLE_NAMES) {
+		const address = config.roles[name]
+		if (!account(address)) problems.push(`roles.${name} is not an address`)
+		else if (setupKey(address))
+			problems.push(`roles.${name} is a setup key the harness holds`)
+	}
+	for (const [a, b] of DISTINCT_ROLES) {
+		if (account(config.roles[a]) && config.roles[a] === config.roles[b])
+			problems.push(
+				`roles.${a} and roles.${b} are one address, which the vault's constructor refuses`,
+			)
+	}
+	const { compliance } = config.roles
+	if (account(compliance) && compliance === config.roles["compliance-backup"])
+		problems.push(
+			"roles.compliance-backup is roles.compliance: the share token needs a second compliance holder",
+		)
+	return problems
+}
+
+function assetProblems(
+	{ code, issuer }: MainnetConfig["depositAsset"],
+	id: string,
+	facts: AssetFacts | undefined,
+): string[] {
+	if (facts === undefined)
+		return [
+			`no contract at ${id}, the Stellar Asset Contract of ${code}:${issuer}: deploy it first (stellar contract asset deploy)`,
+		]
+	const problems: string[] = []
+	if (facts.name !== `${code}:${issuer}`)
+		problems.push(
+			`the contract at ${id} names itself ${facts.name}, not ${code}:${issuer}`,
+		)
+	if (facts.decimals !== SHARE_DECIMALS)
+		problems.push(
+			`the asset has ${facts.decimals} decimals; the vault needs ${SHARE_DECIMALS}, the share token's`,
+		)
+	return problems
+}
+
+// Public keys only: such a key names a role and can never sign for it.
+export function roleKeysOf(config: MainnetConfig): Pick<Accounts, RoleName> {
+	return Object.fromEntries(
+		ROLE_NAMES.map((name) => [name, Keypair.fromPublicKey(config.roles[name])]),
+	) as Pick<Accounts, RoleName>
+}
+
+export function confirmMainnet(
+	argv: readonly string[],
+	env: Record<string, string | undefined>,
+	commit: string,
+): void {
+	const at = argv.indexOf("--network")
+	if (at === -1 || argv[at + 1] !== "mainnet") {
+		throw new Error(
+			"a mainnet deploy needs `--network mainnet` on its command line; HARNESS_NETWORK alone does not deploy to mainnet",
+		)
+	}
+	const confirmation = env["CONFIRM_MAINNET"]
+	if (confirmation === undefined || confirmation === "") {
+		throw new Error(
+			"a mainnet deploy asks you to set CONFIRM_MAINNET to the first eight characters of the checked-out commit (`git rev-parse --short=8 HEAD`)",
+		)
+	}
+	if (confirmation !== commit.slice(0, 8)) {
+		throw new Error(
+			"CONFIRM_MAINNET does not match the checked-out commit: check out the commit you mean to deploy, and set it again",
+		)
+	}
+}
+
+// Reads the entry itself: the SDK's account reads turn any failure into "not found".
+async function balanceOf(
+	server: Pick<rpc.Server, "getLedgerEntries">,
+	address: string,
+): Promise<bigint> {
+	const key = xdr.LedgerKey.account(
+		new xdr.LedgerKeyAccount({
+			accountId: Keypair.fromPublicKey(address).xdrAccountId(),
+		}),
+	)
+	const [entry] = (await server.getLedgerEntries(key)).entries
+	if (entry === undefined) return 0n
+	return BigInt(entry.val.account().balance().toString())
+}
+
+export interface MainnetStart {
+	net: Network
+	config: MainnetConfig
+	keys: SetupKeys
+	// A plain server: funding reads "not found" as "not yet created".
+	server: MainnetServer
+	// Undefined when no contract is at the id.
+	assetAt: (contract: string) => Promise<AssetFacts | undefined>
+	dryRun: boolean
+	log: (line: string) => void
+}
+
+interface Reads {
+	holds: bigint
+	assetId: string | undefined
+	leftoverExists: boolean
+	problems: string[]
+}
+
+function describeDeploy(
+	{ net, config, keys }: MainnetStart,
+	required: bigint,
+	startingBalance: string,
+	{ holds, assetId, leftoverExists, problems }: Reads,
+): string[] {
+	const { code, issuer } = config.depositAsset
+	const short =
+		holds < required ? `, ${classicAmount(required - holds)} XLM short` : ""
+	return [
+		`dry run of a deploy to ${net.name}: nothing is signed or sent`,
+		`deployer     ${keys.deployer.publicKey()} holds ${classicAmount(holds)} XLM; the deploy needs ${classicAmount(required)} XLM${short}`,
+		`governance   ${keys.governance.publicKey()} is created from the deployer with ${startingBalance} XLM and signs the setup`,
+		assetId === undefined
+			? "deposit asset not set"
+			: `deposit asset ${code} issued by ${issuer}, its contract on ${net.name} ${assetId}`,
+		`roles, from ${CONFIG_NAME} (kyc-provider owns the claim issuer for good):`,
+		...ROLE_NAMES.map(
+			(name) => `  ${name.padEnd(18)} ${config.roles[name] || "not set"}`,
+		),
+		`the deployer's leftover XLM is merged into ${config.leftoverTo || "an address not set"}${leftoverExists ? "" : ", which has no account on mainnet"}`,
+		`oracle ${JSON.stringify(net.oracle)}`,
+		`vault notice ${net.vault.notice_secs} s, minimum epoch duration ${net.vault.min_epoch_duration_secs} s`,
+		"the deploy leaves every setup open and allows no claim key: both wait for the owner's wallet",
+		...(problems.length === 0
+			? [`${CONFIG_NAME} is complete`]
+			: [`not ready:`, ...problems.map((p) => `  ${p}`)]),
+	]
+}
+
+// Refuses before the first transaction, then creates the governance account; a dry run only prints.
+export async function startMainnet(
+	start: MainnetStart,
+): Promise<SetStart | undefined> {
+	const { net, config, keys, server, assetAt, dryRun, log } = start
+	const { funding } = net
+	if (funding.kind !== "deployer")
+		throw new Error(`${net.name} is not funded from its deployer`)
+	const known = configProblems(config, keys)
+	if (!dryRun && known.length > 0) {
+		throw new Error(
+			`${CONFIG_NAME} is not ready, so the deploy did not start:\n${known.join("\n")}`,
+		)
+	}
+	const deployer = keys.deployer.publicKey()
+	const holds = await balanceOf(server, deployer)
+	const assetId = depositAssetId(net, config.depositAsset)
+	const leftoverExists =
+		StrKey.isValidEd25519PublicKey(config.leftoverTo) &&
+		(await exists(server, config.leftoverTo))
+	const read = [
+		...(assetId === undefined
+			? []
+			: assetProblems(config.depositAsset, assetId, await assetAt(assetId))),
+		...(leftoverExists || !StrKey.isValidEd25519PublicKey(config.leftoverTo)
+			? []
+			: [
+					`leftoverTo ${config.leftoverTo} has no account on mainnet, so the deployer's leftover could not be merged into it`,
+				]),
+	]
+	if (dryRun) {
+		const reads = {
+			holds,
+			assetId,
+			leftoverExists,
+			problems: [...known, ...read],
+		}
+		for (const line of describeDeploy(
+			start,
+			funding.required,
+			funding.startingBalance,
+			reads,
+		))
+			log(line)
+		return undefined
+	}
+	if (assetId === undefined || read.length > 0) {
+		throw new Error(`the deploy did not start:\n${read.join("\n")}`)
+	}
+	if (holds < funding.required) {
+		throw new Error(
+			`the deployer ${deployer} holds ${classicAmount(holds)} XLM, and a mainnet deploy needs ${classicAmount(funding.required)} XLM: pay it ${classicAmount(funding.required - holds)} XLM more`,
+		)
+	}
+	const startLedger = (await server.getLatestLedger()).sequence
+	const created = await fund(
+		net,
+		server,
+		[keys.deployer, keys.governance],
+		keys.deployer,
+	)
+	log(`created ${created} accounts from the deployer`)
+	const { code, issuer } = config.depositAsset
+	return { startLedger, asset: { code, issuer, contract: assetId } }
+}
+
+export async function mergeLeftover(
+	net: Network,
+	server: MainnetServer,
+	deployer: Keypair,
+	to: string,
+): Promise<void> {
+	const account = await server.getAccount(deployer.publicKey())
+	const tx = new TransactionBuilder(account, {
+		fee: BASE_FEE,
+		networkPassphrase: net.passphrase,
+	})
+		.addOperation(Operation.accountMerge({ destination: to }))
+		.setTimeout(60)
+		.build()
+	tx.sign(deployer)
+	await submit(server, tx)
+}
+
+export interface MainnetRun {
+	net: Network
+	argv: readonly string[]
+	env: Record<string, string | undefined>
+	commit: string
+	dryRun: boolean
+	readConfig: () => MainnetConfig
+	setupKeys: () => SetupKeys
+	server: MainnetServer
+	assetAt: MainnetStart["assetAt"]
+	log: (line: string) => void
+	deploySet: (plan: SetPlan) => Promise<void>
+}
+
+// Confirms before it reads a key; a dry run stops before the deploy.
+export async function runMainnet(run: MainnetRun): Promise<void> {
+	const { net, server, log } = run
+	if (!run.dryRun) confirmMainnet(run.argv, run.env, run.commit)
+	const config = run.readConfig()
+	const keys = run.setupKeys()
+	const start = await startMainnet({
+		net,
+		config,
+		keys,
+		server,
+		assetAt: run.assetAt,
+		dryRun: run.dryRun,
+		log,
+	})
+	if (start === undefined) return
+	await run.deploySet({
+		accounts: { ...keys, ...roleKeysOf(config) },
+		reader: keys.deployer,
+		start,
+	})
+	await mergeLeftover(net, server, keys.deployer, config.leftoverTo)
+	log(`merged the deployer's leftover into ${config.leftoverTo}`)
+}

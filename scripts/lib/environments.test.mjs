@@ -129,6 +129,17 @@ describe("networkOf", () => {
 		expect(networkOf(toml, "development").allowHttp).toBe(true)
 	})
 
+	it("the repository's production environment is mainnet", () => {
+		const repoToml = readFileSync(
+			resolve(import.meta.dirname, "../../environments.toml"),
+			"utf8",
+		)
+		expect(networkOf(repoToml, "production")).toMatchObject({
+			networkPassphrase: "Public Global Stellar Network ; September 2015",
+			allowHttp: false,
+		})
+	})
+
 	it("fails when the environment has no network section", () => {
 		expect(() => networkOf(toml, "production")).toThrow(
 			/no \[production\.network\] section/,

@@ -13,7 +13,12 @@ import { join } from "node:path"
 import { Keypair, StrKey } from "@stellar/stellar-sdk"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { ACCOUNT_NAMES, type AccountName, type Accounts } from "./accounts.js"
+import {
+	ACCOUNT_NAMES,
+	SETUP_KEY_NAMES,
+	type AccountName,
+	type Accounts,
+} from "./accounts.js"
 import { publicKeysOf, type Deployment } from "./deployment.js"
 import { ensureKeys, keysFile, keysFor } from "./keys.js"
 
@@ -97,6 +102,24 @@ describe("ensureKeys", () => {
 		expect(lines).toHaveLength(1 + ACCOUNT_NAMES.length)
 		expect(lines).toContain(`HOLDER_1_SECRET=${chosen.secret()}`)
 		expect(lines).toContain(`DEPLOYER_SECRET=${deployer.secret()}`)
+	})
+
+	it("makes only the setup keys on mainnet, and keeps any other line", () => {
+		const file = keysFile("mainnet", dir)
+		const kept = `ISSUER_SECRET=${Keypair.random().secret()}`
+		writeFileSync(file, `${kept}\n`)
+
+		const { accounts, created } = ensureKeys("mainnet", dir, SETUP_KEY_NAMES)
+
+		expect(created).toEqual(["deployer", "governance"])
+		expect(Object.keys(accounts)).toEqual(["deployer", "governance"])
+		const [, ...entries] = linesOf(file)
+		expect(entries.map((line) => line.split("=")[0])).toEqual([
+			"DEPLOYER_SECRET",
+			"GOVERNANCE_SECRET",
+			"ISSUER_SECRET",
+		])
+		expect(entries).toContain(kept)
 	})
 
 	it("reuses every key on the next run", () => {

@@ -1,0 +1,17 @@
+{
+	"depositAsset": {
+		"code": "",
+		"issuer": ""
+	},
+	"leftoverTo": "",
+	"roles": {
+		"manager": "",
+		"treasury": "",
+		"guardian": "",
+		"compliance": "",
+		"compliance-backup": "",
+		"attester": "",
+		"custodian": "",
+		"kyc-provider": ""
+	}
+}

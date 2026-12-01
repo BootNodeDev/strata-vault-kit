@@ -106,3 +106,52 @@ describe("fund from friendbot", () => {
 		expect(asked).toEqual([fresh.publicKey()])
 	})
 })
+
+describe("fund from the deployer", () => {
+	const deployer = Keypair.random()
+	const net: Network = {
+		...networkWith({
+			kind: "deployer",
+			required: 3_500_000_000n,
+			startingBalance: "5",
+		}),
+		name: "mainnet",
+		passphrase: Networks.PUBLIC,
+	}
+
+	it("mainnet has no faucet: the other accounts are created from the deployer", async () => {
+		const governance = Keypair.random()
+		const { server, created } = fakeServer(new Set([deployer.publicKey()]))
+		const sent: Transaction[] = []
+		const send = server.sendTransaction.bind(server)
+		server.sendTransaction = (tx) => {
+			sent.push(tx as Transaction)
+			return send(tx)
+		}
+		vi.stubGlobal("fetch", () => {
+			throw new Error("mainnet has no faucet")
+		})
+
+		const funded = await fund(net, server, [deployer, governance], deployer)
+
+		expect(funded).toBe(1)
+		expect(created).toEqual([[governance.publicKey()]])
+		expect(sent.map((tx) => tx.source)).toEqual([deployer.publicKey()])
+		expect(
+			sent.flatMap((tx) =>
+				tx.operations.map(
+					(op) => (op as Operation.CreateAccount).startingBalance,
+				),
+			),
+		).toEqual(["5.0000000"])
+	})
+
+	it("refuses a deployer that has no account yet", async () => {
+		const { server, created } = fakeServer(new Set())
+
+		await expect(
+			fund(net, server, [deployer, Keypair.random()], deployer),
+		).rejects.toThrow(`the deployer ${deployer.publicKey()} has no account`)
+		expect(created).toEqual([])
+	})
+})

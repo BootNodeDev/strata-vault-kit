@@ -2,7 +2,16 @@ import { Networks } from "@stellar/stellar-sdk"
 
 import { PRICE_SCALE } from "./amounts.js"
 
-export type NetworkName = "local" | "testnet"
+export type NetworkName = "local" | "testnet" | "mainnet"
+
+const ENVIRONMENTS: Record<NetworkName, string> = {
+	local: "development",
+	testnet: "staging",
+	mainnet: "production",
+}
+
+/** The network's section name in environments.toml and deployments/. */
+export const environmentOf = (name: NetworkName): string => ENVIRONMENTS[name]
 
 export interface OracleConfig {
 	freshness_duration: number
@@ -18,8 +27,11 @@ export interface VaultConfig {
 	min_epoch_duration_secs: number
 }
 
+// `deployer`: the deployer holds `required` stroops and creates the other accounts.
 export type Funding =
-	{ kind: "root"; secret: string } | { kind: "friendbot"; url: string }
+	| { kind: "root"; secret: string }
+	| { kind: "friendbot"; url: string }
+	| { kind: "deployer"; required: bigint; startingBalance: string }
 
 export interface Network {
 	name: NetworkName
@@ -45,6 +57,13 @@ const QUICKSTART_ROOT =
 
 const LOCAL_COOLDOWN_SECS = 5
 const TESTNET_COOLDOWN_SECS = 60
+const MAINNET_COOLDOWN_SECS = 60
+
+// A late-2026 estimate put the deploy at about 330 XLM; estimate again before a real deploy.
+const MAINNET_DEPLOYER_STROOPS = 350n * 10_000_000n
+
+// The minimum reserve plus governance's setup fees, with room to spare.
+const MAINNET_SETUP_ACCOUNT_XLM = "5"
 
 // The contract's own floor (MIN_EPOCH_DURATION_FLOOR): one day, so outsiders
 // cannot seal a stream of tiny epochs. Every network deploys with the floor
@@ -86,6 +105,24 @@ const NETWORKS: Record<NetworkName, Network> = {
 		},
 		vault: vaultConfigFor(TESTNET_COOLDOWN_SECS),
 	},
+	mainnet: {
+		name: "mainnet",
+		rpcUrl:
+			process.env["HARNESS_RPC_URL"] ??
+			"https://soroban-rpc.mainnet.stellar.gateway.fm",
+		passphrase: Networks.PUBLIC,
+		funding: {
+			kind: "deployer",
+			required: MAINNET_DEPLOYER_STROOPS,
+			startingBalance: MAINNET_SETUP_ACCOUNT_XLM,
+		},
+		oracle: {
+			freshness_duration: 3600,
+			cooldown_secs: MAINNET_COOLDOWN_SECS,
+			...band,
+		},
+		vault: vaultConfigFor(MAINNET_COOLDOWN_SECS),
+	},
 }
 
 export function networkNamed(name: string): Network {
@@ -107,4 +144,22 @@ export function network(): Network {
 		)
 	}
 	return NETWORKS[wanted as NetworkName]
+}
+
+const TEST_ACCOUNTS_ONLY =
+	"it signs with the harness's test accounts, which exist only on the local network and testnet"
+
+export const FEED_ON_MAINNET =
+	"a mainnet set is deployed whole, so it always has its feed"
+
+// Runs before the command reads any key.
+export function assertNotMainnet(
+	net: Network,
+	command: string,
+	reason = TEST_ACCOUNTS_ONLY,
+): void {
+	if (net.name !== "mainnet") return
+	throw new Error(
+		`${command} does not run on mainnet: ${reason}. On mainnet only deploy and extend run.`,
+	)
 }

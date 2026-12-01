@@ -19,7 +19,7 @@ import {
 	type Deployment,
 } from "./deployment.js"
 import { keysFor } from "./keys.js"
-import { network, type Network } from "./network.js"
+import { assertNotMainnet, network, type Network } from "./network.js"
 import { withAccountRetry } from "./rpc.js"
 
 export interface Connected {
@@ -30,8 +30,14 @@ export interface Connected {
 	asset: Asset
 }
 
-export function connect(): Connected {
+/** Connects a command that signs with test accounts, which mainnet does not have. */
+export function connect(command: string): Connected {
 	const net = network()
+	assertNotMainnet(net, command)
+	return connectOn(net)
+}
+
+export function connectOn(net: Network): Connected {
 	const deployment = loadDeployment(net.name)
 	const keys = keysFor(deployment, REPO_ROOT)
 	// An older record also holds secret keys; keep only the public ones in memory.
