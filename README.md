@@ -31,6 +31,11 @@ than its pending deposits, and once a wind-down is proposed.
   the protocol does, why it is asynchronous, and how the pieces fit together.
 - [Kit specification](./docs/kit-spec.md) — invariants, deploy-time
   parameters, and complete role matrix.
+- [Configuration guide](./docs/CONFIGURATION.md) — what an operator decides
+  before the deploy, during setup and after it, and what each choice changes.
+- [Integration quickstart](./docs/INTEGRATION_QUICKSTART.md) — from a fresh
+  clone to your own vault on testnet, a contract that reads its share price
+  through SEP-40, and the share token's SEP-1 file.
 - [Testing](./docs/TESTING.md) — which tests cover storage and TTL, auth,
   ledger time, events and calls between contracts.
 - [Threat model](./docs/THREAT_MODEL.md) — what can go wrong with the oracle,
@@ -176,12 +181,12 @@ HARNESS_NETWORK=testnet npm run test:sep40 -w scripts/harness
 
 | Step | Contract | Transaction |
 | --- | --- | --- |
-| Deploy the consumer | `sep40_consumer` `CDKCYZ6IHE2I6KAGATCQPTOYX7GUTTCYRLK26HOQ2JVHEHGXNVA27DOJ` | [`5142b57e…4505`](https://stellar.expert/explorer/testnet/tx/5142b57e6f09a07dcf7d07b09aa41818c85e9b8460165067dddc0071057a4505) |
-| Attest a fresh NAV | `nav_oracle` | [`3478b5b3…2bf2`](https://stellar.expert/explorer/testnet/tx/3478b5b3a2abf4b7435832e13aca2cc2f40c0aa2228f2a4e8cf5218ecf752bf2) |
-| Call `record_price` against the feed | `sep40_consumer` | [`eb0fd738…fba7`](https://stellar.expert/explorer/testnet/tx/eb0fd738e9ffa10f736946c7fb8c51f18a7595ab941214aa9f3c8a9c4beffba7) |
+| Deploy the consumer | `sep40_consumer` `CBAJIHMI3E565H5C2V74JLYGQ6PUAT342P6XAE27VCXONQQVQNUG63U2` | [`775e73fa…6d8e`](https://stellar.expert/explorer/testnet/tx/775e73faba9a17f9c107beba6496abcc24ad6c3f76f108eb13d5406142556d8e) |
+| Attest a fresh NAV | `nav_oracle` | [`63a5e7d6…81ad`](https://stellar.expert/explorer/testnet/tx/63a5e7d6520805031230c835756e0c072028aa4c03acaf7067508d86892681ad) |
+| Call `record_price` against the feed | `sep40_consumer` | [`9f963059…a541`](https://stellar.expert/explorer/testnet/tx/9f9630595cfd306c174756b93e15266f952b43da5ebe53622afa6ead4566a541) |
 
-The call recorded a price of 1.00100000000000 (100100000000000 at 14
-decimals) on 2026-11-11. The mainnet run is tracked in #433.
+The call recorded a price of 2.00000000000000 (200000000000000 at 14
+decimals) on 2026-12-01. The mainnet run is tracked in #433.
 
 ## Vault figures
 
@@ -581,8 +586,11 @@ Every contract extends its own storage when it is called, but a deployment
 nobody calls archives after 30 days. Keep the contracts callable with:
 
 ```sh
-STELLAR_ACCOUNT=<identity or secret> npm run extend -w scripts/harness
+STELLAR_ACCOUNT=<identity name> npm run extend -w scripts/harness
 ```
+
+Give `STELLAR_ACCOUNT` the name of a stellar CLI identity, never a secret key.
+The [harness README](./scripts/harness/README.md) says why, and how to add one.
 
 It reads the testnet contracts from `environments.toml` and covers four kinds
 of entry: each contract instance, the Wasm it runs, the Wasm the identity
