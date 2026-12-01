@@ -4,9 +4,10 @@ import styles from "./Disclosure.module.css"
 
 const Disclosure: React.FC<{
 	title: string
+	open?: boolean
 	children: React.ReactNode
-}> = ({ title, children }) => (
-	<details className={styles.disclosure}>
+}> = ({ title, open, children }) => (
+	<details className={styles.disclosure} open={open}>
 		<summary className={`${typeStyles.footnote} ${styles.title}`}>
 			{title}
 		</summary>
