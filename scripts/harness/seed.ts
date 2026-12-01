@@ -16,8 +16,8 @@ import {
 } from "./lib/clients.js"
 import { waitForNotice } from "./lib/notice.js"
 import { onboard } from "./lib/onboard.js"
-import { attest, freshFeed } from "./lib/oracle.js"
-import { subscribesHolders } from "./lib/seed-plan.js"
+import { freshFeed, moveNavTo } from "./lib/oracle.js"
+import { seedStep } from "./lib/seed-plan.js"
 
 function formatAmount(amount: bigint, decimals: number): string {
 	const factor = 10n ** BigInt(decimals)
@@ -160,75 +160,98 @@ async function main(): Promise<void> {
 	let currentEpoch = (await reader.current_epoch()).result
 	console.log(`Current epoch: ${currentEpoch}`)
 
-	const epochId = currentEpoch
-	const status = (await reader.get_epoch({ epoch_id: epochId })).result?.status
-		.tag
-	console.log(`Epoch ${epochId} status: ${status ?? "Open"}`)
+	const open = currentEpoch
+	const previous = open - 1n
+	const subscribers = [
+		{ name: "holder-1", key: holder1, whole: 5_000 },
+		{ name: "holder-2", key: holder2, whole: 3_000 },
+	] as const
+	const requestsIn = async (epoch_id: bigint, holder: string) => {
+		if (epoch_id < 1n) return { deposit: null, redeem: null }
+		const [deposit, redeem] = await Promise.all([
+			reader.get_deposit_request({ epoch_id, holder }),
+			reader.get_redeem_request({ epoch_id, holder }),
+		])
+		return { deposit: deposit.result, redeem: redeem.result }
+	}
 	const positions = await Promise.all(
-		[holder1, holder2].map(async (key) => {
+		subscribers.map(async ({ key }) => {
 			const holder = key.publicKey()
-			const [shares, deposit, redeem] = await Promise.all([
+			const [shares, inOpen, inPrevious] = await Promise.all([
 				tokenReader.balance({ account: holder }),
-				reader.get_deposit_request({ epoch_id: epochId, holder }),
-				reader.get_redeem_request({ epoch_id: epochId, holder }),
+				requestsIn(open, holder),
+				requestsIn(previous, holder),
 			])
 			return {
 				shares: shares.result,
-				hasRequest: Boolean(deposit.result) || Boolean(redeem.result),
+				open: {
+					deposit: Boolean(inOpen.deposit),
+					redeem: Boolean(inOpen.redeem),
+				},
+				previous: {
+					deposit: inPrevious.deposit?.claimed === false,
+					redeem: inPrevious.redeem?.claimed === false,
+				},
 			}
 		}),
 	)
 
-	if (subscribesHolders(status, positions)) {
-		console.log(
-			`  + requesting deposits in Epoch ${epochId} (holder-1: 5,000 USDC, holder-2: 3,000 USDC)...`,
-		)
-		await freshFeed(c, price(1))
-		await send(
-			vault(c, holder1).request_deposit({
-				holder: holder1.publicKey(),
-				amount: usdc(5_000),
-			}),
-		)
-		await send(
-			vault(c, holder2).request_deposit({
-				holder: holder2.publicKey(),
-				amount: usdc(3_000),
-			}),
-		)
-		console.log(`  ✓ deposits requested in Epoch ${epochId}`)
-
-		console.log(`  + closing Epoch ${epochId}...`)
-		await send(vault(c, manager).close_epoch({ caller: manager.publicKey() }))
-		console.log(`  ✓ Epoch ${epochId} closed`)
-
-		const nav = price(1) // $1.00 NAV
+	const priceEpoch = async (id: bigint): Promise<void> => {
+		const nav = price(1)
 		console.log(`  + attesting NAV (${formatPrice(nav)})...`)
-		await attest(c, nav)
+		await moveNavTo(c, nav)
 		console.log("  ✓ NAV attested on oracle")
+		console.log(`  + fulfilling Epoch ${id}...`)
+		await waitForNotice(c, reader, id)
+		await send(vault(c, outsider).fulfill_epoch({ epoch_id: id }))
+		console.log(`  ✓ Epoch ${id} fulfilled`)
+	}
+	const claimDeposits = async (id: bigint, which: boolean[]): Promise<void> => {
+		for (const [i, { name, key }] of subscribers.entries()) {
+			if (!which[i]) continue
+			await send(
+				vault(c, key).claim_deposit({ holder: key.publicKey(), epoch_id: id }),
+			)
+			console.log(`  ✓ ${name} claimed its shares for Epoch ${id}`)
+		}
+	}
 
-		console.log(`  + fulfilling Epoch ${epochId}...`)
-		await waitForNotice(c, reader, epochId)
-		await send(vault(c, outsider).fulfill_epoch({ epoch_id: epochId }))
-		console.log(`  ✓ Epoch ${epochId} fulfilled`)
+	const step = seedStep(positions)
+	if (step.kind === "subscribe") {
+		await moveNavTo(c, price(1))
+		for (const [i, { name, key, whole }] of subscribers.entries()) {
+			if (!step.deposit[i]) {
+				console.log(`  • ${name} already requested a deposit in Epoch ${open}`)
+				continue
+			}
+			console.log(
+				`  + ${name} requesting a deposit of ${whole} USDC in Epoch ${open}...`,
+			)
+			await send(
+				vault(c, key).request_deposit({
+					holder: key.publicKey(),
+					amount: usdc(whole),
+				}),
+			)
+		}
 
-		console.log("  + claiming shares for holder-1 and holder-2...")
-		await send(
-			vault(c, holder1).claim_deposit({
-				holder: holder1.publicKey(),
-				epoch_id: epochId,
-			}),
+		console.log(`  + closing Epoch ${open}...`)
+		await send(vault(c, manager).close_epoch({ caller: manager.publicKey() }))
+		console.log(`  ✓ Epoch ${open} closed`)
+
+		await priceEpoch(open)
+		await claimDeposits(open, [true, true])
+	} else if (step.kind === "finish") {
+		console.log(
+			`  + finishing the subscription an earlier seed left in Epoch ${previous}...`,
 		)
-		await send(
-			vault(c, holder2).claim_deposit({
-				holder: holder2.publicKey(),
-				epoch_id: epochId,
-			}),
-		)
-		console.log(`  ✓ shares claimed for Epoch ${epochId}`)
+		const status = (await reader.get_epoch({ epoch_id: previous })).result
+			?.status.tag
+		if (status === "Pending") await priceEpoch(previous)
+		await claimDeposits(previous, step.claim)
 	} else {
 		console.log(
-			"  • epoch not open, or holder-1 or holder-2 already holds shares or a request: skipping",
+			"  • holder-1 or holder-2 already holds shares or a request: skipping",
 		)
 	}
 

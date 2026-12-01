@@ -138,10 +138,14 @@ above.
 
 The notice-period queue on testnet, against the contract IDs above, run by the
 harness scenario [`redemption-queue.test.ts`](./scripts/harness/redemption-queue.test.ts)
-on 2026-12-01. Repeat it on a seeded deployment:
+on 2026-12-01. Those contracts are the record of that run, not a place to
+repeat it: each run redeems shares from holder-2 that the seed does not
+replace. To repeat it on a deployment of your own (the
+[integration quickstart](./docs/INTEGRATION_QUICKSTART.md) deploys one), seed
+it once, then run the scenario:
 
 ```sh
-HARNESS_NETWORK=testnet npm run seed                            # once: holders hold shares
+HARNESS_NETWORK=testnet npm run seed                            # once, on a new deployment
 HARNESS_NETWORK=testnet npm run test:queue -w scripts/harness   # prints `tx <label> <hash>`
 ```
 

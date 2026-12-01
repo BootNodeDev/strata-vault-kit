@@ -116,14 +116,17 @@ right after `npm run deploy`. What each one expects:
 - `test:wind-down` deploys a vault of its own and leaves the deployment alone.
 
 `test:queue` does not pass after `deploy` alone: it redeems shares that
-`npm run seed` gives holder-2. The seed subscribes holder-1 and holder-2 in
-whichever epoch is open and prices it at a NAV of 1.00, unless one of them
-already holds shares or has a request in that epoch. So run `npm run seed`,
-then `test:queue`. The seed leaves requests in the open epoch on purpose, and
-`test:queue` seals and prices that epoch before it starts.
+`npm run seed` gives holder-2. The seed gives holder-1 and holder-2 shares
+only while neither holds shares or has a redemption pending: it subscribes
+them in the open epoch and prices it at a NAV of 1.00. Run it again after it
+stops partway, and it finishes that subscription instead of depositing again.
+Each `test:queue` redeems shares from holder-2 that a later seed does not
+replace, so run `npm run seed`, then `test:queue`, once on a new deployment.
+The seed leaves requests in the open epoch on purpose, and `test:queue` seals
+and prices that epoch before it starts.
 
-A run that stops partway can leave the NAV paused or an epoch sealed but not
-priced. Deploy again before the next run.
+A scenario that stops partway can leave the NAV paused or an epoch sealed but
+not priced. Deploy again before the next run.
 
 ## Mainnet
 
