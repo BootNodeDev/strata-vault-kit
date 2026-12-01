@@ -6,7 +6,6 @@ import {
 import { describe, expect, it, vi } from "vitest"
 import { HELD_WHILE_FROZEN } from "../components/vault/transactionCopy/investor"
 import {
-	type ArchivedRequest,
 	type InvestorRequest,
 	type UnreadableRequest,
 } from "../hooks/useInvestorRequests"
@@ -192,10 +191,7 @@ describe("outlookFor", () => {
 describe("toRequestEntriesByStage", () => {
 	it("returns an empty result for no requests", () => {
 		expect(
-			toRequestEntriesByStage(
-				{ requests: [], archived: [], unreadable: [] },
-				tokens,
-			),
+			toRequestEntriesByStage({ requests: [], unreadable: [] }, tokens),
 		).toEqual({ ready: [], blocked: [], waiting: [] })
 	})
 
@@ -203,7 +199,6 @@ describe("toRequestEntriesByStage", () => {
 		const result = toRequestEntriesByStage(
 			{
 				requests: [{ ...deposit, claimed: true }],
-				archived: [],
 				unreadable: [],
 			},
 			tokens,
@@ -214,7 +209,7 @@ describe("toRequestEntriesByStage", () => {
 	it("puts an unpriced deposit in waiting, with no promised value", () => {
 		const waiting: InvestorRequest = { ...deposit, epochStatus: open }
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 		)
 
@@ -236,7 +231,7 @@ describe("toRequestEntriesByStage", () => {
 	it("names the floor a closed, unpriced deposit can be priced from", () => {
 		const waiting: InvestorRequest = { ...deposit, epochStatus: pending }
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 		)
 
@@ -250,7 +245,7 @@ describe("toRequestEntriesByStage", () => {
 			priceableAt: 0n,
 		}
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 		)
 
@@ -259,7 +254,7 @@ describe("toRequestEntriesByStage", () => {
 
 	it("prices a ready deposit's owed shares and notes claiming is not guaranteed", () => {
 		const result = toRequestEntriesByStage(
-			{ requests: [deposit], archived: [], unreadable: [] },
+			{ requests: [deposit], unreadable: [] },
 			tokens,
 		)
 
@@ -281,7 +276,7 @@ describe("toRequestEntriesByStage", () => {
 
 	it("prices a ready redeem's owed cash and notes claiming is not guaranteed", () => {
 		const result = toRequestEntriesByStage(
-			{ requests: [redeem], archived: [], unreadable: [] },
+			{ requests: [redeem], unreadable: [] },
 			tokens,
 		)
 
@@ -303,7 +298,7 @@ describe("toRequestEntriesByStage", () => {
 
 	it("carries the vault's own refusal reason into blocked, never a guess", () => {
 		const result = toRequestEntriesByStage(
-			{ requests: [redeem], archived: [], unreadable: [] },
+			{ requests: [redeem], unreadable: [] },
 			tokens,
 			{ outlookFor: () => ({ held: HELD_WHILE_FROZEN, cancellable: false }) },
 		)
@@ -327,35 +322,68 @@ describe("toRequestEntriesByStage", () => {
 		])
 	})
 
-	it("places an archived request in blocked, distinguishable from a refusal", () => {
-		const archived: ArchivedRequest = {
-			epochId: 3n,
-			side: "deposit",
-			epochStatus: fulfilled,
-			sharePrice: price(200_000_000_000_000n),
-		}
+	it("an archived request is not labelled expired", () => {
+		const archived: InvestorRequest = { ...deposit, archived: true }
 		const result = toRequestEntriesByStage(
-			{ requests: [], archived: [archived], unreadable: [] },
+			{ requests: [archived], unreadable: [] },
 			tokens,
 		)
 
-		expect(result.blocked).toEqual([
+		expect(result.blocked).toEqual([])
+		expect(result.ready).toEqual([
 			{
-				id: "deposit-3",
+				id: "deposit-1",
 				inLabel: "Subscription",
-				inAmount: "Unknown amount",
+				inAmount: "100.00 USDC",
 				outLabel: "Owed to you",
-				outAmount: "Could not read",
-				outTone: "word",
-				state: "Expired",
-				tone: "blocked",
+				outAmount: "50.00 vUSDC",
+				outTone: "ok",
+				state: "Archived",
+				tone: "claimable",
 				actions: [],
+				note: "Claiming is not guaranteed to succeed. Compliance is checked when you sign.",
 				tooltip: {
-					label: "Why you cannot claim this yet",
-					text: "This request's record expired from storage and can no longer be read on chain.",
+					label: "Why this request is archived",
+					text: "The network keeps this request's data in its archive. Your next action on it restores it.",
 				},
 			},
 		])
+	})
+
+	it("an archived request keeps its actions", () => {
+		const waiting: InvestorRequest = {
+			...deposit,
+			epochStatus: open,
+			archived: true,
+		}
+		const priced: InvestorRequest = { ...redeem, archived: true }
+		const onCancel = vi.fn()
+		const onClaim = vi.fn()
+		const result = toRequestEntriesByStage(
+			{ requests: [waiting, priced], unreadable: [] },
+			tokens,
+			{ onCancel, onClaim },
+		)
+
+		expect(result.waiting[0]?.state).toBe("Archived")
+		expect(result.waiting[0]?.actions).toEqual([
+			{ label: "Cancel", kind: "ordinary", onPress: expect.any(Function) },
+		])
+		expect(result.ready[0]?.state).toBe("Archived")
+		expect(result.ready[0]?.actions).toEqual([
+			{ label: "Claim", kind: "primary", onPress: expect.any(Function) },
+		])
+		result.waiting[0]?.actions[0]?.onPress()
+		result.ready[0]?.actions[0]?.onPress()
+		expect(onCancel).toHaveBeenCalledWith(waiting)
+		expect(onClaim).toHaveBeenCalledWith(priced)
+
+		const closed = toRequestEntriesByStage(
+			{ requests: [waiting], unreadable: [] },
+			tokens,
+			{ outlookFor: () => ({ cancellable: false }), onCancel },
+		)
+		expect(closed.waiting[0]?.actions).toEqual([])
 	})
 
 	it("floors the owed amount, and renders it exactly rather than rounding it for display", () => {
@@ -365,7 +393,7 @@ describe("toRequestEntriesByStage", () => {
 			sharePrice: price(2_10000000000000n),
 		}
 		const result = toRequestEntriesByStage(
-			{ requests: [uneven], archived: [], unreadable: [] },
+			{ requests: [uneven], unreadable: [] },
 			tokens,
 		)
 
@@ -375,7 +403,7 @@ describe("toRequestEntriesByStage", () => {
 	it("renders the requested amount at full precision, not rounded to two fraction digits", () => {
 		const uneven: InvestorRequest = { ...deposit, amount: amount(952380952n) }
 		const result = toRequestEntriesByStage(
-			{ requests: [uneven], archived: [], unreadable: [] },
+			{ requests: [uneven], unreadable: [] },
 			tokens,
 		)
 
@@ -385,7 +413,7 @@ describe("toRequestEntriesByStage", () => {
 	it("blocks a fulfilled request with an invalid price instead of throwing", () => {
 		const brokenPrice: InvestorRequest = { ...deposit, sharePrice: price(0n) }
 		const result = toRequestEntriesByStage(
-			{ requests: [brokenPrice], archived: [], unreadable: [] },
+			{ requests: [brokenPrice], unreadable: [] },
 			tokens,
 		)
 
@@ -411,7 +439,7 @@ describe("toRequestEntriesByStage", () => {
 	it("keeps every other entry when one request has an invalid price", () => {
 		const brokenPrice: InvestorRequest = { ...redeem, sharePrice: price(0n) }
 		const result = toRequestEntriesByStage(
-			{ requests: [deposit, brokenPrice], archived: [], unreadable: [] },
+			{ requests: [deposit, brokenPrice], unreadable: [] },
 			tokens,
 		)
 
@@ -422,7 +450,7 @@ describe("toRequestEntriesByStage", () => {
 	it("offers no cancel action on a waiting deposit when no handler is given", () => {
 		const waiting: InvestorRequest = { ...deposit, epochStatus: open }
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 		)
 
@@ -433,7 +461,7 @@ describe("toRequestEntriesByStage", () => {
 		const waiting: InvestorRequest = { ...deposit, epochStatus: open }
 		const onCancel = () => {}
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 			{ onCancel },
 		)
@@ -447,7 +475,7 @@ describe("toRequestEntriesByStage", () => {
 		const waiting: InvestorRequest = { ...deposit, epochStatus: open }
 		const onCancel = vi.fn()
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 			{ onCancel },
 		)
@@ -461,7 +489,7 @@ describe("toRequestEntriesByStage", () => {
 		const waiting: InvestorRequest = { ...redeem, epochStatus: open }
 		const onCancel = () => {}
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 			{ onCancel },
 		)
@@ -475,7 +503,7 @@ describe("toRequestEntriesByStage", () => {
 		const waiting: InvestorRequest = { ...redeem, epochStatus: open }
 		const onCancel = vi.fn()
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 			{ onCancel },
 		)
@@ -487,7 +515,7 @@ describe("toRequestEntriesByStage", () => {
 
 	it("offers no cancel action once a deposit is priced and no longer waiting", () => {
 		const result = toRequestEntriesByStage(
-			{ requests: [deposit], archived: [], unreadable: [] },
+			{ requests: [deposit], unreadable: [] },
 			tokens,
 			{ onCancel: () => {} },
 		)
@@ -497,7 +525,7 @@ describe("toRequestEntriesByStage", () => {
 
 	it("offers no claim action on a ready deposit when no handler is given", () => {
 		const result = toRequestEntriesByStage(
-			{ requests: [deposit], archived: [], unreadable: [] },
+			{ requests: [deposit], unreadable: [] },
 			tokens,
 		)
 
@@ -507,7 +535,7 @@ describe("toRequestEntriesByStage", () => {
 	it("offers a claim action on a ready deposit when a handler is given", () => {
 		const onClaim = () => {}
 		const result = toRequestEntriesByStage(
-			{ requests: [deposit], archived: [], unreadable: [] },
+			{ requests: [deposit], unreadable: [] },
 			tokens,
 			{ onClaim },
 		)
@@ -520,7 +548,7 @@ describe("toRequestEntriesByStage", () => {
 	it("presses the claim action with the exact request it belongs to", () => {
 		const onClaim = vi.fn()
 		const result = toRequestEntriesByStage(
-			{ requests: [deposit], archived: [], unreadable: [] },
+			{ requests: [deposit], unreadable: [] },
 			tokens,
 			{ onClaim },
 		)
@@ -533,7 +561,7 @@ describe("toRequestEntriesByStage", () => {
 	it("offers a claim action on a ready redemption, now that claim_redeem is reachable", () => {
 		const onClaim = () => {}
 		const result = toRequestEntriesByStage(
-			{ requests: [redeem], archived: [], unreadable: [] },
+			{ requests: [redeem], unreadable: [] },
 			tokens,
 			{ onClaim },
 		)
@@ -546,7 +574,7 @@ describe("toRequestEntriesByStage", () => {
 	it("moves a held, unpriced request out of waiting into blocked, with no cancel action", () => {
 		const waiting: InvestorRequest = { ...deposit, epochStatus: open }
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 			{
 				outlookFor: () => ({ held: HELD_WHILE_FROZEN, cancellable: false }),
@@ -563,7 +591,7 @@ describe("toRequestEntriesByStage", () => {
 	it("offers no cancel action on a waiting request whose cancellation window is closed", () => {
 		const waiting: InvestorRequest = { ...deposit, epochStatus: pending }
 		const result = toRequestEntriesByStage(
-			{ requests: [waiting], archived: [], unreadable: [] },
+			{ requests: [waiting], unreadable: [] },
 			tokens,
 			{ outlookFor: () => ({ cancellable: false }), onCancel: () => {} },
 		)
@@ -573,7 +601,7 @@ describe("toRequestEntriesByStage", () => {
 
 	it("shows the outlook's claim note on a ready request instead of the default note", () => {
 		const result = toRequestEntriesByStage(
-			{ requests: [deposit], archived: [], unreadable: [] },
+			{ requests: [deposit], unreadable: [] },
 			tokens,
 			{
 				outlookFor: () => ({
@@ -590,10 +618,10 @@ describe("toRequestEntriesByStage", () => {
 		])
 	})
 
-	it("places an unreadable request in blocked, distinguishable from an archived one", () => {
+	it("places an unreadable request in blocked", () => {
 		const unreadable: UnreadableRequest = { epochId: 4n, side: "redeem" }
 		const result = toRequestEntriesByStage(
-			{ requests: [], archived: [], unreadable: [unreadable] },
+			{ requests: [], unreadable: [unreadable] },
 			tokens,
 		)
 

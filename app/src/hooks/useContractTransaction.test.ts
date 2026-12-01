@@ -1,12 +1,17 @@
-import { xdr } from "@stellar/stellar-sdk"
-import { type AssembledTransaction } from "@stellar/stellar-sdk/contract"
+import { SorobanDataBuilder, xdr } from "@stellar/stellar-sdk"
+import {
+	AssembledTransaction,
+	SentTransaction,
+} from "@stellar/stellar-sdk/contract"
 import type * as AppLib from "@stellar-scaffold/app-lib"
 import { type TransactionEvent } from "@stellar-scaffold/app-lib"
 import { act, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { VaultError } from "../../../app-lib/clients/async_vault/src/index"
+import { asyncVaultWriter, type WriterSigner } from "../config/clients"
 import { simulationError } from "../test/contractErrorCode"
-import { investorAddress, renderWithWallet } from "./testSupport"
+import { fakeAsyncVault } from "../test/fakeClients"
+import { deferred, investorAddress, renderWithWallet } from "./testSupport"
 import { useContractTransaction } from "./useContractTransaction"
 import { investorRequestsKey } from "./useInvestorRequests"
 
@@ -16,6 +21,25 @@ vi.mock("@stellar-scaffold/app-lib", async (importOriginal) => ({
 	...(await importOriginal<typeof AppLib>()),
 	submitSigned: submitSignedMock,
 }))
+
+vi.mock("../config/clients", () => import("../test/fakeClients"))
+
+const simulated = {
+	id: "1",
+	latestLedger: 100,
+	events: [],
+	_parsed: true,
+	minResourceFee: "90000",
+	transactionData: new SorobanDataBuilder(),
+}
+
+const restoreSimulation = {
+	...simulated,
+	restorePreamble: {
+		minResourceFee: "2500000",
+		transactionData: new SorobanDataBuilder(),
+	},
+}
 
 const extraKeys = [
 	["cycle", "history"],
@@ -47,6 +71,16 @@ const surrendered = new xdr.ContractEvent({
 		}),
 	),
 })
+
+const cancelDeposit = (signer: WriterSigner, epochId: bigint) =>
+	asyncVaultWriter(signer).then((client) =>
+		client.cancel_deposit({ holder: signer.publicKey, epoch_id: epochId }),
+	)
+
+const toRefunded = (refunded: bigint) => ({ refunded })
+
+const renderCancelDeposit = () =>
+	renderWithWallet(() => useContractTransaction(cancelDeposit, toRefunded))
 
 const renderTransaction = (simulationError?: string) =>
 	renderWithWallet(() =>
@@ -87,6 +121,175 @@ describe("useContractTransaction", () => {
 			status: "confirmed",
 			names: ["redemption_surrendered"],
 		})
+	})
+
+	it("a simulation that asks for a restore sends the restore first", async () => {
+		const vault = fakeAsyncVault("cancel_deposit")
+		const sent: string[] = []
+		const restoreGate = deferred<void>()
+		const restoreFootprint = vi.fn(async () => {
+			await restoreGate.promise
+			sent.push("restore")
+			return { status: "SUCCESS" }
+		})
+		const signAndSend = vi.fn(async () => {
+			sent.push("cancel_deposit")
+			return { getTransactionResponse: { status: "SUCCESS" }, result: 5n }
+		})
+		const signBeforeRestore = vi.fn()
+		vault.cancel_deposit
+			.mockResolvedValueOnce({
+				simulation: restoreSimulation,
+				restoreFootprint,
+				signAndSend: signBeforeRestore,
+			})
+			.mockResolvedValueOnce({ simulation: undefined, signAndSend })
+		const { result } = renderCancelDeposit()
+
+		void result.current.submit(3n)
+
+		await waitFor(() =>
+			expect(result.current.status).toEqual({
+				status: "awaiting-signature",
+				restore: { kind: "first", fee: 2_500_000n },
+			}),
+		)
+		restoreGate.resolve()
+		await waitFor(() =>
+			expect(result.current.status).toEqual({
+				status: "confirmed",
+				refunded: 5n,
+			}),
+		)
+		expect(sent).toEqual(["restore", "cancel_deposit"])
+		expect(restoreFootprint).toHaveBeenCalledWith(
+			restoreSimulation.restorePreamble,
+		)
+		expect(signBeforeRestore).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		[
+			"it is refused before it is sent",
+			() =>
+				Promise.reject(
+					new AssembledTransaction.Errors.SimulationFailed("refused"),
+				),
+		],
+		["it fails on chain", () => Promise.resolve({ status: "FAILED" })],
+	])(
+		"never sends the call when the restore does not go through because %s",
+		async (_label, restoreFootprint) => {
+			const vault = fakeAsyncVault("cancel_deposit")
+			const signAndSend = vi.fn()
+			vault.cancel_deposit.mockResolvedValue({
+				simulation: restoreSimulation,
+				restoreFootprint: vi.fn(restoreFootprint),
+				signAndSend,
+			})
+			const { result } = renderCancelDeposit()
+
+			await act(() => result.current.submit(3n))
+
+			expect(result.current.status).toEqual({
+				status: "failed",
+				failure: { kind: "restore-failed" },
+			})
+			expect(vault.cancel_deposit).toHaveBeenCalledTimes(1)
+			expect(signAndSend).not.toHaveBeenCalled()
+		},
+	)
+
+	it.each([
+		[
+			"it is still pending when the wait ends",
+			new SentTransaction.Errors.TransactionStillPending("still pending"),
+		],
+		["the connection drops after it is sent", new Error("socket hang up")],
+	])(
+		"reports an unknown restore, and never sends the call, when %s",
+		async (_label, error) => {
+			const vault = fakeAsyncVault("cancel_deposit")
+			const signAndSend = vi.fn()
+			vault.cancel_deposit.mockResolvedValue({
+				simulation: restoreSimulation,
+				restoreFootprint: vi.fn().mockRejectedValue(error),
+				signAndSend,
+			})
+			const { result } = renderCancelDeposit()
+
+			await act(() => result.current.submit(3n))
+
+			expect(result.current.status).toEqual({
+				status: "failed",
+				failure: { kind: "unknown", during: "restore" },
+			})
+			expect(vault.cancel_deposit).toHaveBeenCalledTimes(1)
+			expect(signAndSend).not.toHaveBeenCalled()
+		},
+	)
+
+	it("reads a declined restore as a declined signature and never sends the call", async () => {
+		const vault = fakeAsyncVault("cancel_deposit")
+		const signAndSend = vi.fn()
+		vault.cancel_deposit.mockResolvedValue({
+			simulation: restoreSimulation,
+			restoreFootprint: vi
+				.fn()
+				.mockRejectedValue(
+					new AssembledTransaction.Errors.UserRejected("User declined access"),
+				),
+			signAndSend,
+		})
+		const { result } = renderCancelDeposit()
+
+		await act(() => result.current.submit(3n))
+
+		expect(result.current.status).toEqual({
+			status: "failed",
+			failure: { kind: "declined" },
+		})
+		expect(vault.cancel_deposit).toHaveBeenCalledTimes(1)
+		expect(signAndSend).not.toHaveBeenCalled()
+	})
+
+	it("tells the signature step when the transaction restores archived data itself", async () => {
+		const vault = fakeAsyncVault("cancel_deposit")
+		const restoring = new SorobanDataBuilder().build()
+		restoring.ext(
+			new xdr.SorobanTransactionDataExt(
+				1,
+				new xdr.SorobanResourcesExtV0({ archivedSorobanEntries: [1] }),
+			),
+		)
+		const signingGate = deferred<void>()
+		vault.cancel_deposit.mockResolvedValue({
+			simulation: {
+				...simulated,
+				transactionData: new SorobanDataBuilder(restoring),
+			},
+			signAndSend: vi.fn(async () => {
+				await signingGate.promise
+				return { getTransactionResponse: { status: "SUCCESS" }, result: 5n }
+			}),
+		})
+		const { result } = renderCancelDeposit()
+
+		void result.current.submit(3n)
+
+		await waitFor(() =>
+			expect(result.current.status).toEqual({
+				status: "awaiting-signature",
+				restore: { kind: "in-place" },
+			}),
+		)
+		signingGate.resolve()
+		await waitFor(() =>
+			expect(result.current.status).toEqual({
+				status: "confirmed",
+				refunded: 5n,
+			}),
+		)
 	})
 
 	it("refreshes the extra query keys alongside the investor's once the transaction confirms", async () => {

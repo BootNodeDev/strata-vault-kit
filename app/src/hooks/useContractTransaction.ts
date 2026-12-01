@@ -1,5 +1,6 @@
 import { type Transaction } from "@stellar/stellar-sdk"
-import { type AssembledTransaction } from "@stellar/stellar-sdk/contract"
+import { AssembledTransaction } from "@stellar/stellar-sdk/contract"
+import { Api } from "@stellar/stellar-sdk/rpc"
 import {
 	decodePending,
 	decodeTransactionEvents,
@@ -39,7 +40,8 @@ export type TransactionFailure =
 	| { kind: "interrupted" }
 	| { kind: "network"; reason: SubmitFailure }
 	| { kind: "stale" }
-	| { kind: "unknown" }
+	| { kind: "restore-failed" }
+	| { kind: "unknown"; during?: "restore" }
 
 export type SharedStanding =
 	Exclude<Standing, "signs-alone"> | "admin-authorization"
@@ -51,12 +53,16 @@ export type SharedTransaction = {
 	expiresAt: Date | null
 }
 
+// How a transaction restores archived data: itself, or through a restore sent first for `fee` stroops.
+export type ArchiveRestore =
+	{ kind: "in-place" } | { kind: "first"; fee: bigint }
+
 export type TransactionStatus<
 	TConfirmed extends object = Record<never, never>,
 > =
 	| { status: "idle" }
 	| { status: "preparing" }
-	| { status: "awaiting-signature" }
+	| { status: "awaiting-signature"; restore?: ArchiveRestore }
 	| { status: "submitted"; hash?: string }
 	| SharedTransaction
 	| ({ status: "confirmed"; hash?: string } & TConfirmed)
@@ -136,6 +142,60 @@ const failureOf = (
 	if (isUserRejection(error)) return { kind: "declined" }
 	return signatureRequested ? { kind: "unknown" } : { kind: "interrupted" }
 }
+
+const restorePreambleOf = <TResult>(tx: AssembledTransaction<TResult>) =>
+	tx.simulation !== undefined && Api.isSimulationRestore(tx.simulation)
+		? tx.simulation.restorePreamble
+		: undefined
+
+// The SDK raises these while building or signing the restore, before it sends anything.
+const UNSENT_RESTORE_ERRORS = [
+	AssembledTransaction.Errors.ExpiredState,
+	AssembledTransaction.Errors.NeedsMoreSignatures,
+	AssembledTransaction.Errors.NoSignatureNeeded,
+	AssembledTransaction.Errors.NoUnsignedNonInvokerAuthEntries,
+	AssembledTransaction.Errors.NoSigner,
+	AssembledTransaction.Errors.NotYetSimulated,
+	AssembledTransaction.Errors.FakeAccount,
+	AssembledTransaction.Errors.SimulationFailed,
+	AssembledTransaction.Errors.InternalWalletError,
+	AssembledTransaction.Errors.ExternalServiceError,
+	AssembledTransaction.Errors.InvalidClientRequest,
+]
+
+type RestoreOutcome = "restored" | "unsent" | "failed" | "unknown"
+
+const restoreArchived = async <TResult>(
+	tx: AssembledTransaction<TResult>,
+	preamble: Api.SimulateTransactionRestoreResponse["restorePreamble"],
+): Promise<RestoreOutcome> => {
+	try {
+		const { status } = await tx.restoreFootprint(preamble)
+		if (status === Api.GetTransactionStatus.SUCCESS) return "restored"
+		return status === Api.GetTransactionStatus.FAILED ? "failed" : "unknown"
+	} catch (error) {
+		if (isUserRejection(error)) throw error
+		return UNSENT_RESTORE_ERRORS.some((unsent) => error instanceof unsent)
+			? "unsent"
+			: "unknown"
+	}
+}
+
+const restoresInPlace = <TResult>(tx: AssembledTransaction<TResult>) => {
+	if (tx.simulation === undefined || !Api.isSimulationSuccess(tx.simulation))
+		return false
+	const ext = tx.simulation.transactionData.build().ext()
+	return (
+		ext.switch() === 1 && ext.resourceExt().archivedSorobanEntries().length > 0
+	)
+}
+
+const awaitingSignature = <TResult>(
+	tx: AssembledTransaction<TResult>,
+): { status: "awaiting-signature"; restore?: ArchiveRestore } =>
+	restoresInPlace(tx)
+		? { status: "awaiting-signature", restore: { kind: "in-place" } }
+		: { status: "awaiting-signature" }
 
 const signedOf = <TResult>(tx: AssembledTransaction<TResult>): Transaction => {
 	if (tx.signed === undefined) {
@@ -333,6 +393,8 @@ export function useContractTransaction<
 			let hash: string | undefined
 			let signatureRequested = false
 			let reachedNetwork = false
+			let prepared = reused
+			const signer = signerFor(owner, grant, signTransaction)
 			const applyStatus = (next: TransactionStatus<TConfirmed>) => {
 				lastStatus.current = next
 				if (!dismissed.current) setStatus(next)
@@ -374,7 +436,7 @@ export function useContractTransaction<
 				hash = sent.hash
 				if (sent.status === "failed") {
 					const stale =
-						reused !== undefined && sent.reason === "sequence-consumed"
+						prepared !== undefined && sent.reason === "sequence-consumed"
 					applyStatus({
 						status: "failed",
 						failure: stale
@@ -410,27 +472,54 @@ export function useContractTransaction<
 					),
 				)
 			}
-			applyStatus({ status: "preparing" })
-			try {
-				const tx =
-					reused ?? (await call(signerFor(owner, grant, signTransaction), arg))
+			const refused = (tx: AssembledTransaction<TResult>) => {
 				const error = parseContractError(tx.simulation)
-				if (error !== null) {
+				if (error === null) return false
+				applyStatus({
+					status: "failed",
+					failure: { kind: "contract-error", ...error },
+				})
+				invalidate(extraKeys)
+				return true
+			}
+			const restoreFirst = async (tx: AssembledTransaction<TResult>) => {
+				const preamble = restorePreambleOf(tx)
+				if (preamble === undefined) return tx
+				signatureRequested = true
+				applyStatus({
+					status: "awaiting-signature",
+					restore: { kind: "first", fee: BigInt(preamble.minResourceFee) },
+				})
+				const outcome = await restoreArchived(tx, preamble)
+				reachedNetwork = outcome !== "unsent"
+				if (outcome !== "restored") {
 					applyStatus({
 						status: "failed",
-						failure: { kind: "contract-error", ...error },
+						failure:
+							outcome === "unknown"
+								? { kind: "unknown", during: "restore" }
+								: { kind: "restore-failed" },
 					})
-					invalidate(extraKeys)
-					return
+					if (reachedNetwork) invalidateRequestData()
+					return undefined
 				}
+				prepared = undefined
+				return call(signer, arg)
+			}
+			applyStatus({ status: "preparing" })
+			try {
+				const simulated = prepared ?? (await call(signer, arg))
+				if (refused(simulated)) return
+				const tx = await restoreFirst(simulated)
+				if (tx === undefined || (tx !== simulated && refused(tx))) return
 				const awaiting = grant === undefined ? null : awaitingAuthorization(tx)
 				if (awaiting !== null) {
 					applyStatus(awaiting)
 					return
 				}
 				signatureRequested = true
-				applyStatus({ status: "awaiting-signature" })
-				if (grant === undefined && reused === undefined) await signAndSend(tx)
+				applyStatus(awaitingSignature(tx))
+				if (grant === undefined && prepared === undefined) await signAndSend(tx)
 				else await signAndSubmit(tx, grant?.standing ?? "signs-alone")
 			} catch (error) {
 				applyStatus({
