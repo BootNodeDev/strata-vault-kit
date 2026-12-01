@@ -13,8 +13,9 @@ entrypoint contract by contract. The design document
 ([`strata-product-and-architecture.md`](./strata-product-and-architecture.md))
 explains why the protocol works this way.
 
-The repository deploys to a local network and to testnet. It has no mainnet
-configuration.
+The repository deploys to a local network, to testnet and to mainnet. The
+[Deployment Runbook](./DEPLOYMENT_RUNBOOK.md) takes a deployment through
+testnet and mainnet.
 
 ## Terms used here
 
@@ -685,22 +686,34 @@ about 924 XLM. Estimate again before you deploy.
 ## 6. Setting these values in this repository
 
 The deploy script in [`scripts/harness`](../scripts/harness/README.md) sets the
-values for the local network and testnet:
+values for each network, the local network, testnet and mainnet, in these
+files:
 
 - [`scripts/harness/lib/network.ts`](../scripts/harness/lib/network.ts): the
-  oracle's config and the vault's notice and minimum epoch duration, per
-  network. Testnet uses a one-hour freshness window, a one-minute cooldown, a
-  notice of twice the cooldown and a one-day minimum epoch duration. These
-  suit a test run, not a fund.
-- [`scripts/harness/deploy.ts`](../scripts/harness/deploy.ts): the share
-  token's name and symbol, which account fills each constructor parameter, the
-  custodian, and the second compliance holder.
+  share token's name and symbol, the oracle's config and the vault's notice
+  and minimum epoch duration, per network. Testnet and mainnet use a one-hour
+  freshness window, a one-minute cooldown, a notice of twice the cooldown and
+  a one-day minimum epoch duration. These suit a test run, not a fund.
+- [`scripts/harness/deploy.ts`](../scripts/harness/deploy.ts): which account
+  fills each constructor parameter, the custodian and the second compliance
+  holder included. On the local network and testnet, those accounts are the
+  harness's own test accounts.
+- [`scripts/harness/mainnet.json`](../scripts/harness/mainnet.json): on
+  mainnet, the deposit asset, the address of every role (the custodian and the
+  second compliance holder included), the owner who takes the contracts over,
+  and the address that receives the setup accounts' leftover XLM. The
+  [Deployment Runbook](./DEPLOYMENT_RUNBOOK.md#26-the-configuration-file)
+  describes each field.
 - [`scripts/harness/lib/claims.ts`](../scripts/harness/lib/claims.ts): the one
   claim topic the deploy requires.
 
 The deploy sets no deposit cap and leaves the wind-down delay and the timelock
-delay at 7 days. It adds no compliance module. It gives each account one key,
-and stops if two accounts share a key.
+delay at 7 days. It adds no compliance module. On the local network and
+testnet, it gives each of its accounts one key and stops if two accounts share
+a key. On mainnet it holds only its two setup keys. The roles are addresses
+you choose, and two roles may share one, except the pairs the vault and the
+deploy refuse
+([Deployment Runbook](./DEPLOYMENT_RUNBOOK.md#26-the-configuration-file)).
 
 [`environments.toml`](../environments.toml) can deploy the contracts for local
 development, but it cannot wire them or close their setup, so its vault

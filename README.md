@@ -36,6 +36,9 @@ than its pending deposits, and once a wind-down is proposed.
 - [Integration quickstart](./docs/INTEGRATION_QUICKSTART.md) — from a fresh
   clone to your own vault on testnet, a contract that reads its share price
   through SEP-40, and the share token's SEP-1 file.
+- [Deployment runbook](./docs/DEPLOYMENT_RUNBOOK.md) — deploying to testnet
+  and to mainnet, handing a mainnet deployment over to its owner, and keeping
+  it running.
 - [Testing](./docs/TESTING.md) — which tests cover storage and TTL, auth,
   ledger time, events and calls between contracts.
 - [Threat model](./docs/THREAT_MODEL.md) — what can go wrong with the oracle,

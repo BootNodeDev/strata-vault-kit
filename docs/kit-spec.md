@@ -614,8 +614,10 @@ out: 30 days after its last renewal (90 for a role), and on mainnet never
 sooner than 120 days after it was created. Run
 `STELLAR_ACCOUNT=<funded account> npm run extend -w scripts/harness` after
 every deploy and before a long quiet period. It restores, when archived, and
-extends by 30 days three kinds of entry only: each contract instance, the Wasm
-it runs, and each pending timelock change. Other entries, such as balances and
+extends four kinds of entry only, by default by 30 days on the local network
+and testnet and by 120 days on mainnet (`--days <n>` sets another length):
+each contract instance, the Wasm it runs, the investor identity Wasm, and each
+pending timelock change. Other entries, such as balances and
 roles, are restored by the call that needs them (see **Restoring**). It reads
 the contracts in `environments.toml [staging.contracts]`; `--env <name>` picks
 another environment, and `--config <record>` reads a deployment record instead.

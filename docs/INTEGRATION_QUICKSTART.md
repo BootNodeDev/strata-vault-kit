@@ -189,7 +189,7 @@ vault setup finished
 health {"addresses_distinct":true,"allowlisted":true,"compliance_bound":true,"compliance_governed":true,"custodian_set":true,"decimals_match":true,"feed_answers":true,"feed_valid":false,"freshness_covers_notice":true,"identity_ready":true,"min_epoch_duration_set":true,"oracle_bound":true,"setup_open":false,"sole_token_manager":true,"token_bound":true,"vault_unfrozen":true}
 sep40_feed follows the vault
 wrote deployed.testnet.json
-updated environments.toml [staging.contracts] and the README addresses: commit both, or the app keeps building against the previous contracts
+updated environments.toml [staging.contracts], deployments/staging.json and the README addresses: commit all three, or the app keeps building against the previous contracts
 ```
 
 `async_vault` is your vault, `share_token` its share token and `sep40_feed` its
@@ -211,10 +211,11 @@ The deploy wrote three things:
 - `scripts/harness/deployed.testnet.json` records every contract id and each
   account's public key. It holds no secret.
 - Your contract ids in `environments.toml` and in the addresses table of
-  `README.md`. The last line of the output asks you to commit both. That
-  matters only when you build the dApp from this clone, which this tutorial
-  does not do. In a clone you use only for this tutorial there is nothing to
-  commit.
+  `README.md`, and `deployments/staging.json`, which records the commit and
+  each contract's code hash. The last line of the output asks you to commit
+  all three. That matters when you build the dApp from this clone, which this
+  tutorial does not do, and before you deploy again: a testnet deploy refuses
+  to start while tracked files have uncommitted changes.
 
 [Section 6 of the Configuration Guide](./CONFIGURATION.md#6-setting-these-values-in-this-repository)
 lists the values the deploy sets, such as the notice and the minimum epoch
