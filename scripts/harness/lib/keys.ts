@@ -107,16 +107,31 @@ export function ensureKeys(
 	return { file, accounts, created }
 }
 
-export function readKeys(network: NetworkName, dir: string): Accounts {
+export function readKeys(network: NetworkName, dir: string): Accounts
+export function readKeys<N extends AccountName>(
+	network: NetworkName,
+	dir: string,
+	names: readonly N[],
+): Pick<Accounts, N>
+export function readKeys(
+	network: NetworkName,
+	dir: string,
+	names: readonly AccountName[] = ACCOUNT_NAMES,
+): Accounts {
 	const file = keysFile(network, dir)
 	if (!existsSync(file)) {
 		throw new Error(
 			`no key file at ${file}: the harness signs with the keys in it. Restore it from your backup, deploy again to create it, or rebuild it from the \`secret\` fields of an older record.`,
 		)
 	}
-	const { secrets } = parse(readFileSync(file, "utf8"), file, headerOf(network))
+	const { secrets } = parse(
+		readFileSync(file, "utf8"),
+		file,
+		headerOf(network),
+		names,
+	)
 	return Object.fromEntries(
-		ACCOUNT_NAMES.map((name) => {
+		names.map((name) => {
 			const secret = secrets.get(name)
 			if (secret === undefined) {
 				throw new Error(

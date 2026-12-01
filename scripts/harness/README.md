@@ -107,17 +107,21 @@ mainnet set is deployed whole, so it always has its feed.
 
 On mainnet the harness holds two keys, in `.env.keys.mainnet`: `deployer` and
 `governance`. Every other role is an address in `scripts/harness/mainnet.json`,
-with the deposit asset and `leftoverTo`, the address that receives the
-deployer's leftover XLM. There, `kyc-provider` is the claim issuer's owner,
-which can never change. The file holds public values only. No role and no
-`leftoverTo` may be one of the two keys. The vault refuses `treasury` equal to
-`guardian`, and `compliance` equal to `treasury`.
+with the deposit asset, `owner`, the account that takes the contracts over,
+and `leftoverTo`, the address that receives the setup accounts' leftover XLM.
+There, `kyc-provider` is the claim issuer's owner, which can never change. The
+file holds public values only. No role, no `owner` and no `leftoverTo` may be
+one of the two keys. The vault refuses `treasury` equal to `guardian`, and
+`compliance` equal to `treasury`; `owner` becomes governance, so it may be
+neither `treasury` nor `compliance`.
 
 The deposit asset is its `code` and `issuer`. Take the issuer from the
 issuer's own `stellar.toml`, published on its home domain, and compare it with
 the account you write. The deploy derives the asset's contract ID from both,
 and refuses to start unless a contract is at that ID, names that asset and has
 the share token's 7 decimals.
+
+### Deploy
 
 1. Fill in `mainnet.json` and commit it: a mainnet deploy refuses uncommitted
    changes.
@@ -144,10 +148,94 @@ the governance account from it with 5 XLM, deploys and wires the set, writes
 deployer's leftover XLM into `leftoverTo`. The deposit asset already exists:
 the deploy reads it and creates or mints nothing.
 
-The deploy leaves every contract's setup open, and the claim issuer allows no
-signing key yet. The owner's wallet then takes governance over, closes setup,
-and, as the claim issuer's owner, allows the claim signing key. Until setup
-closes, the vault takes no deposit.
+What the deploy leaves: the governance setup key is admin of seven contracts
+(the vault, the oracle, the share token, compliance, the identity registry,
+the identity verifier and the claim topics), and every setup is still open.
+While setup is open, the admin's changes take effect at once, with no
+timelock: until the hand-over, whoever holds `.env.keys.mainnet` controls the
+whole set. The claim issuer allows no signing key yet. The vault takes no
+deposit until its setup closes.
+
+If the deploy stops half-way, it leaves `deployed.mainnet.incomplete.json`
+with the contracts it created, and the next deploy refuses to start until
+you move that file aside. Those contracts stay on the network, unused. The
+deployer has paid for what it sent: run the dry run again, pay the deployer
+what it shows as missing, and deploy again for a new set.
+
+If the deployer's final merge fails after the record is saved, the set is
+deployed and the record is right. The hand-over's last step merges the
+deployer too.
+
+### Hand-over
+
+`npm run handover -- --network mainnet` moves the seven contracts from the
+setup key to `owner` and closes their setups. It needs the same
+`CONFIRM_MAINNET` as the deploy, checked before it reads a key. It refuses an
+RPC that serves another network. `--dry-run` prints the next steps from what
+the network shows now, and how the chain differs from the configuration, and
+sends nothing.
+
+1. The setup key offers each contract to `owner` (`transfer_admin_role`). The
+   harness signs and sends these seven itself. Each offer lasts seven days,
+   or less if the network keeps temporary entries for less.
+2. The owner's wallet signs fourteen transactions, one at a time: it accepts
+   each contract (`accept_admin_transfer`), then closes each setup
+   (`finish_setup`), the vault last. For each one the command prints the
+   unsigned transaction, its hash, a description decoded from the transaction
+   itself (contract, function, source, fee, validity end), a Stellar Lab link
+   that opens it for signing with a wallet extension, a Ledger or a Trezor,
+   and a Stellar CLI line for a Ledger. Check that the hash the wallet shows
+   is the printed one. Each transaction is valid for 30 minutes, and the
+   command refuses one whose fee is above 1 XLM. It then watches the contract
+   the transaction changes, and the transaction's hash: a failure of the
+   printed transaction is reported at once, with the network's result code.
+   A step counts as done when its effect shows on the contract, even if the
+   wallet rebuilt or re-signed the transaction and it landed under another
+   hash; the command says so.
+3. Once the owner has accepted all seven, and before the first close, the
+   command compares the chain with `mainnet.json` and the deployment record:
+   every role holder on the vault, the oracle and the share token, the
+   custodian, the notice, the minimum epoch, the deposit cap, the wind-down
+   delay, pauses, the oracle's settings, its report and any cleared report
+   (a cleared report would make the first report wait), the share supply, the
+   bindings between the contracts, compliance's modules, the claim topics and
+   trusted issuers, the verifier's protocol addresses, and any timelocked
+   change waiting. A setup key could have changed any of these at once while
+   setup was open. On any difference it stops and names it. The owner, now
+   admin with setup still open, can correct it directly; a re-run continues
+   once the chain matches. The deploy leaves the oracle without a report, so post
+   the first NAV after the hand-over.
+4. When all seven are under `owner` with setup closed, it checks the vault's
+   `health()`, that no offer is pending, and compares the chain again. Only
+   then does it merge the governance account into `leftoverTo`, and the
+   deployer's account too if it still exists. Once both setup accounts are
+   gone, the hand-over is over: a later run, `--delete-keys` included, does not
+   compare the chain again, since a live set is expected to change.
+
+The verifier's protocol addresses cannot be read from a view, so the command
+lists them from the verifier's events since the deploy's first ledger, page
+by page up to the latest ledger (an RPC scans a bounded window of ledgers per
+call). An RPC keeps events for a limited time (Stellar's RPC keeps seven days
+by default): run the hand-over within that time, or point `HARNESS_RPC_URL` at
+an RPC that keeps the deploy's ledgers. If the events cannot be read to the
+end, the command stops.
+
+The command never asks for a key of the owner. It can be stopped and run
+again at any point: it reads the network and carries on from there. An offer
+that expired is made again. A transaction that was not signed in time is
+built again. It refuses, naming the contract, anything it did not cause: an
+admin that is neither the setup key nor `owner`, an offer to anyone else, or a
+setup closed under the setup key.
+
+When both setup accounts are gone, `.env.keys.mainnet` holds no key of any
+use: run again with `--delete-keys` to delete it. The command never deletes
+it while either account exists. If a merge fails, run the command again: it
+retries the merges.
+
+On the local network the hand-over runs in its own scenario,
+`npm run test:handover`, on a throwaway set that leaves setup open. The
+command refuses testnet, where the deploy closes every setup under the
+harness's governance key, which the scenarios sign with.
 
 ## Account keys
 

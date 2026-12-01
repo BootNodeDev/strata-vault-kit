@@ -16,6 +16,7 @@
 	"include": [
 		"deploy.ts",
 		"deploy-feed.ts",
+		"handover.ts",
 		"extend.ts",
 		"sep1.ts",
 		"keys.ts",

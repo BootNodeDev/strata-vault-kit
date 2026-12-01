@@ -20,7 +20,7 @@ import {
 	type Accounts,
 } from "./accounts.js"
 import { publicKeysOf, type Deployment } from "./deployment.js"
-import { ensureKeys, keysFile, keysFor } from "./keys.js"
+import { ensureKeys, keysFile, keysFor, readKeys } from "./keys.js"
 
 const VARIABLES = [
 	"DEPLOYER_SECRET",
@@ -120,6 +120,16 @@ describe("ensureKeys", () => {
 			"ISSUER_SECRET",
 		])
 		expect(entries).toContain(kept)
+	})
+
+	it("reads back only the setup keys on mainnet, where the file has no others", () => {
+		const { accounts } = ensureKeys("mainnet", dir, SETUP_KEY_NAMES)
+
+		const read = readKeys("mainnet", dir, SETUP_KEY_NAMES)
+
+		expect(read.governance.publicKey()).toBe(accounts.governance.publicKey())
+		expect(read.deployer.publicKey()).toBe(accounts.deployer.publicKey())
+		expect(() => readKeys("mainnet", dir)).toThrow("has no MANAGER_SECRET")
 	})
 
 	it("reuses every key on the next run", () => {

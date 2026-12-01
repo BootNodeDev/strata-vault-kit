@@ -52,6 +52,7 @@ import {
 	type SetStart,
 	type WasmName,
 } from "./lib/deployment.js"
+import { WIRING_FLAGS } from "./lib/handover.js"
 import { ensureKeys } from "./lib/keys.js"
 import {
 	readMainnetConfig,
@@ -239,12 +240,13 @@ async function wireIdentity(
 	accounts: SetAccounts,
 	contracts: Record<ContractName, string>,
 	server: rpc.Server,
+	handsOver: boolean,
 ): Promise<void> {
 	const governance = accounts.governance
 	const operator = governance.publicKey()
 	const vault = contracts.async_vault
 	const kyc = accounts["kyc-provider"]
-	const closes = !ownerTakesOver(net)
+	const closes = !handsOver
 
 	const { Client: ClaimTopics } = (await import(
 		clientEntry("claim_topics")
@@ -267,7 +269,7 @@ async function wireIdentity(
 	console.log(`claim_topics requires topic ${KYC_TOPIC} from claim_issuer`)
 
 	// The issuer accepts a key only for a topic the topics contract trusts it on.
-	if (!ownerTakesOver(net)) {
+	if (!handsOver) {
 		const { Client: ClaimIssuer } = (await import(
 			clientEntry("claim_issuer")
 		)) as typeof ClaimIssuerModule
@@ -324,11 +326,12 @@ async function grantAndVerify(
 	accounts: SetAccounts,
 	contracts: Record<ContractName, string>,
 	server: rpc.Server,
+	handsOver: boolean,
 ): Promise<void> {
 	const governance = accounts.governance
 	const caller = governance.publicKey()
 	const vault = contracts.async_vault
-	const closes = !ownerTakesOver(net)
+	const closes = !handsOver
 
 	const { Client: ShareToken } = (await import(
 		clientEntry("share_token")
@@ -365,7 +368,7 @@ async function grantAndVerify(
 		console.log("share_token bound to the vault, setup finished")
 	}
 
-	await wireIdentity(net, accounts, contracts, server)
+	await wireIdentity(net, accounts, contracts, server, handsOver)
 
 	const { Client: Compliance } = (await import(
 		clientEntry("compliance")
@@ -417,6 +420,7 @@ async function finishVaultSetup(
 	accounts: SetAccounts,
 	contracts: Record<ContractName, string>,
 	server: rpc.Server,
+	handsOver: boolean,
 ): Promise<void> {
 	const governance = accounts.governance
 	const { Client: AsyncVault } = (await import(
@@ -452,7 +456,7 @@ async function finishVaultSetup(
 		`vault minimum epoch duration set to ${minEpochDurationSecs} seconds`,
 	)
 
-	if (ownerTakesOver(net)) {
+	if (handsOver) {
 		console.log(
 			"every setup left open: the owner's wallet takes governance over, then closes them",
 		)
@@ -465,21 +469,7 @@ async function finishVaultSetup(
 
 	const health = (await vault.health()).result
 	console.log("health", JSON.stringify(health))
-	const wiring = [
-		"token_bound",
-		"oracle_bound",
-		"sole_token_manager",
-		"allowlisted",
-		"identity_ready",
-		"vault_unfrozen",
-		"compliance_bound",
-		"compliance_governed",
-		"decimals_match",
-		"addresses_distinct",
-		"custodian_set",
-		"feed_answers",
-	] as const
-	const broken = wiring.filter((flag) => !health[flag])
+	const broken = WIRING_FLAGS.filter((flag) => !health[flag])
 	if (health.setup_open || broken.length > 0)
 		throw new Error(`the vault is not wired: ${broken.join(", ")}`)
 }
@@ -613,6 +603,7 @@ const throwawayAccounts = (): Accounts =>
 export async function deployThrowaway(
 	net: Network,
 	vaultWasm: string,
+	handsOver = ownerTakesOver(net),
 ): Promise<{ deployment: Deployment; keys: Accounts }> {
 	requireWasm(vaultWasm)
 	const wasms = Object.fromEntries(
@@ -626,8 +617,8 @@ export async function deployThrowaway(
 	)
 	const start = await startWithTestAsset(net, keys, server)
 	const deployment = await freshSet(net, wasms, provenance, keys, start, server)
-	await grantAndVerify(net, keys, deployment.contracts, server)
-	await finishVaultSetup(net, keys, deployment.contracts, server)
+	await grantAndVerify(net, keys, deployment.contracts, server, handsOver)
+	await finishVaultSetup(net, keys, deployment.contracts, server, handsOver)
 	await verifyFeed(net, keys.outsider, deployment, server)
 	return { deployment, keys }
 }
@@ -696,8 +687,9 @@ async function deploySet(
 	}
 	console.log("clients generated")
 
-	await grantAndVerify(net, accounts, record.contracts, server)
-	await finishVaultSetup(net, accounts, record.contracts, server)
+	const handsOver = ownerTakesOver(net)
+	await grantAndVerify(net, accounts, record.contracts, server, handsOver)
+	await finishVaultSetup(net, accounts, record.contracts, server, handsOver)
 	await verifyFeed(net, reader, record, server)
 
 	const kept = saveDeployment(record)

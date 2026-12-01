@@ -40,6 +40,7 @@ const usdcFacts: AssetFacts = { name: `USDC:${usdcIssuer}`, decimals: 7 }
 
 const configFor = (): MainnetConfig => ({
 	depositAsset: { code: "USDC", issuer: usdcIssuer },
+	owner: Keypair.random().publicKey(),
 	leftoverTo: Keypair.random().publicKey(),
 	roles: Object.fromEntries(
 		ROLE_NAMES.map((name) => [name, Keypair.random().publicKey()]),
@@ -149,6 +150,15 @@ describe("confirmMainnet", () => {
 		).toThrow("a mainnet deploy needs `--network mainnet`")
 	})
 
+	it("names the hand-over when the hand-over asks", () => {
+		expect(() => confirmMainnet(argv, {}, COMMIT, "hand-over")).toThrow(
+			"a mainnet hand-over asks you to set CONFIRM_MAINNET",
+		)
+		expect(() =>
+			confirmMainnet(["node", "handover.ts"], env, COMMIT, "hand-over"),
+		).toThrow("a mainnet hand-over needs `--network mainnet`")
+	})
+
 	it("lets a deploy run with both", () => {
 		expect(() => confirmMainnet(argv, env, COMMIT)).not.toThrow()
 	})
@@ -171,6 +181,7 @@ describe("startMainnet", () => {
 		expect(text).toContain(`its contract on mainnet ${usdc}`)
 		for (const name of ROLE_NAMES) expect(text).toContain(config.roles[name])
 		expect(text).toContain(config.leftoverTo)
+		expect(text).toContain(`owner        ${config.owner}`)
 		expect(text).toContain("350.0000000 XLM")
 	})
 

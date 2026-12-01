@@ -39,6 +39,8 @@ const SHARE_DECIMALS = 7
 /** Public values only: the deposit asset and the owner's addresses. */
 export interface MainnetConfig {
 	depositAsset: { code: string; issuer: string }
+	// The account that takes the contracts over from the setup key.
+	owner: string
 	leftoverTo: string
 	roles: Record<RoleName, string>
 }
@@ -64,6 +66,7 @@ const textOf = (value: unknown): string =>
 export function parseMainnetConfig(text: string): MainnetConfig {
 	const raw = JSON.parse(text) as {
 		depositAsset?: { code?: unknown; issuer?: unknown } | null
+		owner?: unknown
 		leftoverTo?: unknown
 		roles?: Partial<Record<string, unknown>>
 	} | null
@@ -72,6 +75,7 @@ export function parseMainnetConfig(text: string): MainnetConfig {
 			code: textOf(raw?.depositAsset?.code),
 			issuer: textOf(raw?.depositAsset?.issuer),
 		},
+		owner: textOf(raw?.owner),
 		leftoverTo: textOf(raw?.leftoverTo),
 		roles: Object.fromEntries(
 			ROLE_NAMES.map((name) => [name, textOf(raw?.roles?.[name])]),
@@ -100,6 +104,32 @@ const depositAssetId = (
 	net: Network,
 	depositAsset: MainnetConfig["depositAsset"],
 ): string | undefined => classicAsset(depositAsset)?.contractId(net.passphrase)
+
+export interface HandoverConfig {
+	owner: string
+	leftoverTo: string
+	roles: Record<RoleName, string>
+}
+
+export interface SetupPublicKeys {
+	deployer: string
+	governance: string
+}
+
+export function ownerProblems(
+	{ owner, roles }: HandoverConfig,
+	setup: SetupPublicKeys,
+): string[] {
+	if (!StrKey.isValidEd25519PublicKey(owner))
+		return ["owner is not an account address (G...)"]
+	if (owner === setup.deployer || owner === setup.governance)
+		return ["owner is a setup key the harness holds"]
+	return (["treasury", "compliance"] as const)
+		.filter((role) => roles[role] === owner)
+		.map(
+			(role) => `owner is roles.${role}, which the vault refuses as governance`,
+		)
+}
 
 // The pairs the vault's constructor refuses as one address (RolesNotDistinct).
 const DISTINCT_ROLES = [
@@ -145,6 +175,12 @@ export function configProblems(
 		problems.push(
 			"roles.compliance-backup is roles.compliance: the share token needs a second compliance holder",
 		)
+	problems.push(
+		...ownerProblems(config, {
+			deployer: keys.deployer.publicKey(),
+			governance: keys.governance.publicKey(),
+		}),
+	)
 	return problems
 }
 
@@ -180,17 +216,18 @@ export function confirmMainnet(
 	argv: readonly string[],
 	env: Record<string, string | undefined>,
 	commit: string,
+	action = "deploy",
 ): void {
 	const at = argv.indexOf("--network")
 	if (at === -1 || argv[at + 1] !== "mainnet") {
 		throw new Error(
-			"a mainnet deploy needs `--network mainnet` on its command line; HARNESS_NETWORK alone does not deploy to mainnet",
+			`a mainnet ${action} needs \`--network mainnet\` on its command line; HARNESS_NETWORK alone does not reach mainnet`,
 		)
 	}
 	const confirmation = env["CONFIRM_MAINNET"]
 	if (confirmation === undefined || confirmation === "") {
 		throw new Error(
-			"a mainnet deploy asks you to set CONFIRM_MAINNET to the first eight characters of the checked-out commit (`git rev-parse --short=8 HEAD`)",
+			`a mainnet ${action} asks you to set CONFIRM_MAINNET to the first eight characters of the checked-out commit (\`git rev-parse --short=8 HEAD\`)`,
 		)
 	}
 	if (confirmation !== commit.slice(0, 8)) {
@@ -257,6 +294,7 @@ function describeDeploy(
 		`the deployer's leftover XLM is merged into ${config.leftoverTo || "an address not set"}${leftoverExists ? "" : ", which has no account on mainnet"}`,
 		`oracle ${JSON.stringify(net.oracle)}`,
 		`vault notice ${net.vault.notice_secs} s, minimum epoch duration ${net.vault.min_epoch_duration_secs} s`,
+		`owner        ${config.owner || "not set"} takes the seven contracts over after the deploy (npm run handover)`,
 		"the deploy leaves every setup open and allows no claim key: both wait for the owner's wallet",
 		...(problems.length === 0
 			? [`${CONFIG_NAME} is complete`]
