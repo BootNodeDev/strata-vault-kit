@@ -31,6 +31,7 @@ import {
 	clearIncomplete,
 	publicKeysOf,
 	refuseIncomplete,
+	refuseUnreproducibleSource,
 	REPO_ROOT,
 	saveDeployment,
 	WASM_NAMES,
@@ -480,6 +481,7 @@ async function freshSet(
 	server: rpc.Server,
 	onProgress?: (progress: IncompleteDeployment) => void,
 ): Promise<Deployment> {
+	const startLedger = (await server.getLatestLedger()).sequence
 	// fund() reads "not found" as "not yet created"; it needs the plain server.
 	const fundingServer = new rpc.Server(net.rpcUrl, {
 		allowHttp: net.name === "local",
@@ -536,6 +538,7 @@ async function freshSet(
 		...provenance,
 		feedCommit: provenance.commit,
 		feedUncommittedChanges: provenance.uncommittedChanges,
+		startLedger,
 		ledger: (await server.getLatestLedger()).sequence,
 		asset: assetInfo,
 		contracts,
@@ -581,6 +584,7 @@ async function main(): Promise<void> {
 		WASM_NAMES.map((name) => [name, wasmOf(name)]),
 	) as Record<WasmName, string>
 	const provenance = readProvenance(REPO_ROOT, wasms)
+	refuseUnreproducibleSource(net.name, provenance, provenance.commit)
 	const sdkVersion = rootSdkVersion()
 	const { file, accounts, created } = ensureKeys(net.name, REPO_ROOT)
 	console.log(
@@ -621,7 +625,7 @@ async function main(): Promise<void> {
 	console.log(`wrote deployed.${net.name}.json`)
 	if (net.name === "testnet") {
 		console.log(
-			"updated environments.toml [staging.contracts] and the README addresses: commit both, or the app keeps building against the previous contracts",
+			"updated environments.toml [staging.contracts], deployments/staging.json and the README addresses: commit all three, or the app keeps building against the previous contracts",
 		)
 	}
 }

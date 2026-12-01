@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
 
 import { type WasmName } from "./deployment.js"
 
@@ -39,6 +39,7 @@ export interface Provenance {
 	commit: string
 	uncommittedChanges: boolean
 	wasmHashes: Record<WasmName, string>
+	wasmBytes: Record<WasmName, number>
 }
 
 // Reads the checkout and the wasm files, nothing else; safe to call before
@@ -51,5 +52,8 @@ export function readProvenance(
 	const wasmHashes = Object.fromEntries(
 		Object.entries(wasms).map(([name, file]) => [name, wasmHash(file)]),
 	) as Record<WasmName, string>
-	return { commit, uncommittedChanges, wasmHashes }
+	const wasmBytes = Object.fromEntries(
+		Object.entries(wasms).map(([name, file]) => [name, statSync(file).size]),
+	) as Record<WasmName, number>
+	return { commit, uncommittedChanges, wasmHashes, wasmBytes }
 }

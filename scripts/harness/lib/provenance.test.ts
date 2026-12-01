@@ -94,7 +94,7 @@ const wasmsOf = (file: string): Record<WasmName, string> =>
 	>
 
 describe("readProvenance", () => {
-	it("combines the commit and every wasm's hash", () => {
+	it("combines the commit and every wasm's hash and size", () => {
 		git("init", "-q")
 		commitFile("a.txt", "one")
 		const file = join(dir, "contract.wasm")
@@ -106,6 +106,7 @@ describe("readProvenance", () => {
 		expect(result.uncommittedChanges).toBe(false)
 		for (const name of WASM_NAMES) {
 			expect(result.wasmHashes[name]).toBe(wasmHash(file))
+			expect(result.wasmBytes[name]).toBe(3)
 		}
 	})
 

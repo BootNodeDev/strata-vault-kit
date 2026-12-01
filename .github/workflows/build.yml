@@ -87,6 +87,38 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The hash that counts for a deployment is CI's build, so two builds of the
+  # same commit, from two directories, must give the same Wasm.
+  wasm-hashes:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: first
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: second
+      - name: Install the stellar CLI
+        run: first/scripts/ci/install-tools.sh stellar
+      - name: Build the contracts in each checkout
+        run: |
+          (cd first && stellar contract build)
+          (cd second && stellar contract build)
+      - name: Compare the Wasm hashes of the two builds
+        run: |
+          # So a failed listing is not hidden by `tee`
+          set -o pipefail
+          (cd first/target/wasm32v1-none/release && sha256sum -- *.wasm) | tee first.sha256
+          (cd second/target/wasm32v1-none/release && sha256sum -- *.wasm) > second.sha256
+          if ! diff first.sha256 second.sha256; then
+            echo "Two builds of the same commit gave different Wasm hashes."
+            exit 1
+          fi
+
   js:
     needs: contracts
     runs-on: ubuntu-latest
@@ -393,7 +425,16 @@ jobs:
   build:
     if: always()
     needs:
-      [changes, contracts, js, secret-scan, rust-tests, rust-checks, network]
+      [
+        changes,
+        contracts,
+        wasm-hashes,
+        js,
+        secret-scan,
+        rust-tests,
+        rust-checks,
+        network,
+      ]
     runs-on: ubuntu-latest
     steps:
       - name: Check the results
@@ -401,6 +442,7 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           CHANGES: ${{ needs.changes.result }}
           CONTRACTS: ${{ needs.contracts.result }}
+          WASM_HASHES: ${{ needs.wasm-hashes.result }}
           JS: ${{ needs.js.result }}
           EVENT: ${{ github.event_name }}
           SECRET_SCAN: ${{ needs.secret-scan.result }}
@@ -408,9 +450,9 @@ jobs:
           RUST_CHECKS: ${{ needs.rust-checks.result }}
           NETWORK: ${{ needs.network.result }}
         run: |
-          echo "changes=$CHANGES contracts=$CONTRACTS js=$JS event=$EVENT secret-scan=$SECRET_SCAN rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network=$NETWORK code=$CODE"
+          echo "changes=$CHANGES contracts=$CONTRACTS wasm-hashes=$WASM_HASHES js=$JS event=$EVENT secret-scan=$SECRET_SCAN rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network=$NETWORK code=$CODE"
           [ "$CHANGES" = success ] && [ "$CONTRACTS" = success ] && [ "$JS" = success ] || exit 1
           [ "$SECRET_SCAN" = success ] || exit 1
           if [ "$CODE" != false ]; then
-            [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK" = success ] || exit 1
+            [ "$WASM_HASHES" = success ] && [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK" = success ] || exit 1
           fi
