@@ -36,8 +36,11 @@ What the contracts enforce:
    is paused. There is no instant exit.
 
 Five authorities, each meant to be a native Stellar multisig: governance,
-compliance, attestation, treasury, guardian. The deploy script gives each one
-key for now. Testnet only. Not audited.
+compliance, attestation, treasury, guardian. The kit creates no multisig: the
+local and testnet deploys give each one key, and on mainnet each is an address
+the owner supplies; turning it into a multisig is each implementer's step.
+Testnet only. Reviewed
+with self-service tools, not an independent audit.
 
 ## Reference base
 

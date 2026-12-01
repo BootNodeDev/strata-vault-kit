@@ -1,0 +1,1138 @@
+{
+  "name": "Scoutme",
+  "date": "2026-12-02",
+  "summary": {
+    "executed_on": [
+      {
+        "name": "allowlist-verifier",
+        "id": "path+file:///scoutme/crates/allowlist-verifier#0.1.0",
+        "relative_path": "crates/allowlist-verifier/Cargo.toml",
+        "absolute_path": "/scoutme/crates/allowlist-verifier/Cargo.toml"
+      },
+      {
+        "name": "strata-bindings",
+        "id": "path+file:///scoutme/crates/strata-bindings#0.1.0",
+        "relative_path": "crates/strata-bindings/Cargo.toml",
+        "absolute_path": "/scoutme/crates/strata-bindings/Cargo.toml"
+      },
+      {
+        "name": "strata-storage",
+        "id": "path+file:///scoutme/crates/strata-storage#0.1.0",
+        "relative_path": "crates/strata-storage/Cargo.toml",
+        "absolute_path": "/scoutme/crates/strata-storage/Cargo.toml"
+      },
+      {
+        "name": "sep40",
+        "id": "path+file:///scoutme/crates/sep40#0.1.0",
+        "relative_path": "crates/sep40/Cargo.toml",
+        "absolute_path": "/scoutme/crates/sep40/Cargo.toml"
+      },
+      {
+        "name": "strata-timelock",
+        "id": "path+file:///scoutme/crates/strata-timelock#0.1.0",
+        "relative_path": "crates/strata-timelock/Cargo.toml",
+        "absolute_path": "/scoutme/crates/strata-timelock/Cargo.toml"
+      },
+      {
+        "name": "async-vault",
+        "id": "path+file:///scoutme/contracts/async-vault#0.1.0",
+        "relative_path": "contracts/async-vault/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/async-vault/Cargo.toml"
+      },
+      {
+        "name": "claim-issuer",
+        "id": "path+file:///scoutme/contracts/claim-issuer#0.1.0",
+        "relative_path": "contracts/claim-issuer/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/claim-issuer/Cargo.toml"
+      },
+      {
+        "name": "claim-topics",
+        "id": "path+file:///scoutme/contracts/claim-topics#0.1.0",
+        "relative_path": "contracts/claim-topics/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/claim-topics/Cargo.toml"
+      },
+      {
+        "name": "compliance",
+        "id": "path+file:///scoutme/contracts/compliance#0.1.0",
+        "relative_path": "contracts/compliance/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/compliance/Cargo.toml"
+      },
+      {
+        "name": "identity-registry",
+        "id": "path+file:///scoutme/contracts/identity-registry#0.1.0",
+        "relative_path": "contracts/identity-registry/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/identity-registry/Cargo.toml"
+      },
+      {
+        "name": "investor-identity",
+        "id": "path+file:///scoutme/contracts/investor-identity#0.1.0",
+        "relative_path": "contracts/investor-identity/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/investor-identity/Cargo.toml"
+      },
+      {
+        "name": "identity-verifier",
+        "id": "path+file:///scoutme/contracts/identity-verifier#0.1.0",
+        "relative_path": "contracts/identity-verifier/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/identity-verifier/Cargo.toml"
+      },
+      {
+        "name": "nav-oracle",
+        "id": "path+file:///scoutme/contracts/nav-oracle#0.1.0",
+        "relative_path": "contracts/nav-oracle/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/nav-oracle/Cargo.toml"
+      },
+      {
+        "name": "share-token",
+        "id": "path+file:///scoutme/contracts/share-token#0.1.0",
+        "relative_path": "contracts/share-token/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/share-token/Cargo.toml"
+      },
+      {
+        "name": "sep40-feed",
+        "id": "path+file:///scoutme/contracts/sep40-feed#0.1.0",
+        "relative_path": "contracts/sep40-feed/Cargo.toml",
+        "absolute_path": "/scoutme/contracts/sep40-feed/Cargo.toml"
+      },
+      {
+        "name": "sep40-consumer",
+        "id": "path+file:///scoutme/examples/sep40-consumer#0.1.0",
+        "relative_path": "examples/sep40-consumer/Cargo.toml",
+        "absolute_path": "/scoutme/examples/sep40-consumer/Cargo.toml"
+      }
+    ],
+    "total_vulnerabilities": 41,
+    "by_severity": {
+      "critical": 8,
+      "medium": 10,
+      "minor": 1,
+      "enhancement": 22
+    },
+    "table": {
+      "header": {
+        "cells": [
+          {
+            "content": "Crate",
+            "color": {
+              "Importance": "Header"
+            }
+          },
+          {
+            "content": "Status",
+            "color": {
+              "Importance": "Header"
+            }
+          },
+          {
+            "content": "Critical",
+            "color": {
+              "Importance": "Header"
+            }
+          },
+          {
+            "content": "Medium",
+            "color": {
+              "Importance": "Header"
+            }
+          },
+          {
+            "content": "Minor",
+            "color": {
+              "Importance": "Header"
+            }
+          },
+          {
+            "content": "Enhancement",
+            "color": {
+              "Importance": "Header"
+            }
+          }
+        ]
+      },
+      "rows": [
+        {
+          "cells": [
+            {
+              "content": "allowlist_verifier",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "async_vault",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "5",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "5",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "claim_issuer",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "claim_topics",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "compliance",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "identity_registry",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "2",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "2",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "identity_verifier",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "investor_identity",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "nav_oracle",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "sep40",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "sep40_consumer",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "sep40_feed",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "2",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "share_token",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "strata_bindings",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "2",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "strata_storage",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        },
+        {
+          "cells": [
+            {
+              "content": "strata_timelock",
+              "color": "Default"
+            },
+            {
+              "content": "Analyzed",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            },
+            {
+              "content": "0",
+              "color": "Default"
+            },
+            {
+              "content": "1",
+              "color": "Default"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "categories": [
+    {
+      "id": "Arithmetic",
+      "name": "Integer Overflow Or Underflow",
+      "vulnerabilities": [
+        {
+          "id": "integer_overflow_or_underflow",
+          "name": "Integer Overflow Or Underflow",
+          "short_message": "Potential for integer arithmetic overflow/underflow. Consider checked, wrapping or saturating arithmetic.",
+          "long_message": "An overflow/underflow is typically caught and generates an error. When it is not caught, the operation will result in an inexact result which could lead to serious problems.",
+          "severity": "Critical",
+          "help": "https://coinfabrik.github.io/scout-audit/docs/detectors/soroban/integer-overflow-or-underflow"
+        }
+      ]
+    },
+    {
+      "id": "Best Practices",
+      "name": "Soroban Version",
+      "vulnerabilities": [
+        {
+          "id": "soroban_version",
+          "name": "Soroban Version",
+          "short_message": "Use the latest version of Soroban",
+          "long_message": "Using a older version of Soroban can be dangerous, as it may have bugs or security issues. Use the latest version available.",
+          "severity": "Enhancement",
+          "help": "https://coinfabrik.github.io/scout-audit/docs/detectors/soroban/soroban-version"
+        },
+        {
+          "id": "avoid_vec_map_input",
+          "name": "Avoid Vec Map Input",
+          "short_message": "Avoid accepting soroban_sdk::Vec or Map parameters without validating their contents.",
+          "long_message": "Soroban Vec and Map<K, V> parameters arrive as raw Val values. Validate or normalize every element before storing or reusing them so a bad conversion does not halt contract execution.",
+          "severity": "Medium",
+          "help": "https://coinfabrik.github.io/scout-audit/docs/detectors/soroban/avoid-vec-map-input"
+        },
+        {
+          "id": "storage_change_events",
+          "name": "Storage Change Events",
+          "short_message": "Consider emiting an event when storage is modified",
+          "long_message": "Emiting an event when storage changes is a good practice to make the contracts more transparent and usable to its clients and observers",
+          "severity": "Enhancement",
+          "help": "https://coinfabrik.github.io/scout-audit/docs/detectors/soroban/storage-change-events"
+        }
+      ]
+    },
+    {
+      "id": "DoS",
+      "name": "Dos Unexpected Revert With Storage",
+      "vulnerabilities": [
+        {
+          "id": "dos_unexpected_revert_with_storage",
+          "name": "Dos Unexpected Revert With Storage",
+          "short_message": "This storage (vector or map) operation is called without access control",
+          "long_message": " It occurs by preventing transactions by other users from being successfully executed forcing the blockchain state to revert to its original state.",
+          "severity": "Medium",
+          "help": "https://coinfabrik.github.io/scout-audit/docs/detectors/soroban/dos-unexpected-revert-with-storage"
+        }
+      ]
+    },
+    {
+      "id": "Error Handling",
+      "name": "Assert Violation",
+      "vulnerabilities": [
+        {
+          "id": "assert_violation",
+          "name": "Assert Violation",
+          "short_message": "Assert causes panic. Instead, return a proper error.",
+          "long_message": "Using assert! macro in production code can cause unexpected panics. This violates best practices for smart contract error handling.",
+          "severity": "Enhancement",
+          "help": "https://coinfabrik.github.io/scout-audit/docs/detectors/rust/assert-violation"
+        },
+        {
+          "id": "unused_return_enum",
+          "name": "Unused Return Enum",
+          "short_message": "If any of the variants (Ok/Err) is not used, the code could be simplified or it could imply a bug",
+          "long_message": "Soroban functions can return a Result enum with a custom error type. This is useful for the caller to know what went wrong when the message fails. The definition of the Result type enum consists of two variants: Ok and Err. If any of the variants is not used, the code could be simplified or it could imply a bug.    ",
+          "severity": "Minor",
+          "help": "https://coinfabrik.github.io/scout-audit/docs/detectors/soroban/unused-return-enum"
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": 0,
+      "occurrence_index": 1,
+      "category_id": "Error Handling",
+      "vulnerability_id": "assert_violation",
+      "error_message": "[ENHANCEMENT] Assert causes panic. Instead, return a proper error.",
+      "span": "errors.rs:54:9 - 57:10",
+      "code_snippet": "assert!(\n            ranges[i - 1].last < ranges[i].first,\n            \"two contracts' error ranges overlap\"\n        )",
+      "package": "crates",
+      "file_path": "crates/strata-bindings/src/errors.rs"
+    },
+    {
+      "id": 1,
+      "occurrence_index": 1,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "crates",
+      "file_path": "crates/strata-storage/src/lib.rs"
+    },
+    {
+      "id": 2,
+      "occurrence_index": 2,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "crates",
+      "file_path": "crates/sep40/src/lib.rs"
+    },
+    {
+      "id": 3,
+      "occurrence_index": 3,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "crates",
+      "file_path": "crates/strata-bindings/src/lib.rs"
+    },
+    {
+      "id": 4,
+      "occurrence_index": 4,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "crates",
+      "file_path": "crates/strata-timelock/src/lib.rs"
+    },
+    {
+      "id": 5,
+      "occurrence_index": 1,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "queue.rs:51:10 - 51:19",
+      "code_snippet": "push_back",
+      "package": "crates",
+      "file_path": "crates/strata-timelock/src/queue.rs"
+    },
+    {
+      "id": 6,
+      "occurrence_index": 1,
+      "category_id": "Arithmetic",
+      "vulnerability_id": "integer_overflow_or_underflow",
+      "error_message": "[CRITICAL] This addition operation could overflow.",
+      "span": "queue.rs:53:60 - 53:68",
+      "code_snippet": "(id + 1)",
+      "package": "crates",
+      "file_path": "crates/strata-timelock/src/queue.rs"
+    },
+    {
+      "id": 7,
+      "occurrence_index": 5,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "examples",
+      "file_path": "examples/sep40-consumer/src/lib.rs"
+    },
+    {
+      "id": 8,
+      "occurrence_index": 6,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/investor-identity/src/lib.rs"
+    },
+    {
+      "id": 9,
+      "occurrence_index": 7,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "crates",
+      "file_path": "crates/allowlist-verifier/src/lib.rs"
+    },
+    {
+      "id": 10,
+      "occurrence_index": 8,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/claim-issuer/src/lib.rs"
+    },
+    {
+      "id": 11,
+      "occurrence_index": 9,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/compliance/src/lib.rs"
+    },
+    {
+      "id": 12,
+      "occurrence_index": 2,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "governance.rs:173:17 - 173:26",
+      "code_snippet": "push_back",
+      "package": "contracts",
+      "file_path": "contracts/compliance/src/governance.rs"
+    },
+    {
+      "id": 13,
+      "occurrence_index": 10,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/identity-registry/src/lib.rs"
+    },
+    {
+      "id": 14,
+      "occurrence_index": 3,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "governance.rs:180:17 - 180:26",
+      "code_snippet": "push_back",
+      "package": "contracts",
+      "file_path": "contracts/identity-registry/src/governance.rs"
+    },
+    {
+      "id": 15,
+      "occurrence_index": 1,
+      "category_id": "Best Practices",
+      "vulnerability_id": "avoid_vec_map_input",
+      "error_message": "[MEDIUM] Avoid accepting soroban_sdk::Vec or Map parameters without validating their contents.",
+      "span": "lib.rs:404:47 - 404:71",
+      "code_snippet": "claims: Vec<SignedClaim>",
+      "package": "contracts",
+      "file_path": "contracts/identity-registry/src/lib.rs"
+    },
+    {
+      "id": 16,
+      "occurrence_index": 1,
+      "category_id": "Best Practices",
+      "vulnerability_id": "storage_change_events",
+      "error_message": "[ENHANCEMENT] Consider emiting an event when storage is modified",
+      "span": "lib.rs:478:5 - 478:67",
+      "code_snippet": "pub fn lift_veto(e: &Env, account: Address, operator: Address)",
+      "package": "contracts",
+      "file_path": "contracts/identity-registry/src/lib.rs"
+    },
+    {
+      "id": 17,
+      "occurrence_index": 11,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/claim-topics/src/lib.rs"
+    },
+    {
+      "id": 18,
+      "occurrence_index": 4,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "governance.rs:203:17 - 203:26",
+      "code_snippet": "push_back",
+      "package": "contracts",
+      "file_path": "contracts/claim-topics/src/governance.rs"
+    },
+    {
+      "id": 19,
+      "occurrence_index": 12,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/sep40-feed/src/lib.rs"
+    },
+    {
+      "id": 20,
+      "occurrence_index": 5,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "governance.rs:89:17 - 89:26",
+      "code_snippet": "push_back",
+      "package": "contracts",
+      "file_path": "contracts/sep40-feed/src/governance.rs"
+    },
+    {
+      "id": 21,
+      "occurrence_index": 2,
+      "category_id": "Arithmetic",
+      "vulnerability_id": "integer_overflow_or_underflow",
+      "error_message": "[CRITICAL] This subtraction operation could underflow.",
+      "span": "price.rs:14:40 - 14:71",
+      "code_snippet": "share_decimals - asset_decimals",
+      "package": "contracts",
+      "file_path": "contracts/sep40-feed/src/price.rs"
+    },
+    {
+      "id": 22,
+      "occurrence_index": 3,
+      "category_id": "Arithmetic",
+      "vulnerability_id": "integer_overflow_or_underflow",
+      "error_message": "[CRITICAL] This subtraction operation could underflow.",
+      "span": "price.rs:17:40 - 17:71",
+      "code_snippet": "asset_decimals - share_decimals",
+      "package": "contracts",
+      "file_path": "contracts/sep40-feed/src/price.rs"
+    },
+    {
+      "id": 23,
+      "occurrence_index": 13,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/nav-oracle/src/lib.rs"
+    },
+    {
+      "id": 24,
+      "occurrence_index": 6,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "governance.rs:162:17 - 162:26",
+      "code_snippet": "push_back",
+      "package": "contracts",
+      "file_path": "contracts/nav-oracle/src/governance.rs"
+    },
+    {
+      "id": 25,
+      "occurrence_index": 14,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/identity-verifier/src/lib.rs"
+    },
+    {
+      "id": 26,
+      "occurrence_index": 7,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "governance.rs:169:17 - 169:26",
+      "code_snippet": "push_back",
+      "package": "contracts",
+      "file_path": "contracts/identity-verifier/src/governance.rs"
+    },
+    {
+      "id": 27,
+      "occurrence_index": 15,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/share-token/src/lib.rs"
+    },
+    {
+      "id": 28,
+      "occurrence_index": 8,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "governance.rs:174:17 - 174:26",
+      "code_snippet": "push_back",
+      "package": "contracts",
+      "file_path": "contracts/share-token/src/governance.rs"
+    },
+    {
+      "id": 29,
+      "occurrence_index": 16,
+      "category_id": "Best Practices",
+      "vulnerability_id": "soroban_version",
+      "error_message": "[ENHANCEMENT] Use the latest version of Soroban",
+      "span": "lib.rs:1:1 - 1:1",
+      "code_snippet": "",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/lib.rs"
+    },
+    {
+      "id": 30,
+      "occurrence_index": 4,
+      "category_id": "Arithmetic",
+      "vulnerability_id": "integer_overflow_or_underflow",
+      "error_message": "[CRITICAL] This addition operation could overflow.",
+      "span": "governance.rs:185:33 - 185:38",
+      "code_snippet": "i + 1",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/governance.rs"
+    },
+    {
+      "id": 31,
+      "occurrence_index": 9,
+      "category_id": "DoS",
+      "vulnerability_id": "dos_unexpected_revert_with_storage",
+      "error_message": "[MEDIUM] This storage (vector or map) operation is called without access control",
+      "span": "governance.rs:334:17 - 334:26",
+      "code_snippet": "push_back",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/governance.rs"
+    },
+    {
+      "id": 32,
+      "occurrence_index": 5,
+      "category_id": "Arithmetic",
+      "vulnerability_id": "integer_overflow_or_underflow",
+      "error_message": "[CRITICAL] This subtraction operation could underflow.",
+      "span": "lock_policy.rs:158:5 - 158:23",
+      "code_snippet": "(balance - frozen)",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/lock_policy.rs"
+    },
+    {
+      "id": 33,
+      "occurrence_index": 6,
+      "category_id": "Arithmetic",
+      "vulnerability_id": "integer_overflow_or_underflow",
+      "error_message": "[CRITICAL] This subtraction operation could underflow.",
+      "span": "treasury.rs:25:5 - 25:43",
+      "code_snippet": "held(e) - state::cancellable_escrow(e)",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/treasury.rs"
+    },
+    {
+      "id": 34,
+      "occurrence_index": 7,
+      "category_id": "Arithmetic",
+      "vulnerability_id": "integer_overflow_or_underflow",
+      "error_message": "[CRITICAL] This operation could overflow or underflow.",
+      "span": "treasury.rs:31:5 - 31:67",
+      "code_snippet": "(liquid_reserve(e) - state::committed(e) - wind_down::owed(e))",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/treasury.rs"
+    },
+    {
+      "id": 35,
+      "occurrence_index": 8,
+      "category_id": "Arithmetic",
+      "vulnerability_id": "integer_overflow_or_underflow",
+      "error_message": "[CRITICAL] This addition operation could overflow.",
+      "span": "wind_down.rs:173:5 - 173:18",
+      "code_snippet": "wd.round += 1",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/wind_down.rs"
+    },
+    {
+      "id": 36,
+      "occurrence_index": 1,
+      "category_id": "Error Handling",
+      "vulnerability_id": "unused_return_enum",
+      "error_message": "[MINOR] If any of the variants (Ok/Err) is not used, the code could be simplified or it could imply a bug",
+      "span": "lib.rs:1338:9 - 1338:33",
+      "code_snippet": "Ok(governance::clock(e))",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/lib.rs"
+    },
+    {
+      "id": 37,
+      "occurrence_index": 2,
+      "category_id": "Best Practices",
+      "vulnerability_id": "storage_change_events",
+      "error_message": "[ENHANCEMENT] Consider emiting an event when storage is modified",
+      "span": "lib.rs:916:5 - 916:75",
+      "code_snippet": "pub fn cancel_deposit(e: &Env, holder: Address, epoch_id: u64) -> i128",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/lib.rs"
+    },
+    {
+      "id": 38,
+      "occurrence_index": 3,
+      "category_id": "Best Practices",
+      "vulnerability_id": "storage_change_events",
+      "error_message": "[ENHANCEMENT] Consider emiting an event when storage is modified",
+      "span": "lib.rs:884:5 - 884:74",
+      "code_snippet": "pub fn claim_deposit(e: &Env, holder: Address, epoch_id: u64) -> i128",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/lib.rs"
+    },
+    {
+      "id": 39,
+      "occurrence_index": 4,
+      "category_id": "Best Practices",
+      "vulnerability_id": "storage_change_events",
+      "error_message": "[ENHANCEMENT] Consider emiting an event when storage is modified",
+      "span": "lib.rs:951:5 - 951:74",
+      "code_snippet": "pub fn cancel_redeem(e: &Env, holder: Address, epoch_id: u64) -> i128",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/lib.rs"
+    },
+    {
+      "id": 40,
+      "occurrence_index": 5,
+      "category_id": "Best Practices",
+      "vulnerability_id": "storage_change_events",
+      "error_message": "[ENHANCEMENT] Consider emiting an event when storage is modified",
+      "span": "lib.rs:1031:5 - 1031:73",
+      "code_snippet": "pub fn claim_redeem(e: &Env, holder: Address, epoch_id: u64) -> i128",
+      "package": "contracts",
+      "file_path": "contracts/async-vault/src/lib.rs"
+    }
+  ]
+}
