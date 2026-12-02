@@ -2,10 +2,12 @@ import { Address, scValToNative, xdr } from "@stellar/stellar-sdk"
 import { Api } from "@stellar/stellar-sdk/rpc"
 import { errorName } from "./contractErrors"
 import type {
+	AsyncVaultApi,
 	DepositRequest,
 	EpochInfo,
 	EpochStatus,
 	RedeemRequest,
+	Health as VaultHealth,
 } from "./contracts"
 import { server } from "./rpc"
 
@@ -49,6 +51,11 @@ export async function readContract<T>(
 		return { kind: "unreadable" }
 	}
 }
+
+export const readVaultHealth = (
+	vault: () => Promise<AsyncVaultApi>,
+): Promise<ContractRead<VaultHealth>> =>
+	readContract(async () => (await vault()).health())
 
 const LEDGER_ENTRIES_PER_REQUEST = 200
 const REQUEST_KEYS_PER_EPOCH = 3
