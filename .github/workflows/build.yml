@@ -52,7 +52,8 @@ jobs:
 
   # Runs for docs-only changes too: the js tests read the README.
   contracts:
-    runs-on: ubuntu-latest
+    # The release scripts/reproducible-build/Dockerfile builds on.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,37 +88,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The hash that counts for a deployment is CI's build, so two builds of the
-  # same commit, from two directories, must give the same Wasm.
+  # The container build anyone can run must give the Wasm CI builds.
   wasm-hashes:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    # The release scripts/reproducible-build/Dockerfile builds on.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          path: first
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          path: second
       - name: Install the stellar CLI
-        run: first/scripts/ci/install-tools.sh stellar
-      - name: Build the contracts in each checkout
-        run: |
-          (cd first && stellar contract build)
-          (cd second && stellar contract build)
-      - name: Compare the Wasm hashes of the two builds
+        run: scripts/ci/install-tools.sh stellar
+      - name: Build the contracts
+        run: stellar contract build
+      - name: Print the Wasm hashes
         run: |
           # So a failed listing is not hidden by `tee`
           set -o pipefail
-          (cd first/target/wasm32v1-none/release && sha256sum -- *.wasm) | tee first.sha256
-          (cd second/target/wasm32v1-none/release && sha256sum -- *.wasm) > second.sha256
-          if ! diff first.sha256 second.sha256; then
-            echo "Two builds of the same commit gave different Wasm hashes."
-            exit 1
-          fi
+          (cd target/wasm32v1-none/release && sha256sum -- *.wasm) | tee "$RUNNER_TEMP/native.sha256"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - name: Build in the container and compare with the build above
+        run:
+          npm run build:reproducible -- --compare "$RUNNER_TEMP/native.sha256"
 
   js:
     needs: contracts

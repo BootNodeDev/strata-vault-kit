@@ -16,6 +16,7 @@ import type * as NavOracleModule from "../../app-lib/clients/nav_oracle/dist/ind
 import type * as Sep40FeedModule from "../../app-lib/clients/sep40_feed/dist/index.js"
 import type * as ShareTokenModule from "../../app-lib/clients/share_token/dist/index.js"
 
+import { containerBuildStatus } from "../lib/wasm-hashes.mjs"
 import {
 	ACCOUNT_NAMES,
 	fund,
@@ -28,10 +29,11 @@ import { DEPLOY_ARGUMENTS, refuseUnknownArguments } from "./lib/arguments.js"
 import { returnToIssuer } from "./lib/balances.js"
 import { KYC_TOPIC } from "./lib/claims.js"
 import {
-	deployContract,
+	deployUploaded,
 	ensureAssetContract,
 	generateClient,
 	rootSdkVersion,
+	uploadExpected,
 	uploadWasm,
 	wasmGenerator,
 	type ConstructorArgs,
@@ -61,7 +63,13 @@ import {
 	type AssetFacts,
 } from "./lib/mainnet.js"
 import { network, type Network } from "./lib/network.js"
-import { readProvenance, type Provenance } from "./lib/provenance.js"
+import {
+	containerBuildReport,
+	readProvenance,
+	sourceCommit,
+	type BuildReport,
+	type Provenance,
+} from "./lib/provenance.js"
 import { withAccountRetry } from "./lib/rpc.js"
 import { stellarAsset } from "./lib/sep40.js"
 
@@ -99,6 +107,16 @@ function requireWasm(vaultWasm: string = wasmOf("async_vault")): void {
 	}
 }
 
+export const buildReport = <Name extends WasmName>(
+	wasms: Record<Name, string>,
+	commit: string,
+	requireComparison: boolean,
+): BuildReport =>
+	containerBuildReport(
+		containerBuildStatus(RELEASE_DIR, wasms, commit),
+		requireComparison,
+	)
+
 function clientOptions(
 	net: Network,
 	contractId: string,
@@ -121,16 +139,23 @@ async function deployContracts(
 	accounts: SetAccounts,
 	assetContract: string,
 	wasms: Record<WasmName, string>,
+	checked: Record<WasmName, string>,
 	onDeployed?: (name: ContractName, id: string) => void,
 ): Promise<Record<ContractName, string>> {
 	const pk = (name: keyof SetAccounts): string => accounts[name].publicKey()
 	const deployer = accounts.deployer
 	const governance = pk("governance")
+	const upload = (name: WasmName): Promise<string> =>
+		uploadExpected(
+			() => uploadWasm(net, wasms[name], deployer),
+			name,
+			checked[name],
+		)
 	const deploy = async (
 		name: ContractName,
 		args: ConstructorArgs,
 	): Promise<string> => {
-		const id = await deployContract(net, wasms[name], deployer, args)
+		const id = await deployUploaded(net, await upload(name), deployer, args)
 		console.log(name, id)
 		onDeployed?.(name, id)
 		return id
@@ -139,9 +164,9 @@ async function deployContracts(
 	const compliance = await deploy("compliance", { admin: governance })
 
 	// Uploaded only: the registry and the topics contract take these hashes.
-	const identityWasm = await uploadWasm(net, wasms.investor_identity, deployer)
+	const identityWasm = await upload("investor_identity")
 	console.log("investor_identity wasm", identityWasm)
-	const issuerWasm = await uploadWasm(net, wasms.claim_issuer, deployer)
+	const issuerWasm = await upload("claim_issuer")
 	console.log("claim_issuer wasm", issuerWasm)
 
 	const claimTopics = await deploy("claim_topics", {
@@ -576,6 +601,7 @@ async function freshSet(
 		accounts,
 		start.asset.contract,
 		wasms,
+		provenance.wasmHashes,
 		onDeployed,
 	)
 
@@ -727,16 +753,30 @@ async function main(): Promise<void> {
 	const wasms = Object.fromEntries(
 		WASM_NAMES.map((name) => [name, wasmOf(name)]),
 	) as Record<WasmName, string>
-	const provenance = readProvenance(REPO_ROOT, wasms)
-	refuseUnreproducibleSource(net.name, provenance, provenance.commit)
+	const source = readProvenance(REPO_ROOT, wasms)
+	const { changedPaths } = sourceCommit(REPO_ROOT)
+	const mainnet = net.name === "mainnet"
+	const build = buildReport(wasms, source.commit, mainnet)
+	const provenance: Provenance = build.refuse
+		? source
+		: { ...source, wasmBuild: build.wasmBuild }
+	if (!mainnet) {
+		refuseUnreproducibleSource(
+			net.name,
+			{ ...provenance, changedPaths },
+			provenance.commit,
+		)
+		if (build.refuse) throw new Error(build.message)
+		console.log(build.message)
+	}
 	const sdkVersion = rootSdkVersion()
 	const server = withAccountRetry(
 		new rpc.Server(net.rpcUrl, { allowHttp: net.name === "local" }),
 	)
-	const build = (plan: SetPlan) =>
+	const deployWith = (plan: SetPlan) =>
 		deploySet(net, wasms, provenance, sdkVersion, server, plan)
-	if (net.name !== "mainnet") {
-		await build(await planTestSet(net, server))
+	if (!mainnet) {
+		await deployWith(await planTestSet(net, server))
 		return
 	}
 	await runMainnet({
@@ -744,6 +784,9 @@ async function main(): Promise<void> {
 		argv: process.argv,
 		env: process.env,
 		commit: provenance.commit,
+		uncommittedChanges: provenance.uncommittedChanges,
+		changedPaths,
+		build,
 		dryRun,
 		readConfig: () => readMainnetConfig(),
 		setupKeys: () => {
@@ -760,7 +803,7 @@ async function main(): Promise<void> {
 		server: new rpc.Server(net.rpcUrl),
 		assetAt: (contract) => stellarAssetAt(net, contract),
 		log: (line) => console.log(line),
-		deploySet: build,
+		deploySet: deployWith,
 	})
 }
 
