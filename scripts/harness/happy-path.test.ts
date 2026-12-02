@@ -26,7 +26,7 @@ import {
 import { expectRefused } from "./lib/refused.js"
 import { stellarAsset } from "./lib/sep40.js"
 
-const c: Connected = connect()
+const c: Connected = connect("test:happy-path")
 const holders = [
 	c.keys["holder-1"],
 	c.keys["holder-2"],

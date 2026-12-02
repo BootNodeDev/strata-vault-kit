@@ -17,7 +17,7 @@ import { expectRefused } from "./lib/refused.js"
 
 // The redemption queue on a seeded deployment (`npm run seed`): holder-2
 // already holds shares. Every transaction prints `tx <label> <hash>`.
-const c: Connected = connect()
+const c: Connected = connect("test:queue")
 const holder = c.keys["holder-2"]
 const { custodian, manager, treasury, outsider } = c.keys
 

@@ -123,12 +123,12 @@ spec" is the [Kit specification](./kit-spec.md).
    and checking the multisig accounts. The deploy checks that setup has
    closed, that the vault's own wiring checks (its `health()` view) all pass,
    that the vault holds the share token's `manager` role, and that the token's
-   `compliance` role has two holders. Still to come, before a mainnet
-   deployment: creating
-   the multisig accounts, checking that each authority is the intended
-   multisig, checking that no key used only to deploy keeps a role, and
-   reading the deposit asset's authorization flags (whether its issuer can
-   freeze or claw back balances). See design doc
+   `compliance` role has two holders. A mainnet deploy also reads the deposit
+   asset's authorization flags (whether its issuer can freeze or claw back
+   balances) and reports them. Still to come, before a mainnet deployment:
+   creating the multisig accounts, checking that each authority is the
+   intended multisig, and checking that no key used only to deploy keeps a
+   role. See design doc
    [§8.10](./strata-product-and-architecture.md#810-deployment).
 
 ## Delivered as its own document

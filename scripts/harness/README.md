@@ -18,7 +18,7 @@ KYC service runs behind it.
 # Create or complete the account keys, without deploying
 npm run keys
 
-# Deploy contracts (local or testnet)
+# Deploy contracts (local or testnet; mainnet is below)
 npm run deploy
 
 # Generate the share token's SEP-1 stellar.toml and SEP-42 asset list from a deployment (reads only)
@@ -58,9 +58,20 @@ npm run test:sep40
 
 # A wind-down on a vault it deploys for itself; local network only
 npm run test:wind-down
+
+# A hand-over, the onboarding with claims and their renewal, on a set it
+# deploys for itself that leaves setup open; local network only
+npm run test:handover
 ```
 
-`HARNESS_NETWORK` picks the network: `local` (the default) or `testnet`.
+`HARNESS_NETWORK` or `--network` picks the network: `local` (the default),
+`testnet` or `mainnet`. When both are given they must agree. On `mainnet` only
+the deploy, the hand-over, `claims` and `extend` run (see [Mainnet](#mainnet)).
+The deploy, the hand-over, `claims` and `extend` refuse an argument they do not
+know, so a mistyped `--dry-run` never runs for real. The seed, `keys`, `sep1`,
+`deploy:feed` and the scenarios do not check their arguments. `HARNESS_RPC_URL` replaces the RPC of whichever network
+is picked, so the mainnet commands and `extend` first check that the RPC serves
+that network.
 
 Each attestation carries the SHA-256 of `docs/evidence/sample-valuation.md` and
 a URL to it: the copy on `main`, or `PROOF_URI` when set.
@@ -70,7 +81,8 @@ a URL to it: the copy on `main`, or `PROOF_URI` when set.
 The scenarios share the deployment in `deployed.<network>.json`, so each one
 starts from what earlier runs left there. CI runs them in this order on a new
 local network: `deploy`, `test:happy-path`, `test:sep40`, `test:guards`,
-`test:wind-down`.
+`test:wind-down`, `test:handover`. `test:handover` deploys a throwaway set of
+its own, but still needs the generated clients of the main deploy.
 
 `test:happy-path`, `test:sep40`, `test:guards` and `test:wind-down` each pass
 right after `npm run deploy`. What each one expects:
@@ -96,6 +108,316 @@ epoch 1 is open, so run `npm run seed` right after `npm run deploy`, then
 
 A run that stops partway can leave the NAV paused or an epoch sealed but not
 priced. Deploy again before the next run.
+
+## Mainnet
+
+The scenarios, `npm run seed`, `npm run keys` and `npm run sep1` refuse
+mainnet before they read a key: they sign with test accounts that exist only
+on the local network and testnet. `npm run deploy:feed` refuses it too: a
+mainnet set is deployed whole, so it always has its feed.
+
+On mainnet the harness holds two keys, in `.env.keys.mainnet`: `deployer` and
+`governance`. Every other role is an address in `scripts/harness/mainnet.json`,
+with the deposit asset, `owner`, the account that takes the contracts over,
+and `leftoverTo`, the address that receives the setup accounts' leftover XLM.
+There, `kyc-provider` is the claim issuer's owner, which can never change. The
+file holds public values only. No role, no `owner` and no `leftoverTo` may be
+one of the two keys. The vault refuses `treasury` equal to `guardian`, and
+`compliance` equal to `treasury`; `owner` becomes governance, so it may be
+neither `treasury` nor `compliance`.
+
+Back up two files together, outside the repository, as soon as the deploy
+writes them: `.env.keys.mainnet`, the setup keys, and `deployed.mainnet.json`,
+the deployment record, which git ignores. The hand-over and `claims` read the
+record: the setup accounts, the contracts, their code and the start ledger.
+Without it both refuse to start, and no command rebuilds it; most of it is also
+in the committed `deployments/production.json`, and the setup accounts'
+public keys come from the key file, but it would have to be written by hand.
+
+The deposit asset is its `code` and `issuer`. Take the issuer from the
+issuer's own `stellar.toml`, published on its home domain, and compare it with
+the account you write. The deploy derives the asset's contract ID from both,
+and refuses to start unless a contract is at that ID, names that asset and has
+the share token's 7 decimals.
+
+The dry run and the deploy also read the issuer's account flags and print
+one line for each: authorization required, revocable, clawback enabled and
+immutable, with what each lets the issuer do to the vault's balance. A freeze
+or a clawback of the vault's balance is a risk the kit does not remove. The
+deploy never refuses on a flag; it refuses only when the issuer's account
+cannot be read. The flags go into the deployment record and
+`deployments/production.json`.
+
+They also print a block of what is fixed for good once the deploy runs: the
+share token's name and symbol (set in `lib/network.ts`), the deposit asset,
+the claim issuer's owner and the bindings between the contracts. Read it
+before deploying: no one can change any of these afterwards.
+
+### Deploy
+
+1. Fill in `mainnet.json` and commit it: a mainnet deploy refuses uncommitted
+   changes.
+2. `npm run deploy -- --network mainnet --dry-run` creates the two keys if
+   they are missing. It prints their public keys, the configuration, the
+   asset's code, issuer and contract ID, the balance the deployer needs, and
+   what is not ready yet. It sends nothing. The required balance, 350 XLM, is
+   set in `lib/network.ts`; estimate the deploy's cost again before a real
+   deploy, since fees and rent change.
+3. Pay the deployer that balance, from any wallet.
+4. Read the commit you mean to deploy with `git rev-parse --short=8 HEAD`,
+   and deploy with those eight characters:
+
+   ```sh
+   CONFIRM_MAINNET=<eight characters> npm run deploy -- --network mainnet
+   ```
+
+   Without `--network mainnet`, or with a value other than the checked-out
+   commit, the deploy refuses.
+
+There is no faucet. The deploy checks the deployer's balance first, creates
+the governance account from it with 5 XLM, deploys and wires the set, writes
+`[production.contracts]` and `deployments/production.json`, then merges the
+deployer's leftover XLM into `leftoverTo`. The deposit asset already exists:
+the deploy reads it and creates or mints nothing.
+
+What the deploy leaves: the governance setup key is admin of seven contracts
+(the vault, the oracle, the share token, compliance, the identity registry,
+the identity verifier and the claim topics), and every setup is still open.
+While setup is open, the admin's changes take effect at once, with no
+timelock: until the hand-over, whoever holds `.env.keys.mainnet` controls the
+whole set. The claim issuer allows no signing key yet. The vault takes no
+deposit until its setup closes.
+
+If the deploy stops half-way, it leaves `deployed.mainnet.incomplete.json`
+with the contracts it created, and the next deploy refuses to start until
+you move that file aside. Those contracts stay on the network, unused. The
+deployer has paid for what it sent: run the dry run again, pay the deployer
+what it shows as missing, and deploy again for a new set.
+
+If the deployer's final merge fails after the record is saved, the set is
+deployed and the record is right. The hand-over's last step merges the
+deployer too.
+
+### Hand-over
+
+Between the deploy and the hand-over, commit what the deploy wrote:
+`environments.toml` (`[production.contracts]`) and
+`deployments/production.json`. `deployed.mainnet.json` stays git-ignored.
+The hand-over and `claims` check the confirmation against the commit
+checked out when they run and do not refuse uncommitted changes, so read
+`git rev-parse --short=8 HEAD` again after that commit and use the new value.
+
+`npm run handover -- --network mainnet` moves the seven contracts from the
+setup key to `owner` and closes their setups. It asks for `CONFIRM_MAINNET`,
+checked before it reads a key: the first eight characters of the commit
+checked out when the command runs, which is not the deploy's once its records
+are committed. It refuses an RPC that serves another network. `--dry-run`
+prints the next steps from what the network shows now, and how the chain
+differs from the configuration, and sends nothing.
+
+1. The setup key offers each contract to `owner` (`transfer_admin_role`). The
+   harness signs and sends these seven itself. Each offer lasts seven days
+   (120,960 ledgers), capped at the network's maximum entry lifetime less one
+   ledger.
+2. The owner's wallet signs fourteen transactions, one at a time: it accepts
+   each contract (`accept_admin_transfer`), then closes each setup
+   (`finish_setup`), the vault last. For each one the command prints the
+   unsigned transaction, its hash, a description decoded from the transaction
+   itself (contract, function, source, fee, validity end), a Stellar Lab link
+   that opens it for signing with a wallet extension, a Ledger or a Trezor,
+   and a Stellar CLI line for a Ledger. Check that the hash the wallet shows
+   is the printed one. Each transaction is valid for 30 minutes, and the
+   command refuses one whose fee is above 1 XLM. It then watches the contract
+   the transaction changes, and the transaction's hash: a failure of the
+   printed transaction is reported at once, with the network's result code.
+   A step counts as done when its effect shows on the contract, even if the
+   wallet rebuilt or re-signed the transaction and it landed under another
+   hash; the command says so.
+3. Once the owner has accepted all seven, and before the first close, the
+   command compares the chain with `mainnet.json` and the deployment record:
+   every role holder on the vault, the oracle and the share token, the
+   custodian, the notice, the minimum epoch, the deposit cap, the wind-down
+   delay, pauses, the oracle's settings, its report and any cleared report
+   (a cleared report would make the first report wait), the share supply, the
+   bindings between the contracts, compliance's modules, the claim topics and
+   trusted issuers, the verifier's protocol addresses, and any timelocked
+   change waiting. A setup key could have changed any of these at once while
+   setup was open. On any difference it stops and names it, grouped by
+   contract. Where that contract's setup is still open, the owner, now its
+   admin, can correct the difference directly; where it has closed, only
+   through the timelock. The SEP-40 feed is never handed over: its vault is
+   fixed when it is made, so a feed bound to another vault cannot be
+   corrected and must be deployed again. `npm run deploy:feed` refuses
+   mainnet, so on mainnet that means deploying the whole set again. A re-run
+   continues once the chain matches. The deploy leaves the oracle without a
+   report, so post the first NAV after the hand-over.
+
+   Two differences cannot be undone while setup is open. The oracle accepts
+   reports during setup, and a report, once stored, can only be cleared,
+   which leaves a cleared mark that only a new report removes. For a report,
+   the command prints its price, when the oracle accepted it, its expiry, its
+   proof hash and URI, and who posted it, found from the oracle's events since
+   the deploy: the configured attester, a setup key, or neither. When the
+   poster is not the configured attester, it says so on a line of its own.
+   When no event matches, it says the poster is unknown and why, and names
+   the current attester only as that. For a cleared mark, it prints the price
+   and the time of the clear; the clear's event names no account. For either,
+   it says what the record means. Until it expires, a report keeps the
+   oracle's feed valid. It never prices an epoch, since pricing needs a report
+   accepted at or after the epoch's close and no epoch closes before the
+   vault's setup does. The SEP-40 feed already shows that price to its
+   readers, as it does whenever the oracle is valid and no wind-down is
+   active. What waits for the vault's setup to close is deposits: once it
+   closes, they open while the feed is valid. To keep deposits closed until
+   the owner has finished, for example to set a deposit cap first, let the
+   report expire before signing the vault's last close. After it expires,
+   and for a cleared mark, the cost is the wait for the next report, time and
+   not funds. It then prints the option to accept exactly that record:
+   `--accept-report <price>@<accepted at>` or
+   `--accept-cleared <price>@<cleared at>`, with the values as printed. A run
+   that finds another record refuses again. The acceptance covers those two
+   records only, in both comparisons; every other difference must still be
+   corrected.
+4. When all seven are under `owner` with setup closed, it checks the vault's
+   `health()`, that no offer is pending, and compares the chain again. Only
+   then does it merge the governance account into `leftoverTo`, and the
+   deployer's account too if it still exists. Once both setup accounts are
+   gone, the hand-over is over: a later run, `--delete-keys` included, does not
+   compare the chain again, since a live set is expected to change.
+
+The verifier's protocol addresses cannot be read from a view, so the command
+lists them from the verifier's events since the deploy's first ledger, page
+by page up to the latest ledger (an RPC scans a bounded window of ledgers per
+call). An RPC keeps events for a limited time (Stellar's RPC keeps seven days
+by default): run the hand-over within that time, or point `HARNESS_RPC_URL` at
+an RPC that keeps the deploy's ledgers. If the events cannot be read to the
+end, the command stops.
+
+The command never asks for a key of the owner. It can be stopped and run
+again at any point: it reads the network and carries on from there. An offer
+that expired is made again. A transaction that was not signed in time is
+built again. It refuses, naming the contract, anything it did not cause: an
+admin that is neither the setup key nor `owner`, an offer to anyone else, or a
+setup closed under the setup key.
+
+When both setup accounts are gone, `.env.keys.mainnet` holds no key of any
+use: run again with `--delete-keys` to delete it. The command never deletes
+it while either account exists. If a merge fails, run the command again: it
+retries the merges, but only while the second comparison still passes. Any
+change made after the closes stops it: a deposit, a deposit cap, a role
+changed, a timelocked change waiting. Then merge each remaining setup account
+into `leftoverTo` by hand. Add its key from `.env.keys.mainnet` to the Stellar
+CLI as a named identity first, and never put a secret on the command line:
+
+```sh
+stellar tx new account-merge --source-account <identity holding the setup key> \
+  --account <leftoverTo> \
+  --rpc-url <the mainnet RPC> \
+  --network-passphrase "Public Global Stellar Network ; September 2015"
+```
+
+On the local network the hand-over runs in its own scenario,
+`npm run test:handover`, on a throwaway set that leaves setup open. The
+command refuses testnet, where the deploy closes every setup under the
+harness's governance key, which the scenarios sign with.
+
+### Onboarding the demonstration wallets
+
+After the hand-over, `npm run claims -- --network mainnet` onboards the
+team's test wallets listed under `wallets` in `mainnet.json`. It asks for
+`CONFIRM_MAINNET` as the hand-over does (the commit checked out when it runs),
+checked before anything is read, and `--dry-run` prints each
+wallet's state and what a run would do, and signs, writes and sends nothing.
+The claims are demonstration claims: no KYC service stands behind them. A
+listed wallet may not be a setup key, the owner, or any role address.
+
+1. The command reads each wallet from the chain: its account, its identity,
+   whether the verifier the share token uses accepts it, whether the share
+   token has frozen it, when its claim ends, and its trustline. It builds
+   nothing for a frozen wallet or one whose verifier fails instead of
+   answering.
+2. If any wallet needs a claim, it makes a signing key in memory, signs the
+   claim of every such wallet with it, and drops the secret before it prints
+   or writes anything. It keeps only public data in
+   `deployed.mainnet.claims.json` (git-ignored): every key's public part and
+   each wallet's latest claim.
+3. The claim issuer's owner (`kyc-provider`) signs one `allow_key` for that
+   key. The command prints it as the hand-over prints its transactions, and
+   waits for it to land.
+4. For each wallet, it prints an unsigned `onboard` transaction with the
+   wallet as source, or an `add_claim` when the wallet already has an
+   identity whose claim lapsed or is refused. Each one shows its fee (an
+   `onboard` costs about 0.17 XLM on mainnet today; the command refuses one
+   above 2 XLM) and the end of its claim, and is valid for a week. The
+   command prints them all and exits. An `onboard` also pays to extend the
+   identity code and the registry when their lifetime has fallen below 29
+   days; `npm run extend` keeps them well above that. If a wallet's transaction
+   is refused for its fee, run `npm run extend`, then the command again. On a new local network, whose fees are about
+   twice mainnet's, the first `onboard` costs about 2.05 XLM for that reason.
+
+The order for a wallet's holder:
+
+1. Create the account and fund it: 1 XLM for the account's own minimum
+   balance, 0.5 XLM more for the trustline it adds later, and the
+   transaction fee. The identity is a contract, not an account, so it needs
+   no reserve; its storage rent is part of that fee (about 0.17 XLM today).
+2. Once the operator has run the command, sign and send the printed
+   transaction before any other transaction from this wallet. Its sequence
+   number was fixed when it was built, so another transaction first makes it
+   fail with a bad sequence.
+3. Then add the trustline to the deposit asset.
+
+If the transaction fails with a bad sequence, or its week runs out, the
+operator runs the command again: it rebuilds the transaction from the kept
+claim, with no key and no new `allow_key`, as long as the claim issuer
+allows that claim's key. A kept claim is used only while its key is allowed at
+the moment of the run; otherwise the run signs a fresh claim with a key of its
+own and says so. The only `allow_key` a run ever builds is for the key it made
+itself, so the command never asks the owner to allow an earlier key, removed
+or not. One consequence: if the owner signs an `allow_key` printed by an
+earlier run after a later run has started, a key whose secret no longer
+exists gets allowed. That is harmless, and the wallets use the newer key's
+claims. Run it again also to see who has signed. A wallet whose state cannot
+be read, or whose transaction cannot be built, is reported by address and the
+others go on. A listed wallet that is a setup key, the owner or a role address
+stops the whole run before anything is read.
+
+A claim is valid for 365 days from signing. When it lapses, the verifier
+refuses the wallet. The vault then refuses its deposit requests. A deposit it
+requested earlier and that has been priced but not claimed converts at
+claim: the vault mints the shares to itself and queues them as the holder's
+redemption in the open epoch, so the holder is paid in cash at the next
+price (in a wind-down the shares join the wind-down entitlement instead).
+The holder can still cancel a deposit request and request or claim
+redemptions. To renew, run the command again: it signs a fresh claim and the
+holder signs `add_claim`.
+
+What the key could do, and why it lives for one run: the claim issuer
+accepts a claim from any key its owner allowed, and `onboard` needs only the
+wallet's own signature. So whoever held the secret could onboard any wallet,
+not only the listed ones. Each key therefore exists only during the run that
+signs with it; its secret is never in a file, an environment variable, a log
+or the terminal, and no one can use it again. Old keys stay allowed on chain
+and are harmless. If the claim issuer's owner calls `remove_key` for one,
+every claim that key signed stops verifying, and those wallets are refused
+until they hold a claim from another allowed key. A wallet added to
+`wallets` later, or a lapsed claim, needs a new key in a new run, and the
+claim issuer's owner signs one more `allow_key`.
+
+### Keeping it alive
+
+`npm run extend` is the one maintenance command that runs on mainnet, paid by
+the operator's own funded identity in `STELLAR_ACCOUNT`:
+
+```sh
+STELLAR_ACCOUNT=<identity> npm run extend -w scripts/harness -- --env production
+```
+
+It restores what has archived and extends each instance, the Wasm it runs, the
+identity Wasm and each pending change: by 120 days on mainnet, and 30 days on
+the local network and testnet. `--days <n>` sets another length, and an
+extension past the maximum entry lifetime the network reports is refused
+before anything is sent.
 
 ## Account keys
 

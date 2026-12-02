@@ -4,25 +4,28 @@ import { pathToFileURL } from "node:url"
 
 import { verifyFeed, wasmOf } from "./deploy.js"
 import { deployContract } from "./lib/cli.js"
-import { connect } from "./lib/clients.js"
+import { connectOn } from "./lib/clients.js"
 import {
 	refuseUnreproducibleSource,
 	REPO_ROOT,
 	saveDeployment,
 	withFeed,
 } from "./lib/deployment.js"
+import { assertNotMainnet, FEED_ON_MAINNET, network } from "./lib/network.js"
 import { sourceCommit, wasmHash } from "./lib/provenance.js"
 
 // Adds a feed to a vault set deployed before the feed existed. It reads every
 // other contract in the record; it deploys and writes nothing else.
 async function main(): Promise<void> {
+	const net = network()
+	assertNotMainnet(net, "deploy:feed", FEED_ON_MAINNET)
 	const feedWasm = wasmOf("sep40_feed")
 	if (!existsSync(feedWasm)) {
 		throw new Error(
 			"no wasm for sep40_feed; run `stellar contract build` first",
 		)
 	}
-	const c = connect()
+	const c = connectOn(net)
 	if (c.deployment.contracts.sep40_feed !== undefined) {
 		throw new Error("the deployment already has a sep40_feed")
 	}
@@ -44,7 +47,7 @@ async function main(): Promise<void> {
 	console.log(
 		`feed built at ${record.feedCommit}${record.feedUncommittedChanges ? " with uncommitted changes" : ""}`,
 	)
-	await verifyFeed(c.net, c.keys, record, c.server)
+	await verifyFeed(c.net, c.keys.outsider, record, c.server)
 
 	const kept = saveDeployment(record)
 	if (kept !== undefined)

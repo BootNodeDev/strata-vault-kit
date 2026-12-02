@@ -1,4 +1,5 @@
 import {
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -9,7 +10,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { Keypair } from "@stellar/stellar-sdk"
+import { Keypair, Networks } from "@stellar/stellar-sdk"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { ACCOUNT_NAMES, type Accounts } from "./accounts.js"
@@ -21,7 +22,7 @@ import {
 	refuseIncomplete,
 	refuseUnreproducibleSource,
 	renderAddressesTable,
-	replaceStagingContracts,
+	replaceContracts,
 	saveDeployment,
 	withFeed,
 	writeIncomplete,
@@ -237,6 +238,70 @@ describe("writeManifest", () => {
 	})
 })
 
+describe("a mainnet deploy", () => {
+	const mainnet = (): Deployment => ({
+		...record("2026-12-01T12:00:00.000Z"),
+		network: "mainnet",
+		startLedger: 100,
+		ledger: 140,
+	})
+
+	it("writes [production.contracts] and deployments/production.json", () => {
+		const root = join(dir, "repo")
+		mkdirSync(root)
+		const staging = '[staging.contracts]\nasync_vault = { id = "STAGING" }\n'
+		writeFileSync(
+			join(root, "environments.toml"),
+			`${staging}\n[production.network]\nnetwork-passphrase = "${Networks.PUBLIC}"\n\n[production.contracts]\n`,
+		)
+
+		saveDeployment(mainnet(), dir, root)
+
+		const toml = readFileSync(join(root, "environments.toml"), "utf8")
+		expect(toml).toContain(staging)
+		expect(toml).toContain(
+			'[production.contracts]\nasync_vault = { id = "C5" }\n',
+		)
+		expect(toml).toContain('sep40_feed = { id = "C6" }\nasset = { id = "C" }')
+		expect(
+			JSON.parse(
+				readFileSync(join(root, "deployments", "production.json"), "utf8"),
+			),
+		).toMatchObject({
+			environment: "production",
+			networkPassphrase: Networks.PUBLIC,
+			commit: "0123456789abcdef0123456789abcdef01234567",
+			startLedger: 100,
+			asset: { id: "C" },
+		})
+		expect(readdirSync(root).sort()).toEqual([
+			"deployments",
+			"environments.toml",
+		])
+		expect(readdirSync(dir)).toContain("deployed.mainnet.json")
+	})
+
+	it("records the issuer's flags in the manifest when the deploy read them", () => {
+		const root = join(dir, "repo")
+		mkdirSync(root)
+		const issuerFlags = {
+			authRequired: false,
+			authRevocable: true,
+			authClawbackEnabled: true,
+			authImmutable: false,
+		}
+		const read = mainnet()
+
+		writeManifest({ ...read, asset: { ...read.asset, issuerFlags } }, root)
+
+		expect(
+			JSON.parse(
+				readFileSync(join(root, "deployments", "production.json"), "utf8"),
+			),
+		).toMatchObject({ asset: { id: "C", issuerFlags } })
+	})
+})
+
 describe("refuseUnreproducibleSource", () => {
 	const clean = {
 		commit: "0123456789abcdef0123456789abcdef01234567",
@@ -384,19 +449,20 @@ describe("withFeed", () => {
 	})
 })
 
-describe("replaceStagingContracts", () => {
+describe("replaceContracts", () => {
 	it("rewrites a staging block that already lists the feed", () => {
 		const before =
 			'[staging.contracts]\nasync_vault = { id = "OLD" }\nsep40_feed = { id = "OLDFEED" }\n\n### Production'
-		const after = replaceStagingContracts(before, record(at))
+		const after = replaceContracts(before, "staging", record(at))
 		expect(after.match(/^sep40_feed = /gm)).toHaveLength(1)
 		expect(after).toContain('sep40_feed = { id = "C6" }')
 		expect(after).toContain("### Production")
 	})
 
 	it("lists the identity contracts", () => {
-		const after = replaceStagingContracts(
+		const after = replaceContracts(
 			'[staging.contracts]\nasync_vault = { id = "OLD" }\n',
+			"staging",
 			record(at),
 		)
 		expect(after).toContain('identity_registry = { id = "C8" }')

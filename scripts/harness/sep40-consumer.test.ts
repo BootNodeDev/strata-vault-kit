@@ -16,7 +16,7 @@ import {
 import { freshFeed } from "./lib/oracle.js"
 import { decodedEvent, stellarAsset } from "./lib/sep40.js"
 
-const c: Connected = connect()
+const c: Connected = connect("test:sep40")
 const share = stellarAsset(c.deployment.contracts.share_token)
 // scValToNative has no contract spec to name the enum's fields, so it
 // decodes a sep40::Asset as a plain [tag, ...values] array, not {tag, values}.

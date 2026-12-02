@@ -653,8 +653,8 @@ can still archive
 - **Response:** run
   `STELLAR_ACCOUNT=<funded account> npm run extend -w scripts/harness`. It
   restores what has archived and extends each instance, its Wasm, the identity
-  Wasm and each pending change by 30 days. Any funded account can pay; it
-  needs no authority.
+  Wasm and each pending change by 30 days, or 120 on mainnet. Any funded
+  account can pay; it needs no authority.
 
 ### T2. Pending change close to archiving
 

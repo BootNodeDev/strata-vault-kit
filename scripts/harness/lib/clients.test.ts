@@ -1,7 +1,7 @@
 import { xdr, type rpc } from "@stellar/stellar-sdk"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { sentEvents, simulationEvents } from "./clients.js"
+import { connect, sentEvents, simulationEvents } from "./clients.js"
 
 const contractEvent = (topic: string) =>
 	new xdr.ContractEvent({
@@ -54,5 +54,17 @@ describe("simulationEvents", () => {
 
 	it("answers nothing without a simulation", () => {
 		expect(simulationEvents({})).toEqual([])
+	})
+})
+
+describe("connect", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs()
+	})
+
+	it("refuses mainnet before it reads a record or a key", () => {
+		vi.stubEnv("HARNESS_NETWORK", "mainnet")
+
+		expect(() => connect("seed")).toThrow("seed does not run on mainnet")
 	})
 })

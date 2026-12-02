@@ -587,9 +587,12 @@ STELLAR_ACCOUNT=<identity or secret> npm run extend -w scripts/harness
 It reads the testnet contracts from `environments.toml` and covers four kinds
 of entry: each contract instance, the Wasm it runs, the Wasm the identity
 registry deploys investor identities from, and each pending timelock change.
-It restores any of them that has archived, then extends each by 30 days. Any
-funded account pays, since extending needs no authority. Use `--env <name>`
-for another environment, or `--config <record>` for a deployment record.
+It restores any of them that has archived, then extends each by 30 days on
+the local network and testnet, and by 120 days on mainnet. `--days <n>` sets
+another length; it refuses one past the network's maximum entry lifetime (179
+days on the public networks). Any funded account pays, since extending needs
+no authority. Use `--env <name>` for another environment, or
+`--config <record>` for a deployment record.
 
 It extends nothing else. Other entries, such as investors' identity contracts,
 epochs, requests, balances and roles, still archive when nobody uses them.
@@ -599,10 +602,10 @@ balance or request, that is usually the holder, on their next call. The
 [TTL policy](./docs/kit-spec.md#5-storage-lifetime-ttl-policy) says what each
 contract extends on its own and how a restore works.
 
-With `--config`, it uses the network the record names (`local` or `testnet`)
-unless `--env` names another environment, and it prints the network and RPC it
-uses before it sends anything. Put flags after `--`, or npm swallows them:
-`npm run extend -w scripts/harness -- --config <record>`.
+With `--config`, it uses the network the record names (`local`, `testnet` or
+`mainnet`) unless `--env` names another environment, and it prints the network
+and RPC it uses before it sends anything. Put flags after `--`, or npm
+swallows them: `npm run extend -w scripts/harness -- --config <record>`.
 
 ## Reference base
 

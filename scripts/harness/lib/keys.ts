@@ -14,10 +14,10 @@ import { ACCOUNT_NAMES, type AccountName, type Accounts } from "./accounts.js"
 import { type Deployment } from "./deployment.js"
 import { type NetworkName } from "./network.js"
 
-export interface AccountKeys {
+export interface AccountKeys<N extends AccountName = AccountName> {
 	file: string
-	accounts: Accounts
-	created: AccountName[]
+	accounts: Pick<Accounts, N>
+	created: N[]
 }
 
 export function keysFile(network: NetworkName, dir: string): string {
@@ -30,12 +30,14 @@ const variableOf = (name: AccountName): string =>
 const headerOf = (network: NetworkName): string =>
 	`# Secret keys of the harness accounts on ${network}. Keep this file out of git and back it up.`
 
+// A line for an account outside `names` is kept as it is, unread.
 function parse(
 	text: string,
 	file: string,
 	header: string,
+	names: readonly AccountName[] = ACCOUNT_NAMES,
 ): { secrets: Map<AccountName, string>; others: string[] } {
-	const known = new Map(ACCOUNT_NAMES.map((name) => [variableOf(name), name]))
+	const known = new Map(names.map((name) => [variableOf(name), name]))
 	const secrets = new Map<AccountName, string>()
 	const owners = new Map<string, AccountName>()
 	const others: string[] = []
@@ -64,23 +66,30 @@ function parse(
 	return { secrets, others }
 }
 
-export function ensureKeys(network: NetworkName, dir: string): AccountKeys {
+export function ensureKeys(network: NetworkName, dir: string): AccountKeys
+export function ensureKeys<N extends AccountName>(
+	network: NetworkName,
+	dir: string,
+	names: readonly N[],
+): AccountKeys<N>
+export function ensureKeys(
+	network: NetworkName,
+	dir: string,
+	names: readonly AccountName[] = ACCOUNT_NAMES,
+): AccountKeys {
 	const file = keysFile(network, dir)
 	const header = headerOf(network)
 	const original = existsSync(file) ? readFileSync(file, "utf8") : undefined
-	const { secrets, others } = parse(original ?? "", file, header)
+	const { secrets, others } = parse(original ?? "", file, header, names)
 
-	const created = ACCOUNT_NAMES.filter((name) => !secrets.has(name))
+	const created = names.filter((name) => !secrets.has(name))
 	const secretOf = Object.fromEntries(
-		ACCOUNT_NAMES.map((name) => [
-			name,
-			secrets.get(name) ?? Keypair.random().secret(),
-		]),
+		names.map((name) => [name, secrets.get(name) ?? Keypair.random().secret()]),
 	) as Record<AccountName, string>
 
 	const content = `${[
 		header,
-		...ACCOUNT_NAMES.map((name) => `${variableOf(name)}=${secretOf[name]}`),
+		...names.map((name) => `${variableOf(name)}=${secretOf[name]}`),
 		...others,
 	].join("\n")}\n`
 	if (content !== original) {
@@ -93,21 +102,36 @@ export function ensureKeys(network: NetworkName, dir: string): AccountKeys {
 	chmodSync(file, 0o600)
 
 	const accounts = Object.fromEntries(
-		ACCOUNT_NAMES.map((name) => [name, Keypair.fromSecret(secretOf[name])]),
+		names.map((name) => [name, Keypair.fromSecret(secretOf[name])]),
 	) as Accounts
 	return { file, accounts, created }
 }
 
-export function readKeys(network: NetworkName, dir: string): Accounts {
+export function readKeys(network: NetworkName, dir: string): Accounts
+export function readKeys<N extends AccountName>(
+	network: NetworkName,
+	dir: string,
+	names: readonly N[],
+): Pick<Accounts, N>
+export function readKeys(
+	network: NetworkName,
+	dir: string,
+	names: readonly AccountName[] = ACCOUNT_NAMES,
+): Accounts {
 	const file = keysFile(network, dir)
 	if (!existsSync(file)) {
 		throw new Error(
 			`no key file at ${file}: the harness signs with the keys in it. Restore it from your backup, deploy again to create it, or rebuild it from the \`secret\` fields of an older record.`,
 		)
 	}
-	const { secrets } = parse(readFileSync(file, "utf8"), file, headerOf(network))
+	const { secrets } = parse(
+		readFileSync(file, "utf8"),
+		file,
+		headerOf(network),
+		names,
+	)
 	return Object.fromEntries(
-		ACCOUNT_NAMES.map((name) => {
+		names.map((name) => {
 			const secret = secrets.get(name)
 			if (secret === undefined) {
 				throw new Error(

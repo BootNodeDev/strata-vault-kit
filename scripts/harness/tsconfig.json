@@ -16,6 +16,8 @@
 	"include": [
 		"deploy.ts",
 		"deploy-feed.ts",
+		"handover.ts",
+		"onboard-wallets.ts",
 		"extend.ts",
 		"sep1.ts",
 		"keys.ts",

@@ -11,7 +11,7 @@ import { renderStellarToml } from "./lib/stellar-toml.js"
 
 async function main(): Promise<void> {
 	const operator = readOperatorValues(process.env)
-	const c = connect()
+	const c = connect("sep1")
 	const inputs = await readSep1Inputs(c)
 	const { toml, missing } = renderStellarToml(inputs, operator)
 

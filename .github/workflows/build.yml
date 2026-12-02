@@ -389,6 +389,10 @@ jobs:
         run: npm run test:wind-down -w scripts/harness
         env:
           HARNESS_NETWORK: local
+      - name: Hand a throwaway set over to an owner key on the local network
+        run: npm run test:handover -w scripts/harness
+        env:
+          HARNESS_NETWORK: local
       - name: Keep the harness report when it fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
