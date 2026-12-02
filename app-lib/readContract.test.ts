@@ -276,7 +276,7 @@ describe("readEpochRequests", () => {
 		})
 	})
 
-	it("maps an entry whose TTL has lapsed to archived, never as a decoded value", async () => {
+	it("maps an entry whose TTL has lapsed to archived, keeping the value the RPC serves", async () => {
 		getLedgerEntriesMock.mockResolvedValue({
 			entries: [entryFor(EPOCH_5_KEY_XDR, openEpochScVal, 50)],
 			latestLedger: 100,
@@ -284,11 +284,14 @@ describe("readEpochRequests", () => {
 
 		const result = await readEpochRequests(CONTRACT_ID, CONTROLLER, [5n])
 
-		expect(result.get(5n)?.epoch).toEqual({ kind: "archived" })
+		expect(result.get(5n)?.epoch).toEqual({
+			kind: "archived",
+			value: openEpoch,
+		})
 		expect(getHealthMock).not.toHaveBeenCalled()
 	})
 
-	it("maps epoch and request entries reporting a TTL of 0 to archived", async () => {
+	it("maps epoch and request entries reporting a TTL of 0 to archived, with their values", async () => {
 		getLedgerEntriesMock.mockResolvedValue({
 			entries: [
 				entryFor(EPOCH_5_KEY_XDR, openEpochScVal, 0),
@@ -301,9 +304,9 @@ describe("readEpochRequests", () => {
 		const result = await readEpochRequests(CONTRACT_ID, CONTROLLER, [5n])
 
 		expect(result.get(5n)).toEqual({
-			epoch: { kind: "archived" },
-			deposit: { kind: "archived" },
-			redeem: { kind: "archived" },
+			epoch: { kind: "archived", value: openEpoch },
+			deposit: { kind: "archived", value: depositRequest },
+			redeem: { kind: "archived", value: redeemRequest },
 		})
 	})
 
@@ -394,7 +397,7 @@ describe("readEpochs", () => {
 
 		const result = await readEpochs(CONTRACT_ID, [5n])
 
-		expect(result.get(5n)).toEqual({ kind: "archived" })
+		expect(result.get(5n)).toEqual({ kind: "archived", value: openEpoch })
 		expect(getHealthMock).not.toHaveBeenCalled()
 	})
 
@@ -406,7 +409,7 @@ describe("readEpochs", () => {
 
 		const result = await readEpochs(CONTRACT_ID, [5n])
 
-		expect(result.get(5n)).toEqual({ kind: "archived" })
+		expect(result.get(5n)).toEqual({ kind: "archived", value: openEpoch })
 	})
 
 	it("packs 201 epochs into two requests of 200 and 1", async () => {
@@ -997,7 +1000,10 @@ describe("readContractAdmin", () => {
 			latestLedger: 1_000,
 		})
 
-		expect(await readContractAdmin(CONTRACT_ID)).toEqual({ kind: "archived" })
+		expect(await readContractAdmin(CONTRACT_ID)).toEqual({
+			kind: "archived",
+			value: PENDING,
+		})
 		expect(getHealthMock).not.toHaveBeenCalled()
 	})
 

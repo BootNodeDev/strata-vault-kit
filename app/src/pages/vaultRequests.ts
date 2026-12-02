@@ -17,7 +17,6 @@ import {
 	NOT_ALLOWLISTED,
 } from "../components/vault/transactionCopy/investor"
 import {
-	type ArchivedRequest,
 	type InvestorRequest,
 	type RequestSide,
 	type UnreadableRequest,
@@ -50,7 +49,6 @@ export type RequestHandlers = {
 
 export type LoadedRequests = {
 	requests: InvestorRequest[]
-	archived: ArchivedRequest[]
 	unreadable: UnreadableRequest[]
 }
 
@@ -147,6 +145,19 @@ export function assignStage(
 	return hasValidPrice(request.sharePrice) ? "ready" : "blocked"
 }
 
+const archivedMarks = (
+	request: InvestorRequest,
+): Pick<RequestEntry, "state" | "tooltip"> | undefined =>
+	request.archived === true
+		? {
+				state: "Archived",
+				tooltip: {
+					label: "Why this request is archived",
+					text: "The network keeps this request's data in its archive. Your next action on it restores it.",
+				},
+			}
+		: undefined
+
 const baseEntry = (
 	request: InvestorRequest,
 	tokens: RequestTokens,
@@ -193,6 +204,7 @@ function waitingEntry(
 		outTone: "word",
 		state: request.epochStatus.tag,
 		tone: stageTone.waiting,
+		...archivedMarks(request),
 	}
 }
 
@@ -212,6 +224,7 @@ function readyEntry(
 		state: "Priced",
 		tone: stageTone.ready,
 		note: claimNote ?? readyNote(request.side),
+		...archivedMarks(request),
 	}
 }
 
@@ -273,24 +286,6 @@ function toPresentEntry(
 	return readyEntry(request, tokens, onClaim, outlook.claimNote)
 }
 
-function archivedEntry(request: ArchivedRequest): RequestEntry {
-	return {
-		id: `${request.side}-${request.epochId}`,
-		inLabel: sideLabel[request.side],
-		inAmount: "Unknown amount",
-		outLabel: "Owed to you",
-		outAmount: "Could not read",
-		outTone: "word",
-		state: "Expired",
-		tone: stageTone.blocked,
-		actions: [],
-		tooltip: {
-			label: "Why you cannot claim this yet",
-			text: "This request's record expired from storage and can no longer be read on chain.",
-		},
-	}
-}
-
 function unreadableEntry(request: UnreadableRequest): RequestEntry {
 	return {
 		id: `${request.side}-${request.epochId}`,
@@ -324,9 +319,6 @@ export function toRequestEntriesByStage(
 		entries[assignStage(request, outlook)].push(
 			toPresentEntry(request, tokens, outlook, handlers),
 		)
-	}
-	for (const request of loaded.archived) {
-		entries.blocked.push(archivedEntry(request))
 	}
 	for (const request of loaded.unreadable) {
 		entries.blocked.push(unreadableEntry(request))

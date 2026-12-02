@@ -1,9 +1,9 @@
 import {
 	type Amount,
-	type ContractRead,
 	type DepositRequest,
 	type EpochInfo,
 	type EpochRequestsRead,
+	type LedgerRead,
 	type Price,
 	type RedeemRequest,
 	networkPassphrase,
@@ -71,31 +71,32 @@ const fulfilledEpoch: EpochInfo = {
 	priceable_at: 1_700_003_600n,
 }
 
-const depositPresent: ContractRead<DepositRequest | null> = {
+const depositPresent: LedgerRead<DepositRequest> = {
 	kind: "value",
 	value: { amount: 100_0000000n, claimed: false },
 }
-const depositClaimed: ContractRead<DepositRequest | null> = {
+const depositClaimed: LedgerRead<DepositRequest> = {
 	kind: "value",
 	value: { amount: 100_0000000n, claimed: true },
 }
-const depositAbsent: ContractRead<DepositRequest | null> = {
+const depositAbsent: LedgerRead<DepositRequest> = {
 	kind: "value",
 	value: null,
 }
-const depositUnreadable: ContractRead<DepositRequest | null> = {
+const depositUnreadable: LedgerRead<DepositRequest> = {
 	kind: "unreadable",
 }
-const depositArchived: ContractRead<DepositRequest | null> = {
+const depositArchived: LedgerRead<DepositRequest> = {
 	kind: "archived",
+	value: { amount: 100_0000000n, claimed: false },
 }
 
-const redeemPresent: ContractRead<RedeemRequest | null> = {
+const redeemPresent: LedgerRead<RedeemRequest> = {
 	kind: "value",
 	value: { shares: 20_0000000n, claimed: false },
 }
 
-const redeemAbsent: ContractRead<RedeemRequest | null> = {
+const redeemAbsent: LedgerRead<RedeemRequest> = {
 	kind: "value",
 	value: null,
 }
@@ -168,16 +169,21 @@ describe("classifyRequest", () => {
 		})
 	})
 
-	it("classifies an archived entry distinctly from both absence and failure", () => {
+	it("classifies an archived entry as a request, with its amount, marked archived", () => {
 		expect(
 			classifyRequest(depositArchived, "deposit", 2n, pendingEpoch),
 		).toEqual({
-			kind: "archived",
+			kind: "present",
 			request: {
 				epochId: 2n,
 				side: "deposit",
 				epochStatus: pendingEpoch.status,
 				sharePrice: pendingEpoch.share_price as Price,
+				amount: 100_0000000n as Amount,
+				claimed: false,
+				priceableAt: pendingEpoch.priceable_at,
+				closedAt: pendingEpoch.closed_at,
+				archived: true,
 			},
 		})
 	})
@@ -264,7 +270,6 @@ describe("fetchInvestorRequests", () => {
 					closedAt: fulfilledEpoch.closed_at,
 				},
 			],
-			archived: [],
 			unreadable: [],
 		})
 		expect(readEpochRequestsMock).toHaveBeenCalledWith(
@@ -274,16 +279,19 @@ describe("fetchInvestorRequests", () => {
 		)
 	})
 
-	it("collects an archived entry separately, never as absent or merged into requests", async () => {
+	it("an archived epoch entry does not hide the investor's other request", async () => {
 		vaultMock.current_epoch.mockResolvedValue({ result: 1n })
 		readEpochRequestsMock.mockResolvedValue(
 			new Map<bigint, EpochRequestsRead>([
 				[
 					1n,
 					{
-						epoch: { kind: "value", value: openEpoch },
-						deposit: depositArchived,
-						redeem: redeemAbsent,
+						epoch: { kind: "archived", value: pendingEpoch },
+						deposit: {
+							kind: "archived",
+							value: { amount: 40_0000000n, claimed: false },
+						},
+						redeem: redeemPresent,
 					},
 				],
 			]),
@@ -293,13 +301,27 @@ describe("fetchInvestorRequests", () => {
 
 		expect(result).toEqual({
 			status: "loaded",
-			requests: [],
-			archived: [
+			requests: [
 				{
 					epochId: 1n,
 					side: "deposit",
-					epochStatus: openEpoch.status,
-					sharePrice: openEpoch.share_price as Price,
+					epochStatus: pendingEpoch.status,
+					sharePrice: pendingEpoch.share_price as Price,
+					amount: 40_0000000n as Amount,
+					claimed: false,
+					priceableAt: pendingEpoch.priceable_at,
+					closedAt: pendingEpoch.closed_at,
+					archived: true,
+				},
+				{
+					epochId: 1n,
+					side: "redeem",
+					epochStatus: pendingEpoch.status,
+					sharePrice: pendingEpoch.share_price as Price,
+					amount: 20_0000000n as Amount,
+					claimed: false,
+					priceableAt: pendingEpoch.priceable_at,
+					closedAt: pendingEpoch.closed_at,
 				},
 			],
 			unreadable: [],
@@ -348,7 +370,6 @@ describe("fetchInvestorRequests", () => {
 					closedAt: pendingEpoch.closed_at,
 				},
 			],
-			archived: [],
 			unreadable: [
 				{ epochId: 1n, side: "deposit" },
 				{ epochId: 1n, side: "redeem" },
@@ -363,7 +384,7 @@ describe("fetchInvestorRequests", () => {
 				[
 					1n,
 					{
-						epoch: { kind: "archived" },
+						epoch: { kind: "archived", value: pendingEpoch },
 						deposit: depositAbsent,
 						redeem: redeemAbsent,
 					},
@@ -398,7 +419,6 @@ describe("fetchInvestorRequests", () => {
 					closedAt: pendingEpoch.closed_at,
 				},
 			],
-			archived: [],
 			unreadable: [],
 		})
 	})
@@ -410,7 +430,7 @@ describe("fetchInvestorRequests", () => {
 				[
 					1n,
 					{
-						epoch: { kind: "archived" },
+						epoch: { kind: "archived", value: openEpoch },
 						deposit: depositAbsent,
 						redeem: redeemAbsent,
 					},
@@ -423,7 +443,6 @@ describe("fetchInvestorRequests", () => {
 		expect(result).toEqual({
 			status: "loaded",
 			requests: [],
-			archived: [],
 			unreadable: [],
 		})
 	})
@@ -462,7 +481,6 @@ describe("fetchInvestorRequests", () => {
 					closedAt: openEpoch.closed_at,
 				},
 			],
-			archived: [],
 			unreadable: [{ epochId: 1n, side: "deposit" }],
 		})
 	})
@@ -518,7 +536,6 @@ describe("fetchInvestorRequests", () => {
 					closedAt: pendingEpoch.closed_at,
 				},
 			],
-			archived: [],
 			unreadable: [],
 		})
 	})
@@ -565,7 +582,6 @@ describe("fetchInvestorRequests", () => {
 					closedAt: openEpoch.closed_at,
 				},
 			],
-			archived: [],
 			unreadable: [
 				{ epochId: 1n, side: "deposit" },
 				{ epochId: 1n, side: "redeem" },
@@ -613,7 +629,6 @@ describe("fetchInvestorRequests", () => {
 					closedAt: openEpoch.closed_at,
 				},
 			],
-			archived: [],
 			unreadable: [],
 		})
 	})
@@ -683,7 +698,6 @@ describe("useInvestorRequests", () => {
 			expect(result.current.requests).toEqual({
 				status: "loaded",
 				requests: [],
-				archived: [],
 				unreadable: [],
 			})
 		})
@@ -704,7 +718,6 @@ describe("useInvestorRequests", () => {
 		expect(result.current.requests).toEqual({
 			status: "loaded",
 			requests: [],
-			archived: [],
 			unreadable: [],
 		})
 	})

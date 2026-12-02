@@ -19,6 +19,12 @@ export type ContractRead<T> =
 	| { kind: "archived" }
 	| { kind: "unreadable" }
 
+// The RPC serves an archived entry with its value; an entry it omits does not exist.
+export type LedgerRead<T> =
+	| { kind: "value"; value: T | null }
+	| { kind: "archived"; value: T }
+	| { kind: "unreadable" }
+
 const CONTRACT_ERROR = /Error\(Contract, #(\d+)\)/
 
 export function parseContractError(
@@ -149,18 +155,17 @@ function decodeLedgerEntry<T>(
 	key: xdr.LedgerKey,
 	decode: (val: xdr.ScVal) => T,
 	untrackedTtlIsLive = false,
-): ContractRead<T | null> {
+): LedgerRead<T> {
 	if (!chunkResult.ok) return { kind: "unreadable" }
 	const entry = chunkResult.byKey.get(key.toXDR("base64"))
 	if (entry === undefined) return { kind: "value", value: null }
 	const liveUntil = entry.liveUntilLedgerSeq ?? 0
-	if (
+	const archived =
 		liveUntil < chunkResult.latestLedger &&
 		!(untrackedTtlIsLive && liveUntil === 0)
-	)
-		return { kind: "archived" }
 	try {
-		return { kind: "value", value: decode(entry.val.contractData().val()) }
+		const value = decode(entry.val.contractData().val())
+		return archived ? { kind: "archived", value } : { kind: "value", value }
 	} catch {
 		return { kind: "unreadable" }
 	}
@@ -179,9 +184,9 @@ const decodeEpochInfo = (val: xdr.ScVal): EpochInfo => {
 }
 
 export type EpochRequestsRead = {
-	epoch: ContractRead<EpochInfo | null>
-	deposit: ContractRead<DepositRequest | null>
-	redeem: ContractRead<RedeemRequest | null>
+	epoch: LedgerRead<EpochInfo>
+	deposit: LedgerRead<DepositRequest>
+	redeem: LedgerRead<RedeemRequest>
 }
 
 export async function readEpochRequests(
@@ -231,8 +236,8 @@ export async function readEpochRequests(
 export async function readEpochs(
 	contractId: string,
 	epochIds: bigint[],
-): Promise<Map<bigint, ContractRead<EpochInfo | null>>> {
-	const results = new Map<bigint, ContractRead<EpochInfo | null>>()
+): Promise<Map<bigint, LedgerRead<EpochInfo>>> {
+	const results = new Map<bigint, LedgerRead<EpochInfo>>()
 	if (epochIds.length === 0) return results
 
 	const contract = Address.fromString(contractId).toScAddress()
@@ -397,7 +402,7 @@ const decodeInstanceAdmin = (val: xdr.ScVal): string | null => {
 
 export async function readContractAdmin(
 	contractId: string,
-): Promise<ContractRead<string | null>> {
+): Promise<LedgerRead<string | null>> {
 	try {
 		const key = contractInstanceKey(contractId)
 		return decodeLedgerEntry(
