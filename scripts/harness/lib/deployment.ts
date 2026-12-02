@@ -1,5 +1,6 @@
 import {
 	existsSync,
+	mkdirSync,
 	readFileSync,
 	renameSync,
 	rmSync,
@@ -10,7 +11,7 @@ import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { ACCOUNT_NAMES, type AccountName, type Accounts } from "./accounts.js"
-import { type NetworkName } from "./network.js"
+import { networkNamed, type NetworkName } from "./network.js"
 
 export const CONTRACT_NAMES = [
 	"compliance",
@@ -49,10 +50,13 @@ export interface Deployment {
 	// whole, but its own when `withFeed` adds a feed to an older set.
 	feedCommit: string
 	feedUncommittedChanges: boolean
+	// The latest ledger before the deploy's first transaction.
+	startLedger: number
 	ledger: number
 	asset: { code: string; issuer: string; contract: string }
 	contracts: Record<ContractName, string>
 	wasmHashes: Record<WasmName, string>
+	wasmBytes: Record<WasmName, number>
 	accounts: Record<AccountName, { public: string }>
 }
 
@@ -60,7 +64,7 @@ export interface Deployment {
 export function withFeed(
 	record: Deployment,
 	feed: string,
-	wasmHash: string,
+	wasm: { hash: string; bytes: number },
 	source: { commit: string; uncommittedChanges: boolean },
 ): Deployment {
 	if (record.contracts.sep40_feed !== undefined) {
@@ -69,7 +73,8 @@ export function withFeed(
 	return {
 		...record,
 		contracts: { ...record.contracts, sep40_feed: feed },
-		wasmHashes: { ...record.wasmHashes, sep40_feed: wasmHash },
+		wasmHashes: { ...record.wasmHashes, sep40_feed: wasm.hash },
+		wasmBytes: { ...record.wasmBytes, sep40_feed: wasm.bytes },
 		feedCommit: source.commit,
 		feedUncommittedChanges: source.uncommittedChanges,
 	}
@@ -177,6 +182,122 @@ export function syncEnvironmentsStaging(record: Deployment): void {
 	writeFileSync(envPath, replaceStagingContracts(content, record))
 }
 
+export interface ShippedCode {
+	wasmSha256: string
+	wasmBytes: number
+}
+
+export interface DeploymentManifest {
+	environment: string
+	networkPassphrase: string
+	commit: string
+	startLedger: number
+	contracts: Record<ContractName, { id: string } & ShippedCode>
+	code: Record<UploadedName, ShippedCode>
+	asset: { id: string }
+}
+
+// The manifest names one commit for a whole set, and that commit must rebuild
+// it, so a deploy beyond the local network starts from a clean checkout.
+export function refuseUnreproducibleSource(
+	network: NetworkName,
+	source: { commit: string; uncommittedChanges: boolean },
+	setCommit: string | undefined,
+): void {
+	if (network === "local") return
+	if (typeof setCommit !== "string" || setCommit === "") {
+		throw new Error(
+			"the set's record has no commit: the set predates recorded commits, so no manifest can name the code it runs. Redeploy the whole set with `npm run deploy`.",
+		)
+	}
+	if (source.uncommittedChanges) {
+		throw new Error(
+			`the checkout has uncommitted changes, so its commit cannot rebuild what this ${network} deploy would ship. Commit or stash them, rebuild the contracts, and deploy again.`,
+		)
+	}
+	if (source.commit !== setCommit) {
+		throw new Error(
+			`the set was deployed from ${setCommit}, but the checkout is at ${source.commit}. Its manifest names one commit for the whole set: check out ${setCommit}, rebuild, and deploy again.`,
+		)
+	}
+}
+
+// A record from an older harness can lack fields its type declares.
+function missingFields(record: Deployment): string[] {
+	const loose = record as unknown as {
+		startLedger?: unknown
+		asset?: { contract?: unknown }
+		contracts?: Partial<Record<string, unknown>>
+		wasmHashes?: Partial<Record<string, unknown>>
+		wasmBytes?: Partial<Record<string, unknown>>
+	}
+	const text = (value: unknown): boolean =>
+		typeof value === "string" && value !== ""
+	return [
+		...(Number.isInteger(loose.startLedger) ? [] : ["startLedger"]),
+		...(text(loose.asset?.contract) ? [] : ["asset.contract"]),
+		...CONTRACT_NAMES.filter((name) => !text(loose.contracts?.[name])).map(
+			(name) => `contracts.${name}`,
+		),
+		...WASM_NAMES.filter((name) => !text(loose.wasmHashes?.[name])).map(
+			(name) => `wasmHashes.${name}`,
+		),
+		...WASM_NAMES.filter(
+			(name) => !Number.isInteger(loose.wasmBytes?.[name]),
+		).map((name) => `wasmBytes.${name}`),
+	]
+}
+
+function manifestOf(record: Deployment): DeploymentManifest {
+	if (record.uncommittedChanges || record.feedUncommittedChanges) {
+		throw new Error(
+			"no manifest written: the deploy ran with uncommitted changes, so its commit cannot rebuild its Wasm",
+		)
+	}
+	if (record.feedCommit !== record.commit) {
+		throw new Error(
+			`no manifest written: sep40_feed was built at ${record.feedCommit} and the rest at ${record.commit}, but a manifest names one commit`,
+		)
+	}
+	const missing = missingFields(record)
+	if (missing.length > 0) {
+		throw new Error(
+			`no manifest written: the deploy record has no ${missing.join(", ")}`,
+		)
+	}
+	const shipped = (name: WasmName): ShippedCode => ({
+		wasmSha256: record.wasmHashes[name],
+		wasmBytes: record.wasmBytes[name],
+	})
+	return {
+		environment: "staging",
+		networkPassphrase: networkNamed(record.network).passphrase,
+		commit: record.commit,
+		startLedger: record.startLedger,
+		contracts: Object.fromEntries(
+			CONTRACT_NAMES.map((name) => [
+				name,
+				{ id: record.contracts[name], ...shipped(name) },
+			]),
+		) as DeploymentManifest["contracts"],
+		code: Object.fromEntries(
+			UPLOADED_NAMES.map((name) => [name, shipped(name)]),
+		) as DeploymentManifest["code"],
+		asset: { id: record.asset.contract },
+	}
+}
+
+// Committed beside [staging.contracts], so the app's clients can be checked
+// against the code this deploy shipped.
+export function writeManifest(record: Deployment, root = REPO_ROOT): void {
+	if (record.network !== "testnet") return
+	const manifest = manifestOf(record)
+	const file = join(root, "deployments", `${manifest.environment}.json`)
+	mkdirSync(dirname(file), { recursive: true })
+	// Tabs, as prettier formats the committed file.
+	writeFileSync(file, `${JSON.stringify(manifest, null, "\t")}\n`)
+}
+
 function recordedTime(file: string): unknown {
 	try {
 		const record = JSON.parse(readFileSync(file, "utf8")) as {
@@ -214,6 +335,8 @@ export function saveDeployment(
 	const kept = keepPrevious(file)
 	writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`)
 	if (record.network === "testnet") {
+		// First, so a refused manifest leaves every committed file as it was.
+		writeManifest(record)
 		syncEnvironmentsStaging(record)
 		syncReadmeAddresses(record)
 	}

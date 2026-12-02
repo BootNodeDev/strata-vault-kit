@@ -19,11 +19,13 @@ import {
 	incompleteFile,
 	publicKeysOf,
 	refuseIncomplete,
+	refuseUnreproducibleSource,
 	renderAddressesTable,
 	replaceStagingContracts,
 	saveDeployment,
 	withFeed,
 	writeIncomplete,
+	writeManifest,
 	type Deployment,
 	type IncompleteDeployment,
 } from "./deployment.js"
@@ -45,6 +47,7 @@ const record = (deployedAt: string): Deployment => ({
 	uncommittedChanges: false,
 	feedCommit: "0123456789abcdef0123456789abcdef01234567",
 	feedUncommittedChanges: false,
+	startLedger: 1,
 	ledger: 1,
 	asset: { code: "USDC", issuer: "G", contract: "C" },
 	contracts: {
@@ -70,6 +73,18 @@ const record = (deployedAt: string): Deployment => ({
 		claim_issuer: "H9",
 		investor_identity: "H10",
 	},
+	wasmBytes: {
+		compliance: 1,
+		identity_verifier: 2,
+		share_token: 3,
+		nav_oracle: 4,
+		async_vault: 5,
+		sep40_feed: 6,
+		claim_topics: 7,
+		identity_registry: 8,
+		claim_issuer: 9,
+		investor_identity: 10,
+	},
 	accounts: {} as Deployment["accounts"],
 })
 
@@ -77,10 +92,12 @@ const beforeFeed = (deployedAt: string): Deployment => {
 	const full = record(deployedAt)
 	const { sep40_feed: _feed, ...contracts } = full.contracts
 	const { sep40_feed: _hash, ...wasmHashes } = full.wasmHashes
+	const { sep40_feed: _bytes, ...wasmBytes } = full.wasmBytes
 	return {
 		...full,
 		contracts: contracts as Deployment["contracts"],
 		wasmHashes: wasmHashes as Deployment["wasmHashes"],
+		wasmBytes: wasmBytes as Deployment["wasmBytes"],
 	}
 }
 
@@ -141,6 +158,132 @@ describe("saveDeployment", () => {
 			expect(readFileSync(kept ?? "", "utf8")).toBe(content)
 		},
 	)
+})
+
+describe("writeManifest", () => {
+	const testnet = (): Deployment => ({
+		...record("2026-11-30T12:00:00.000Z"),
+		network: "testnet",
+		startLedger: 100,
+		ledger: 140,
+	})
+
+	const manifestIn = (root: string): unknown =>
+		JSON.parse(readFileSync(join(root, "deployments", "staging.json"), "utf8"))
+
+	it("a deploy writes the manifest with every contract's id and hash", () => {
+		writeManifest(testnet(), dir)
+
+		expect(manifestIn(dir)).toEqual({
+			environment: "staging",
+			networkPassphrase: "Test SDF Network ; September 2015",
+			commit: "0123456789abcdef0123456789abcdef01234567",
+			startLedger: 100,
+			contracts: {
+				compliance: { id: "C1", wasmSha256: "H1", wasmBytes: 1 },
+				claim_topics: { id: "C7", wasmSha256: "H7", wasmBytes: 7 },
+				identity_registry: { id: "C8", wasmSha256: "H8", wasmBytes: 8 },
+				identity_verifier: { id: "C2", wasmSha256: "H2", wasmBytes: 2 },
+				claim_issuer: { id: "C9", wasmSha256: "H9", wasmBytes: 9 },
+				share_token: { id: "C3", wasmSha256: "H3", wasmBytes: 3 },
+				nav_oracle: { id: "C4", wasmSha256: "H4", wasmBytes: 4 },
+				async_vault: { id: "C5", wasmSha256: "H5", wasmBytes: 5 },
+				sep40_feed: { id: "C6", wasmSha256: "H6", wasmBytes: 6 },
+			},
+			code: { investor_identity: { wasmSha256: "H10", wasmBytes: 10 } },
+			asset: { id: "C" },
+		})
+	})
+
+	it("the manifest records the ledger the deploy started at", () => {
+		writeManifest(testnet(), dir)
+
+		expect(manifestIn(dir)).toMatchObject({ startLedger: 100 })
+	})
+
+	it("writes none for a local deploy, whose ids environments.toml does not keep", () => {
+		writeManifest(record("2026-11-30T12:00:00.000Z"), dir)
+
+		expect(readdirSync(dir)).toEqual([])
+	})
+
+	it("refuses a record deployed with uncommitted changes", () => {
+		const dirty = { ...testnet(), uncommittedChanges: true }
+
+		expect(() => writeManifest(dirty, dir)).toThrow(/uncommitted changes/)
+		expect(readdirSync(dir)).toEqual([])
+	})
+
+	it("refuses a record whose feed was built at another commit", () => {
+		const mixed = {
+			...testnet(),
+			feedCommit: "fedcba9876543210fedcba9876543210fedcba9",
+		}
+
+		expect(() => writeManifest(mixed, dir)).toThrow(
+			/sep40_feed was built at fedcba98.* names one commit/,
+		)
+		expect(readdirSync(dir)).toEqual([])
+	})
+
+	it("refuses an older record without the start ledger or a Wasm size", () => {
+		const { startLedger: _start, ...older } = testnet()
+		const { sep40_feed: _bytes, ...wasmBytes } = older.wasmBytes
+
+		expect(() =>
+			writeManifest({ ...older, wasmBytes } as unknown as Deployment, dir),
+		).toThrow("the deploy record has no startLedger, wasmBytes.sep40_feed")
+		expect(readdirSync(dir)).toEqual([])
+	})
+})
+
+describe("refuseUnreproducibleSource", () => {
+	const clean = {
+		commit: "0123456789abcdef0123456789abcdef01234567",
+		uncommittedChanges: false,
+	}
+
+	it("refuses a testnet deploy from a checkout with uncommitted changes", () => {
+		expect(() =>
+			refuseUnreproducibleSource(
+				"testnet",
+				{ ...clean, uncommittedChanges: true },
+				clean.commit,
+			),
+		).toThrow(/uncommitted changes, so its commit cannot rebuild/)
+	})
+
+	it("lets a local deploy run from one", () => {
+		expect(() =>
+			refuseUnreproducibleSource(
+				"local",
+				{ ...clean, uncommittedChanges: true },
+				clean.commit,
+			),
+		).not.toThrow()
+	})
+
+	it("refuses a feed for a set whose record has no commit", () => {
+		expect(() =>
+			refuseUnreproducibleSource("testnet", clean, undefined),
+		).toThrow(/predates recorded commits.*Redeploy the whole set/)
+	})
+
+	it("refuses a feed built at another commit than its set's", () => {
+		expect(() =>
+			refuseUnreproducibleSource(
+				"testnet",
+				clean,
+				"fedcba9876543210fedcba9876543210fedcba9",
+			),
+		).toThrow(/deployed from fedcba98.*checkout is at 01234567/)
+	})
+
+	it("lets a clean testnet deploy run", () => {
+		expect(() =>
+			refuseUnreproducibleSource("testnet", clean, clean.commit),
+		).not.toThrow()
+	})
 })
 
 const progress = (): IncompleteDeployment => ({
@@ -207,13 +350,19 @@ describe("publicKeysOf", () => {
 const at = "2026-11-04T00:00:00.000Z"
 
 describe("withFeed", () => {
-	it("adds the feed, its Wasm hash and its own source commit to a set deployed before the feed", () => {
-		const added = withFeed(beforeFeed(at), "C70", "H70", {
-			commit: "fedcba9876543210fedcba9876543210fedcba9",
-			uncommittedChanges: true,
-		})
+	it("adds the feed, its Wasm hash and size and its own source commit to a set deployed before the feed", () => {
+		const added = withFeed(
+			beforeFeed(at),
+			"C70",
+			{ hash: "H70", bytes: 70 },
+			{
+				commit: "fedcba9876543210fedcba9876543210fedcba9",
+				uncommittedChanges: true,
+			},
+		)
 		expect(added.contracts.sep40_feed).toBe("C70")
 		expect(added.wasmHashes.sep40_feed).toBe("H70")
+		expect(added.wasmBytes.sep40_feed).toBe(70)
 		expect(added.contracts.async_vault).toBe("C5")
 		expect(added.feedCommit).toBe("fedcba9876543210fedcba9876543210fedcba9")
 		expect(added.feedUncommittedChanges).toBe(true)
@@ -222,10 +371,15 @@ describe("withFeed", () => {
 
 	it("refuses a set that already has a feed", () => {
 		expect(() =>
-			withFeed(record(at), "C70", "H70", {
-				commit: "fedcba9876543210fedcba9876543210fedcba9",
-				uncommittedChanges: false,
-			}),
+			withFeed(
+				record(at),
+				"C70",
+				{ hash: "H70", bytes: 70 },
+				{
+					commit: "fedcba9876543210fedcba9876543210fedcba9",
+					uncommittedChanges: false,
+				},
+			),
 		).toThrow(/already has a sep40_feed/)
 	})
 })

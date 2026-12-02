@@ -31,11 +31,16 @@ npm run test:unit
 CI runs these in the `js` job through the root `npm run test`.
 
 `npm run deploy:feed` adds a SEP-40 feed to a set deployed before the feed
-existed. It reads every other contract already in the record and deploys only
-the feed, bound to that record's vault; it writes the updated record and, on
-testnet, `environments.toml` and the README addresses table, the same as
-`npm run deploy` does. `npm run extend` covers the feed like any other
-contract in the record: it needs no changes once the feed is in it.
+existed. A set deployed by the current harness already has its feed, and
+`deploy:feed` refuses it. It reads every other contract already in the record
+and deploys only the feed, bound to that record's vault, then writes the
+updated record. On testnet it checks first and deploys nothing unless the
+checkout has no uncommitted changes and is at the commit the set was deployed
+from. A testnet set whose record has no commit is too old for it: redeploy the
+whole set with `npm run deploy`. When it runs on testnet, it also updates
+`environments.toml`, `deployments/staging.json` and the README addresses
+table. `npm run extend` covers the feed like any other contract in the record:
+it needs no changes once the feed is in it.
 
 ```sh
 # Run test suites
@@ -154,14 +159,29 @@ A deploy that stops after creating a contract leaves
 deploy stops and names it; move or delete it to deploy a new set. The last
 complete record is left alone.
 
+A testnet deploy also writes `deployments/staging.json` at the repository
+root. Commit it with `environments.toml`. It holds the commit, the ledger the
+deploy started at, each contract's ID with the SHA-256 and size of its Wasm,
+and the asset's ID. A deploy beyond the local network refuses to start from a
+checkout with uncommitted changes, because that commit could not rebuild its
+Wasm.
+
+Before it writes any client, `scripts/generate-clients.mjs` hashes the Wasm
+each ID runs on the network. When a hash differs from this file, it stops and
+names the contract and both hashes. When an ID is not in the file, runs no
+Wasm, or is not the recorded asset, it stops and names the contract and the
+ID.
+
 ### Checking a deployment against the source
 
 The record keeps `commit`, the commit checked out when the deploy ran, and
 `wasmHashes`, the SHA-256 of each Wasm file it deployed. The deploy does not
 rebuild, so build right before you deploy. With `uncommittedChanges: true`,
-the commit alone cannot reproduce the build. A feed added later with
-`npm run deploy:feed` was built at its own commit: rebuild `sep40_feed` at
-`feedCommit` (and check `feedUncommittedChanges` the same way).
+the commit alone cannot reproduce the build. On the local network, a feed
+added later with `npm run deploy:feed` can be built at its own commit: rebuild
+`sep40_feed` at `feedCommit` (and check `feedUncommittedChanges` the same
+way). On testnet, `deploy:feed` runs only at the set's commit, so `feedCommit`
+equals `commit`.
 
 Rebuild and compare on the same operating system and CPU as the deploy:
 

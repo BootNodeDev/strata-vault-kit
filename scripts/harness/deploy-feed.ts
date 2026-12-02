@@ -1,11 +1,16 @@
-import { existsSync } from "node:fs"
+import { existsSync, statSync } from "node:fs"
 import { basename } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { verifyFeed, wasmOf } from "./deploy.js"
 import { deployContract } from "./lib/cli.js"
 import { connect } from "./lib/clients.js"
-import { REPO_ROOT, saveDeployment, withFeed } from "./lib/deployment.js"
+import {
+	refuseUnreproducibleSource,
+	REPO_ROOT,
+	saveDeployment,
+	withFeed,
+} from "./lib/deployment.js"
 import { sourceCommit, wasmHash } from "./lib/provenance.js"
 
 // Adds a feed to a vault set deployed before the feed existed. It reads every
@@ -21,6 +26,8 @@ async function main(): Promise<void> {
 	if (c.deployment.contracts.sep40_feed !== undefined) {
 		throw new Error("the deployment already has a sep40_feed")
 	}
+	const source = sourceCommit(REPO_ROOT)
+	refuseUnreproducibleSource(c.net.name, source, c.deployment.commit)
 	console.log(`deploying the feed to ${c.net.name} (${c.net.rpcUrl})`)
 
 	const id = await deployContract(c.net, feedWasm, c.keys.deployer, {
@@ -31,8 +38,8 @@ async function main(): Promise<void> {
 	const record = withFeed(
 		c.deployment,
 		id,
-		wasmHash(feedWasm),
-		sourceCommit(REPO_ROOT),
+		{ hash: wasmHash(feedWasm), bytes: statSync(feedWasm).size },
+		source,
 	)
 	console.log(
 		`feed built at ${record.feedCommit}${record.feedUncommittedChanges ? " with uncommitted changes" : ""}`,
@@ -45,7 +52,7 @@ async function main(): Promise<void> {
 	console.log(`wrote deployed.${c.net.name}.json`)
 	if (c.net.name === "testnet") {
 		console.log(
-			"updated environments.toml [staging.contracts] and the README addresses: commit both, or the app keeps building against the previous contracts",
+			"updated environments.toml [staging.contracts], deployments/staging.json and the README addresses: commit all three, or the app keeps building against the previous contracts",
 		)
 	}
 }

@@ -92,7 +92,12 @@ apply as the corresponding code lands here.
   `scripts/generate-clients.mjs`, which reads the contract ids and RPC URL of
   `ADDRESSES_ENV` (default `staging`) from `environments.toml` and writes
   `app-lib/clients/<contract>/` from each contract's on-chain spec, with Node
-  alone. `development` declares no ids: there the script resolves each
+  alone. Before it writes any client, it checks each contract's on-chain Wasm
+  against the SHA-256 that `deployments/<environment>.json` records for that
+  id, and stops on the first that differs or is missing. A testnet deploy
+  writes `deployments/staging.json`; commit it with the ids. The asset, a
+  Stellar Asset Contract, has no Wasm: only its id is checked. `development`
+  has no such file: there the script checks nothing and resolves each
   `[development.contracts.<name>]` block plus an alias named `asset` through
   `stellar contract alias show`, so CI builds the app against the contracts
   the branch just deployed. The scaffold registers the block aliases when it

@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs"
 import { basename, join } from "node:path"
 
 const crateNames = (dir) =>
@@ -55,4 +62,66 @@ export const writeClient = (dir, files) => {
 	for (const [path, content] of Object.entries(sources)) {
 		writeFileSync(join(dir, path), content)
 	}
+}
+
+const manifestPath = (environment) => `deployments/${environment}.json`
+
+// `development` runs the contracts a local deploy built from this checkout,
+// so it has nothing to check against. Every other environment needs one.
+export const manifestFor = (root, environment) => {
+	if (environment === "development") return undefined
+	const path = manifestPath(environment)
+	if (!existsSync(join(root, path))) {
+		throw new Error(
+			`${path} is missing. The clients for [${environment}.contracts] are checked against the manifest the harness deploy writes there; commit it with the ids.`,
+		)
+	}
+	return JSON.parse(readFileSync(join(root, path), "utf8"))
+}
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex")
+
+const checkShippedCode = (deployed, manifest) => {
+	const path = manifestPath(manifest.environment)
+	for (const { name, id, wasm } of deployed) {
+		if (name === "asset") {
+			if (manifest.asset?.id !== id) {
+				throw new Error(
+					`asset is ${id}, but ${path} records ${manifest.asset?.id}. No client was written.`,
+				)
+			}
+			// A Stellar Asset Contract runs code built into the network.
+			if (wasm === undefined) continue
+		}
+		if (wasm === undefined) {
+			throw new Error(
+				`${name} at ${id} runs no Wasm: it is a Stellar Asset Contract, which only asset may be. No client was written.`,
+			)
+		}
+		const shipped = manifest.contracts[name]
+		if (shipped?.id !== id) {
+			throw new Error(
+				`${name} at ${id} is not in ${path}, so nothing records the code it should run. No client was written.`,
+			)
+		}
+		const actual = sha256(wasm)
+		if (actual !== shipped.wasmSha256) {
+			throw new Error(
+				`${name} at ${id} runs Wasm ${actual}, but ${path} records ${shipped.wasmSha256}. No client was written.`,
+			)
+		}
+	}
+}
+
+// Checks every contract before generating any client, so a mismatch leaves
+// the clients as they were.
+export const writeCheckedClients = async (
+	dir,
+	deployed,
+	manifest,
+	generate,
+) => {
+	if (manifest !== undefined) checkShippedCode(deployed, manifest)
+	const generated = await Promise.all(deployed.map(generate))
+	deployed.forEach(({ name }, i) => writeClient(join(dir, name), generated[i]))
 }
