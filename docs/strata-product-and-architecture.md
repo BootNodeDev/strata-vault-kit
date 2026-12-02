@@ -146,9 +146,9 @@ For the exhaustive access control matrix, dual `manager` role distinction, and e
 
 1. **Configured, not built.** Each operator deploys an independent instance: no
    factory, no shared state. A deployment is defined by its configuration and
-   five authorities (native Stellar accounts, each meant to be a multisig). Everything an operator
-   brands or configures lives outside the trust boundary; everything inside it
-   is the same code for every adopter.
+   five authorities (native Stellar accounts, each meant to be a multisig).
+   Everything an operator brands or configures lives outside the trust
+   boundary; everything inside it is the same code for every adopter.
 
 2. **Built on OpenZeppelin, differentiated above it.** The share token is OZ's
    SEP-41 token with the SEP-57 RWA extensions (freeze, forced transfer,
@@ -1121,21 +1121,22 @@ that the share token's `compliance` role has a second, cold holder, no
 bootstrap key keeps any role, the configuration matches the request, and the
 deposit asset's auth flags are checked and reported.
 
-On mainnet the scripts check that target. They set no threshold and read no
-account's signers. The deploy reads the deposit asset
-issuer's auth flags and reports what each allows; it refuses on no flag, and
-the decision stays with whoever deploys. It refuses a role, an owner or a
-leftover address that is one of its setup keys, checks that the vault holds
-the share token's `manager` role and that the token's `compliance` role has
-two holders, and leaves every setup open. The hand-over then compares every
-role holder and setting on chain with the configuration, and stops on any
-difference, a setup key left in a role included. Once the owner has closed
-each setup, it checks that every wiring flag of the vault's `health()` is
-true, compares again, and merges both setup accounts away. On the local
-network and testnet the deploy closes every setup itself and makes the same
-checks of the `manager` role, the two `compliance` holders and `health()`;
-there the keys it holds are the authorities, so those deployments are for
-testing.
+On mainnet the scripts check most of that target. The deploy checks that the
+token's `compliance` role has two holders, and the hand-over that they are the
+two addresses the configuration names, but not that the second is kept cold,
+which no script can see. The scripts set no threshold and read no account's
+signers. The deploy reads the deposit asset issuer's auth flags and reports
+what each allows; it refuses on no flag, and the decision stays with whoever
+deploys. It refuses a role, an owner or a leftover address that is one of its
+setup keys, checks that the vault holds the share token's `manager` role, and
+leaves every setup open. The hand-over then compares every role holder and
+setting on chain with the configuration, and stops on any difference, a setup
+key left in a role included. Once the owner has closed each setup, it checks
+that every wiring flag of the vault's `health()` is true, compares again, and
+merges both setup accounts away. On the local network and testnet the deploy
+closes every setup itself and makes the same checks of the `manager` role,
+the two `compliance` holders and `health()`; there the keys it holds are the
+authorities, so those deployments are for testing.
 
 ## 9. Relationship to existing Stellar tooling
 
