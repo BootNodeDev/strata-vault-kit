@@ -833,6 +833,27 @@ describe("runHandover", () => {
 		expect(handed).toHaveLength(14)
 	})
 
+	it("a dry run retries a read that fails for a moment, as the real run does", async () => {
+		const { run, chain, handed, log } = runWith(leftOpen, () => ({
+			dryRun: true,
+		}))
+		const read = chain.read.bind(chain)
+		const facts = chain.facts.bind(chain)
+		let readFailures = 1
+		let factFailures = 1
+		const transient = new Error(
+			"could not query captive core: http request failed with non-200 status code (404)",
+		)
+		chain.read = () => (readFailures-- > 0 ? Promise.reject(transient) : read())
+		chain.facts = (expected, from) =>
+			factFailures-- > 0 ? Promise.reject(transient) : facts(expected, from)
+
+		await runHandover(run)
+
+		expect(handed).toEqual([])
+		expect(log.join("\n")).toContain("dry run of the hand-over")
+	})
+
 	it("stops after a read fails three times in a row", async () => {
 		const { run, chain, sent } = runWith(leftOpen)
 		chain.read = () => Promise.reject(new Error("503"))

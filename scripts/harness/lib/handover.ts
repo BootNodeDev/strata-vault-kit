@@ -633,11 +633,16 @@ export async function runHandover(run: HandoverRun): Promise<void> {
 	const expected = expectationOf(run, config, record)
 
 	if (run.dryRun) {
-		const next = planHandover(await chain.read(), roles)
+		const next = planHandover(
+			await retried(run, "reading the contracts", () => chain.read()),
+			roles,
+		)
 		log(`dry run of the hand-over on ${net.name}: nothing is signed or sent`)
 		log(`owner ${config.owner}; setup key ${record.governance}`)
 		for (const action of next) log(describeAction(action, config.owner))
-		const facts = await chain.facts(expected, record.startLedger)
+		const facts = await retried(run, "reading the set's settings", () =>
+			chain.facts(expected, record.startLedger),
+		)
 		const differences = setDifferences(facts, expected, run.acknowledged)
 		for (const line of acceptedRecords(facts, run.acknowledged)) log(line)
 		for (const difference of differences) log(`differs: ${difference}`)

@@ -48,8 +48,8 @@ if (net.name !== "local") {
 	)
 }
 
-// A throwaway deploy, then 23 transactions and the comparison's reads, twice over.
-const SCENARIO_MS = 600_000
+// Measured on a local network: the throwaway deploy 46 to 85 s, the slowest step 32 s; about three and a half times the deploy.
+const SCENARIO_MS = 300_000
 
 const server = new rpc.Server(net.rpcUrl, { allowHttp: true })
 const owner = Keypair.random()
@@ -173,20 +173,28 @@ describe("a hand-over to the owner's wallet on the local network", () => {
 		SCENARIO_MS,
 	)
 
+	// The value the refusal tells the owner to pass, copied as an operator would.
+	let reportOption = ""
+
 	it(
-		"refuses before any close when the setup key grants an extra role mid-way",
+		"refuses before any close when the setup key grants an extra role and the attester posts a report mid-way, naming the poster",
 		async () => {
-			let granted = false
+			let acted = false
 			const refused = runHandover(
 				runFor({
 					present: async (tx) => {
-						if (!granted) {
-							granted = true
+						if (!acted) {
+							acted = true
 							await invoke(
 								keys.governance,
 								deployment.contracts.async_vault,
 								"grant_role",
 								guardianRole(stranger, keys.governance),
+							)
+							await attest(
+								connectTo(net, deployment, keys),
+								price(1),
+								"a report posted during the hand-over",
 							)
 						}
 						await ownerSigns(tx)
@@ -194,9 +202,19 @@ describe("a hand-over to the owner's wallet on the local network", () => {
 				}),
 			)
 
-			await expect(refused).rejects.toThrow(
+			const message = await refused.then(
+				() => "",
+				(error: unknown) => (error instanceof Error ? error.message : ""),
+			)
+			expect(message).toContain(
 				`vault role guardian has ${stranger}, which the configuration does not name`,
 			)
+			expect(message).toContain(
+				`Posted by ${keys.attester.publicKey()} at ledger`,
+			)
+			expect(message).toContain(": the configured attester;")
+			reportOption = /--accept-report (\S+)/.exec(message)?.[1] ?? ""
+			expect(reportOption).toMatch(/^\d+@\d+$/)
 			const { contracts } = await chain().read()
 			for (const name of GOVERNED) {
 				expect(contracts[name].admin).toBe(owner.publicKey())
@@ -207,7 +225,7 @@ describe("a hand-over to the owner's wallet on the local network", () => {
 	)
 
 	it(
-		"once the owner revokes it, a re-run ends with the owner as admin of all seven, every setup closed, health clean and both setup accounts merged",
+		"once the owner revokes the role, a re-run still refuses the report; with its acknowledgment it ends with the owner as admin of all seven, every setup closed, health clean and both setup accounts merged",
 		async () => {
 			await invoke(
 				owner,
@@ -215,8 +233,11 @@ describe("a hand-over to the owner's wallet on the local network", () => {
 				"revoke_role",
 				guardianRole(stranger, owner),
 			)
+			await expect(runHandover(runFor())).rejects.toThrow(
+				"the oracle holds a report, though the deploy leaves none",
+			)
 
-			await runHandover(runFor())
+			await runHandover(runFor({ acknowledged: { report: reportOption } }))
 
 			const { ledger, contracts } = await chain().read()
 			for (const name of GOVERNED) {
