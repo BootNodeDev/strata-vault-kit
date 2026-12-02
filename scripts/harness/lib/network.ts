@@ -1,4 +1,4 @@
-import { Networks } from "@stellar/stellar-sdk"
+import { Networks, type rpc } from "@stellar/stellar-sdk"
 
 import { PRICE_SCALE } from "./amounts.js"
 
@@ -157,9 +157,22 @@ export function networkNamed(name: string): Network {
 }
 
 export function network(): Network {
-	const argIdx = process.argv.indexOf("--network")
-	const argVal = argIdx !== -1 ? process.argv[argIdx + 1] : undefined
-	const wanted = process.env["HARNESS_NETWORK"] ?? argVal ?? "local"
+	return networkFrom(process.argv, process.env)
+}
+
+/** The network a command runs on; `HARNESS_NETWORK` and `--network` must agree when both are given. */
+export function networkFrom(
+	argv: readonly string[],
+	env: Record<string, string | undefined>,
+): Network {
+	const argIdx = argv.indexOf("--network")
+	const argVal = argIdx !== -1 ? argv[argIdx + 1] : undefined
+	const fromEnv = env["HARNESS_NETWORK"]
+	if (fromEnv !== undefined && argVal !== undefined && fromEnv !== argVal)
+		throw new Error(
+			`HARNESS_NETWORK=${fromEnv} and --network ${argVal} disagree: nothing was done. Name one network, or unset HARNESS_NETWORK`,
+		)
+	const wanted = fromEnv ?? argVal ?? "local"
 	if (!Object.hasOwn(NETWORKS, wanted)) {
 		throw new Error(
 			`unknown HARNESS_NETWORK ${wanted}; expected ${Object.keys(NETWORKS).join(" or ")}`,
@@ -184,4 +197,16 @@ export function assertNotMainnet(
 	throw new Error(
 		`${command} does not run on mainnet: ${reason}. On mainnet only deploy, handover, claims and extend run.`,
 	)
+}
+
+/** Refuses an RPC that serves another network than the one named, before anything is read from it or sent to it. */
+export async function assertRpcServes(
+	server: Pick<rpc.Server, "getNetwork">,
+	net: { name: string; passphrase: string; rpcUrl: string },
+): Promise<void> {
+	const reported = (await server.getNetwork()).passphrase
+	if (reported !== net.passphrase)
+		throw new Error(
+			`the RPC at ${net.rpcUrl} serves "${reported}", not ${net.name}'s "${net.passphrase}": nothing was read or sent. Check HARNESS_RPC_URL.`,
+		)
 }

@@ -292,6 +292,8 @@ describe("onboarding demonstration wallets after the hand-over", () => {
 
 	const claimsRun = (shown: ToSign[]): ClaimsRun => ({
 		net,
+		// Local fees are about twice mainnet's, and its 7-day minimum lifetime makes the first onboard extend the identity code: about 2.05 XLM.
+		walletFeeCeiling: 100_000_000n,
 		argv: [],
 		env: {},
 		commit: "",

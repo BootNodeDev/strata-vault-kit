@@ -624,6 +624,24 @@ describe("runClaims", () => {
 		expect(log.join("\n")).toContain(
 			`${tooCostly.account}: cannot be built (the prepared onboard on identity_registry would pay`,
 		)
+		expect(log.join("\n")).toContain(
+			"it was not printed for signing. Run npm run extend, then this command again",
+		)
+	})
+
+	it("takes a run's own wallet fee ceiling, for a network priced unlike mainnet", async () => {
+		const first = wallet()
+		const { run, shown, fees } = runWith([first], {
+			walletFeeCeiling: 100_000_000n,
+		})
+		fees.set(first.account, 20_544_394n)
+
+		await runClaims(run)
+
+		expect(shown.map((tx) => [tx.signer, fnOf(tx)])).toContainEqual([
+			first.account,
+			"onboard",
+		])
 	})
 
 	it("signs no on-chain transaction with any key, in any path", async () => {

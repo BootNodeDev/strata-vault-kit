@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { rpc } from "@stellar/stellar-sdk"
 
 import { SETUP_KEY_NAMES } from "./lib/accounts.js"
+import { HANDOVER_ARGUMENTS, refuseUnknownArguments } from "./lib/arguments.js"
 import { loadDeployment, REPO_ROOT } from "./lib/deployment.js"
 import { rpcHandoverChain } from "./lib/handover-chain.js"
 import { acknowledgedFrom } from "./lib/handover-comparison.js"
@@ -15,30 +16,27 @@ import {
 import { keysFile, readKeys } from "./lib/keys.js"
 import { readMainnetConfig } from "./lib/mainnet.js"
 import { network } from "./lib/network.js"
+import { printoutOf } from "./lib/printout.js"
 import { sourceCommit } from "./lib/provenance.js"
 
 const POLL_MS = 5_000
 
 function present(handed: HandedOver): Promise<void> {
-	const { action, hash, xdr } = handed
+	const { action } = handed
 	console.log(
-		[
-			"",
-			`The owner's wallet signs: ${action.kind} ${action.contract} (valid for ${OWNER_TX_SECONDS / 60} minutes)`,
-			`  decoded from the transaction: ${handed.description}`,
-			`  hash: ${hash}`,
-			`  transaction (base64 XDR, unsigned): ${xdr}`,
-			`  sign and submit in Stellar Lab, with a wallet extension, a Ledger or a Trezor:`,
-			`    ${handed.labLink}`,
-			"  or with a Ledger from the Stellar CLI:",
-			`    ${handed.cliSign}`,
-			"Check that the hash your wallet shows is the one above. Waiting for the network to show it...",
-		].join("\n"),
+		printoutOf({
+			...handed,
+			signer: "The owner's wallet",
+			what: `${action.kind} ${action.contract} (valid for ${OWNER_TX_SECONDS / 60} minutes)`,
+			notes: [],
+		}),
 	)
+	console.log("Waiting for the network to show it...")
 	return Promise.resolve()
 }
 
 async function main(): Promise<void> {
+	refuseUnknownArguments(process.argv.slice(2), HANDOVER_ARGUMENTS)
 	const net = network()
 	if (net.name === "local") {
 		throw new Error(

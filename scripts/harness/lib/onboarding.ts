@@ -15,12 +15,12 @@ import {
 	OWNER_TX_SECONDS,
 	prepareForSigning,
 	retried,
-	type Signable,
 	type TxStatus,
 } from "./handover.js"
 import { confirmMainnet, type SetupPublicKeys } from "./mainnet.js"
 import { type Network } from "./network.js"
 import { kycClaim } from "./onboard.js"
+import { type ForSigning } from "./printout.js"
 
 // A holder may not be at their desk: a week to sign, after which a re-run rebuilds it.
 export const ONBOARD_TX_SECONDS = 7 * 24 * 60 * 60
@@ -135,12 +135,7 @@ export interface OnboardingRecord extends SetupPublicKeys {
 	asset: { code: string; issuer: string }
 }
 
-export interface ToSign extends Signable {
-	signer: string
-	what: string
-	// What the signer must know before signing.
-	notes: readonly string[]
-}
+export type ToSign = ForSigning
 
 export interface ClaimsRun {
 	net: Network
@@ -154,6 +149,8 @@ export interface ClaimsRun {
 	writeClaims: (record: ClaimsRecord) => void
 	// A key that lives for one run, in memory only.
 	newKey: () => Keypair
+	// Mainnet's by default; a network priced otherwise, such as the local one, names its own.
+	walletFeeCeiling?: bigint
 	connect: (record: OnboardingRecord) => ClaimsChain
 	present: (tx: ToSign) => Promise<void>
 	now: () => number
@@ -168,6 +165,10 @@ export const KEY_EXPOSURE: readonly string[] = [
 	"Old keys stay allowed on chain and are harmless, since their secret no longer exists. If the claim issuer's owner calls remove_key for one, every claim it signed stops verifying, and those wallets are refused until they hold a claim from another allowed key.",
 	"A wallet added later, or a claim that has lapsed, needs a new key in a new run, and the claim issuer's owner signs one more allow_key.",
 ]
+
+// An identity code or registry whose lifetime fell under 29 days makes the next call that touches an identity pay to extend both.
+const EXTEND_FIRST =
+	"Run npm run extend, then this command again: when the identity code's or the registry's lifetime has fallen under 29 days, the first call that touches an identity also pays to extend them"
 
 export const WALLET_NOTES: readonly string[] = [
 	"Sign and send this before any other transaction from this wallet. Its sequence number was fixed when it was built, so another transaction from the wallet first makes it fail with a bad sequence.",
@@ -441,7 +442,8 @@ async function walletTransaction(
 						contractName: "identity_registry",
 						fn: "onboard",
 						args: [account, [claim]],
-						feeCeiling: WALLET_FEE_CEILING_STROOPS,
+						feeCeiling: run.walletFeeCeiling ?? WALLET_FEE_CEILING_STROOPS,
+						ceilingHint: EXTEND_FIRST,
 					},
 				)
 			: prepareForSigning(
@@ -465,7 +467,8 @@ async function walletTransaction(
 							claim.data,
 							claim.uri,
 						],
-						feeCeiling: WALLET_FEE_CEILING_STROOPS,
+						feeCeiling: run.walletFeeCeiling ?? WALLET_FEE_CEILING_STROOPS,
+						ceilingHint: EXTEND_FIRST,
 					},
 				)
 	return {

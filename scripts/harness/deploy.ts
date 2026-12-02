@@ -24,6 +24,7 @@ import {
 	type Accounts,
 	type SetAccounts,
 } from "./lib/accounts.js"
+import { DEPLOY_ARGUMENTS, refuseUnknownArguments } from "./lib/arguments.js"
 import { returnToIssuer } from "./lib/balances.js"
 import { KYC_TOPIC } from "./lib/claims.js"
 import {
@@ -710,6 +711,7 @@ async function deploySet(
 }
 
 async function main(): Promise<void> {
+	refuseUnknownArguments(process.argv.slice(2), DEPLOY_ARGUMENTS)
 	requireWasm()
 	const net = network()
 	const dryRun = process.argv.includes("--dry-run")

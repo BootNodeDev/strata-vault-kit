@@ -115,6 +115,9 @@ function fakeMainnet(
 		getLatestLedger() {
 			return Promise.resolve({ sequence: 1000 })
 		},
+		getNetwork() {
+			return Promise.resolve({ passphrase: Networks.PUBLIC })
+		},
 		sendTransaction(tx: Transaction) {
 			sent.push(tx)
 			for (const op of tx.operations) {
@@ -865,5 +868,65 @@ describe("describeFixed", () => {
 		)
 		expect(log).toContain(heading)
 		expect(sentWhenPrinted).toBe(0)
+	})
+})
+
+describe("the RPC the mainnet start reads", () => {
+	it.each([true, false])(
+		"refuses an RPC that serves testnet before reading or sending anything (dry run %s)",
+		async (dryRun) => {
+			const keys = setupKeys()
+			const config = configFor()
+			const fake = fakeMainnet(fundedFor(keys, config))
+			fake.server.getNetwork = () =>
+				Promise.resolve({
+					passphrase: Networks.TESTNET,
+				}) as ReturnType<MainnetServer["getNetwork"]>
+
+			const { started, log } = start(config, keys, fake.server, dryRun)
+
+			await expect(started).rejects.toThrow(
+				`serves "${Networks.TESTNET}", not mainnet's "${Networks.PUBLIC}": nothing was read or sent. Check HARNESS_RPC_URL.`,
+			)
+			expect(fake.reads).toEqual([])
+			expect(fake.sent).toEqual([])
+			expect(log).toEqual([])
+		},
+	)
+})
+
+describe("the confirmation's wording", () => {
+	it("names the command that asked, not the deploy", () => {
+		expect(() =>
+			confirmMainnet(
+				CONFIRMED.argv,
+				{ CONFIRM_MAINNET: "fedcba98" },
+				COMMIT,
+				"onboarding",
+			),
+		).toThrow(
+			"check out the commit this onboarding should run from, and set it again",
+		)
+	})
+})
+
+describe("the leftover address's read", () => {
+	it("reports an RPC failure instead of reading it as no account", async () => {
+		const keys = setupKeys()
+		const config = configFor()
+		const fake = fakeMainnet(fundedFor(keys, config))
+		const read = fake.server.getLedgerEntries.bind(fake.server)
+		fake.server.getLedgerEntries = (...keys: xdr.LedgerKey[]) => {
+			const address = StrKey.encodeEd25519PublicKey(
+				keys[0]?.account().accountId().ed25519() ?? Buffer.alloc(32),
+			)
+			return address === config.leftoverTo
+				? Promise.reject(new Error("503 from the RPC"))
+				: read(...keys)
+		}
+
+		const { started } = start(config, keys, fake.server, true)
+
+		await expect(started).rejects.toThrow("503 from the RPC")
 	})
 })

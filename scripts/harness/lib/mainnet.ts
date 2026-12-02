@@ -17,7 +17,6 @@ import {
 } from "@stellar/stellar-sdk"
 
 import {
-	exists,
 	fund,
 	ROLE_NAMES,
 	submit,
@@ -34,7 +33,7 @@ import {
 	type SetPlan,
 	type SetStart,
 } from "./deployment.js"
-import { networkNamed, type Network } from "./network.js"
+import { assertRpcServes, networkNamed, type Network } from "./network.js"
 
 export const MAINNET_CONFIG_FILE = join(PACKAGE_ROOT, "mainnet.json")
 const CONFIG_NAME = relative(REPO_ROOT, MAINNET_CONFIG_FILE)
@@ -64,6 +63,7 @@ export type MainnetServer = Pick<
 	| "getAccount"
 	| "getLedgerEntries"
 	| "getLatestLedger"
+	| "getNetwork"
 	| "sendTransaction"
 	| "pollTransaction"
 >
@@ -242,7 +242,7 @@ export function confirmMainnet(
 	}
 	if (confirmation !== commit.slice(0, 8)) {
 		throw new Error(
-			"CONFIRM_MAINNET does not match the checked-out commit: check out the commit you mean to deploy, and set it again",
+			`CONFIRM_MAINNET does not match the checked-out commit: check out the commit this ${action} should run from, and set it again`,
 		)
 	}
 }
@@ -471,12 +471,13 @@ export async function startMainnet(
 			`${CONFIG_NAME} is not ready, so the deploy did not start:\n${known.join("\n")}`,
 		)
 	}
+	await assertRpcServes(server, net)
 	const deployer = keys.deployer.publicKey()
 	const holds = await balanceOf(server, deployer)
 	const assetId = depositAssetId(net, config.depositAsset)
 	const leftoverExists =
 		StrKey.isValidEd25519PublicKey(config.leftoverTo) &&
-		(await exists(server, config.leftoverTo))
+		(await accountEntry(server, config.leftoverTo)) !== undefined
 	const flagsRead =
 		assetId === undefined
 			? undefined

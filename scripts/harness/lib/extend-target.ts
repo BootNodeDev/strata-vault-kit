@@ -7,6 +7,7 @@ import {
 	selectedEnvironment,
 } from "../../lib/environments.mjs"
 
+import { EXTEND_ARGUMENTS, refuseUnknownArguments } from "./arguments.js"
 import { type Rpc } from "./cli.js"
 import { REPO_ROOT } from "./deployment.js"
 import {
@@ -31,33 +32,20 @@ interface DeploymentRecord {
 	asset?: unknown
 }
 
-const USAGE =
-	"npm run extend -w scripts/harness -- --config <record> [--days <days>]"
-
 interface ParsedFlags {
 	config?: string
 	env?: string
 	days?: string
 }
 
-const FLAGS = ["--config", "--env", "--days"] as const
-
-/**
- * Without the `--` separator, npm swallows `--config`/`--env` on its own,
- * silently handing the script whatever is left over. Accept only the two
- * known flags, each immediately followed by its value.
- */
+// Without the `--` separator npm swallows these flags itself, so each must come with its value.
 function parseArgv(argv: readonly string[]): ParsedFlags {
+	refuseUnknownArguments(argv, EXTEND_ARGUMENTS)
 	const flags: ParsedFlags = {}
 	for (let at = 0; at < argv.length; at += 2) {
-		const flag = argv[at]
-		if (!FLAGS.some((known) => known === flag))
-			throw new Error(`unexpected argument "${flag}"; use ${USAGE}`)
-		const value = argv[at + 1]
-		if (value === undefined || value.startsWith("--"))
-			throw new Error(`${flag} needs a value; use ${USAGE}`)
-		if (flag === "--config") flags.config = value
-		else if (flag === "--env") flags.env = value
+		const value = argv[at + 1] ?? ""
+		if (argv[at] === "--config") flags.config = value
+		else if (argv[at] === "--env") flags.env = value
 		else flags.days = value
 	}
 	return flags

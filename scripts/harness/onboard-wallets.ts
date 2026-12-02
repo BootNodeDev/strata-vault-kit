@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises"
 
 import { Asset, Keypair, rpc } from "@stellar/stellar-sdk"
 
+import { CLAIMS_ARGUMENTS, refuseUnknownArguments } from "./lib/arguments.js"
 import {
 	claimsRecordFile,
 	readClaimsRecord,
@@ -12,27 +13,16 @@ import { readMainnetConfig } from "./lib/mainnet.js"
 import { network } from "./lib/network.js"
 import { rpcClaimsChain } from "./lib/onboarding-chain.js"
 import { runClaims, type ToSign } from "./lib/onboarding.js"
+import { printoutOf } from "./lib/printout.js"
 import { sourceCommit } from "./lib/provenance.js"
 
 function present(tx: ToSign): Promise<void> {
-	console.log(
-		[
-			"",
-			`${tx.signer} signs: ${tx.what}`,
-			`  decoded from the transaction: ${tx.description}`,
-			...tx.notes.map((note) => `  ${note}`),
-			`  hash: ${tx.hash}`,
-			`  transaction (base64 XDR, unsigned): ${tx.xdr}`,
-			"  sign and submit in Stellar Lab, with a wallet extension, a Ledger or a Trezor:",
-			`    ${tx.labLink}`,
-			"  or with a Ledger from the Stellar CLI:",
-			`    ${tx.cliSign}`,
-		].join("\n"),
-	)
+	console.log(printoutOf(tx))
 	return Promise.resolve()
 }
 
 async function main(): Promise<void> {
+	refuseUnknownArguments(process.argv.slice(2), CLAIMS_ARGUMENTS)
 	const net = network()
 	if (net.name === "local") {
 		throw new Error(

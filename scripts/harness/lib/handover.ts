@@ -26,6 +26,7 @@ import {
 	type SetupPublicKeys,
 } from "./mainnet.js"
 import { type Network } from "./network.js"
+import { DAY_LEDGERS } from "./ttl.js"
 
 /** The seven contracts governance administers, in the order they close; the vault last. */
 export const GOVERNED = [
@@ -62,7 +63,7 @@ export const WIRING_FLAGS = [
 export const OWNER_TX_SECONDS = 30 * 60
 
 // Seven days of ledgers, at about five seconds a ledger.
-export const OFFER_LEDGERS = 7 * 17_280
+export const OFFER_LEDGERS = 7 * DAY_LEDGERS
 
 const OWNER_TX_LEDGERS = OWNER_TX_SECONDS / 5
 
@@ -291,6 +292,8 @@ export interface ExpectedCall {
 	fn: string
 	args?: unknown[]
 	feeCeiling?: bigint
+	// Added to a fee refusal: what the caller can do about it.
+	ceilingHint?: string
 }
 
 /** Decodes the XDR, refuses anything but the expected call or a fee above the ceiling, and describes it. */
@@ -313,7 +316,7 @@ export function prepareForSigning(
 	const ceiling = expected.feeCeiling ?? OWNER_FEE_CEILING_STROOPS
 	if (tx.fee > ceiling)
 		throw new Error(
-			`the prepared ${fn} on ${contractName} would pay ${classicAmount(tx.fee)} XLM, above the ${classicAmount(ceiling)} XLM ceiling; nothing was handed over`,
+			`the prepared ${fn} on ${contractName} would pay ${classicAmount(tx.fee)} XLM, above the ${classicAmount(ceiling)} XLM ceiling; it was not printed for signing${expected.ceilingHint === undefined ? "" : `. ${expected.ceilingHint}`}`,
 		)
 	const args = tx.args.map((arg) => canonical(arg)).join(", ")
 	return {
@@ -652,6 +655,31 @@ export async function runHandover(run: HandoverRun): Promise<void> {
 				: "each step reads the chain again; before the first close and at the end the chain is compared with the configuration",
 		)
 		return
+	}
+
+	// After the merges the key file may be gone, so a later run must say the hand-over is over without it.
+	const gone = async (address: string) =>
+		!(await retried(run, "reading the setup accounts", () =>
+			chain.exists(address),
+		))
+	if ((await gone(record.governance)) && (await gone(record.deployer))) {
+		const state = await retried(run, "reading the contracts", () =>
+			chain.read(),
+		)
+		const notHanded = GOVERNED.filter(
+			(name) =>
+				state.contracts[name].admin !== config.owner ||
+				state.contracts[name].setupOpen,
+		)
+		if (notHanded.length === 0) {
+			log(
+				"both setup accounts are gone from the network: the hand-over is over, so the chain is not compared again",
+			)
+			return forgetKeys(run)
+		}
+		throw new Error(
+			`both setup accounts are gone, but ${notHanded.map((name) => `${name} (admin ${state.contracts[name].admin ?? "none"}, setup ${state.contracts[name].setupOpen ? "open" : "closed"})`).join(", ")} is not under the owner with setup closed. .env.keys.${net.name} was kept: it holds the governance key, and an account with that key can be created again on ${net.name} and funded, then the hand-over run again.`,
+		)
 	}
 
 	const keys = run.readSetupKeys()

@@ -2,6 +2,7 @@ import { rpc } from "@stellar/stellar-sdk"
 
 import { describeTarget, resolveTarget } from "./lib/extend-target.js"
 import { keepDeploymentAlive } from "./lib/keep-alive.js"
+import { assertRpcServes } from "./lib/network.js"
 import {
 	DAY_LEDGERS,
 	latestLedger,
@@ -23,6 +24,11 @@ async function main(): Promise<void> {
 	console.log(describeTarget(target))
 	const server = new rpc.Server(target.rpc.rpcUrl, {
 		allowHttp: target.rpc.rpcUrl.startsWith("http://"),
+	})
+	await assertRpcServes(server, {
+		name: target.network,
+		passphrase: target.rpc.passphrase,
+		rpcUrl: target.rpc.rpcUrl,
 	})
 	withinLifetime(target.ledgers, await readMaxEntryTtl(server))
 	const latest = await latestLedger(target.rpc)

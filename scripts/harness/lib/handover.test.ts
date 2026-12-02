@@ -821,6 +821,51 @@ describe("runHandover", () => {
 		expect(steps.at(-1)).toBe("delete keys")
 	})
 
+	it("a run after the hand-over says it is over without reading the key file", async () => {
+		const { run, log, accounts, governance, deployer, handed } = runWith(
+			() => stateOf(closed),
+			() => ({
+				readSetupKeys: () => {
+					throw new Error(
+						"no key file .env.keys.mainnet: restore it from your backup, or deploy again to create it",
+					)
+				},
+			}),
+		)
+		accounts.delete(governance.publicKey())
+		accounts.delete(deployer.publicKey())
+
+		await runHandover(run)
+
+		expect(handed).toEqual([])
+		expect(log.join("\n")).toContain("the hand-over is over")
+	})
+
+	it("refuses to call the hand-over over, and keeps the key file, while a contract is still under the setup key", async () => {
+		const { run, steps, accounts, governance, deployer, handed } = runWith(
+			({ governance }) =>
+				stateOf((name) =>
+					name === "nav_oracle"
+						? { ...fresh(), admin: governance.publicKey() }
+						: closed(),
+				),
+			() => ({ deleteKeys: true }),
+		)
+		accounts.delete(governance.publicKey())
+		accounts.delete(deployer.publicKey())
+
+		const refused = runHandover(run)
+
+		await expect(refused).rejects.toThrow(
+			`both setup accounts are gone, but nav_oracle (admin ${governance.publicKey()}, setup open) is not under the owner with setup closed`,
+		)
+		await expect(refused).rejects.toThrow(
+			"was kept: it holds the governance key, and an account with that key can be created again",
+		)
+		expect(steps).not.toContain("delete keys")
+		expect(handed).toEqual([])
+	})
+
 	it("retries a read that fails for a moment", async () => {
 		const { run, chain, handed } = runWith(leftOpen)
 		const read = chain.read.bind(chain)

@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
 	assertNotMainnet,
+	assertRpcServes,
 	environmentOf,
 	FEED_ON_MAINNET,
+	networkFrom,
 	network,
 	networkNamed,
 } from "./network.js"
@@ -79,4 +81,55 @@ describe("assertNotMainnet", () => {
 			expect(() => assertNotMainnet(networkNamed(name), "seed")).not.toThrow()
 		},
 	)
+})
+
+describe("networkFrom", () => {
+	const args = (name: string) => ["node", "deploy.ts", "--network", name]
+
+	it("refuses a --network that disagrees with HARNESS_NETWORK, naming both", () => {
+		expect(() =>
+			networkFrom(args("mainnet"), { HARNESS_NETWORK: "testnet" }),
+		).toThrow(
+			"HARNESS_NETWORK=testnet and --network mainnet disagree: nothing was done",
+		)
+		expect(() =>
+			networkFrom(args("testnet"), { HARNESS_NETWORK: "mainnet" }),
+		).toThrow("HARNESS_NETWORK=mainnet and --network testnet disagree")
+	})
+
+	it("takes either one alone, or both when they agree", () => {
+		expect(networkFrom(args("mainnet"), {}).name).toBe("mainnet")
+		expect(
+			networkFrom(["node", "deploy.ts"], { HARNESS_NETWORK: "testnet" }).name,
+		).toBe("testnet")
+		expect(
+			networkFrom(args("mainnet"), { HARNESS_NETWORK: "mainnet" }).name,
+		).toBe("mainnet")
+		expect(networkFrom(["node", "deploy.ts"], {}).name).toBe("local")
+	})
+})
+
+describe("assertRpcServes", () => {
+	const mainnet = {
+		name: "mainnet",
+		passphrase: Networks.PUBLIC,
+		rpcUrl: "https://rpc.example",
+	}
+	const serving = (passphrase: string) => ({
+		getNetwork: () => Promise.resolve({ passphrase }),
+	})
+
+	it("passes an RPC that serves the named network", async () => {
+		await expect(
+			assertRpcServes(serving(Networks.PUBLIC) as never, mainnet),
+		).resolves.toBeUndefined()
+	})
+
+	it("refuses one that serves another, naming both and the variable to check", async () => {
+		await expect(
+			assertRpcServes(serving(Networks.TESTNET) as never, mainnet),
+		).rejects.toThrow(
+			`the RPC at https://rpc.example serves "${Networks.TESTNET}", not mainnet's "${Networks.PUBLIC}": nothing was read or sent. Check HARNESS_RPC_URL.`,
+		)
+	})
 })

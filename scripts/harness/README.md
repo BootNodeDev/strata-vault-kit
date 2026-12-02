@@ -58,10 +58,20 @@ npm run test:sep40
 
 # A wind-down on a vault it deploys for itself; local network only
 npm run test:wind-down
+
+# A hand-over, the onboarding with claims and their renewal, on a set it
+# deploys for itself that leaves setup open; local network only
+npm run test:handover
 ```
 
-`HARNESS_NETWORK` picks the network: `local` (the default) or `testnet`. Only
-the deploy runs on `mainnet` (see [Mainnet](#mainnet)).
+`HARNESS_NETWORK` or `--network` picks the network: `local` (the default),
+`testnet` or `mainnet`. When both are given they must agree. On `mainnet` only
+the deploy, the hand-over, `claims` and `extend` run (see [Mainnet](#mainnet)).
+The deploy, the hand-over, `claims` and `extend` refuse an argument they do not
+know, so a mistyped `--dry-run` never runs for real. The seed, `keys`, `sep1`,
+`deploy:feed` and the scenarios do not check their arguments. `HARNESS_RPC_URL` replaces the RPC of whichever network
+is picked, so the mainnet commands and `extend` first check that the RPC serves
+that network.
 
 Each attestation carries the SHA-256 of `docs/evidence/sample-valuation.md` and
 a URL to it: the copy on `main`, or `PROOF_URI` when set.
@@ -71,7 +81,8 @@ a URL to it: the copy on `main`, or `PROOF_URI` when set.
 The scenarios share the deployment in `deployed.<network>.json`, so each one
 starts from what earlier runs left there. CI runs them in this order on a new
 local network: `deploy`, `test:happy-path`, `test:sep40`, `test:guards`,
-`test:wind-down`.
+`test:wind-down`, `test:handover`. `test:handover` deploys a throwaway set of
+its own, but still needs the generated clients of the main deploy.
 
 `test:happy-path`, `test:sep40`, `test:guards` and `test:wind-down` each pass
 right after `npm run deploy`. What each one expects:
@@ -114,6 +125,14 @@ file holds public values only. No role, no `owner` and no `leftoverTo` may be
 one of the two keys. The vault refuses `treasury` equal to `guardian`, and
 `compliance` equal to `treasury`; `owner` becomes governance, so it may be
 neither `treasury` nor `compliance`.
+
+Back up two files together, outside the repository, as soon as the deploy
+writes them: `.env.keys.mainnet`, the setup keys, and `deployed.mainnet.json`,
+the deployment record, which git ignores. The hand-over and `claims` read the
+record: the setup accounts, the contracts, their code and the start ledger.
+Without it both refuse to start, and no command rebuilds it; most of it is also
+in the committed `deployments/production.json`, and the setup accounts'
+public keys come from the key file, but it would have to be written by hand.
 
 The deposit asset is its `code` and `issuer`. Take the issuer from the
 issuer's own `stellar.toml`, published on its home domain, and compare it with
@@ -229,9 +248,9 @@ differs from the configuration, and sends nothing.
    through the timelock. The SEP-40 feed is never handed over: its vault is
    fixed when it is made, so a feed bound to another vault cannot be
    corrected and must be deployed again. `npm run deploy:feed` refuses
-   mainnet, so on mainnet that means deploying the whole set again. A re-run continues once the chain matches. The
-   deploy leaves the oracle without a report, so post the first NAV after the
-   hand-over.
+   mainnet, so on mainnet that means deploying the whole set again. A re-run
+   continues once the chain matches. The deploy leaves the oracle without a
+   report, so post the first NAV after the hand-over.
 
    Two differences cannot be undone while setup is open. The oracle accepts
    reports during setup, and a report, once stored, can only be cleared,
@@ -284,7 +303,18 @@ setup closed under the setup key.
 When both setup accounts are gone, `.env.keys.mainnet` holds no key of any
 use: run again with `--delete-keys` to delete it. The command never deletes
 it while either account exists. If a merge fails, run the command again: it
-retries the merges.
+retries the merges, but only while the second comparison still passes. Any
+change made after the closes stops it: a deposit, a deposit cap, a role
+changed, a timelocked change waiting. Then merge each remaining setup account
+into `leftoverTo` by hand. Add its key from `.env.keys.mainnet` to the Stellar
+CLI as a named identity first, and never put a secret on the command line:
+
+```sh
+stellar tx new account-merge --source-account <identity holding the setup key> \
+  --account <leftoverTo> \
+  --rpc-url <the mainnet RPC> \
+  --network-passphrase "Public Global Stellar Network ; September 2015"
+```
 
 On the local network the hand-over runs in its own scenario,
 `npm run test:handover`, on a throwaway set that leaves setup open. The
@@ -319,7 +349,11 @@ listed wallet may not be a setup key, the owner, or any role address.
    identity whose claim lapsed or is refused. Each one shows its fee (an
    `onboard` costs about 0.17 XLM on mainnet today; the command refuses one
    above 2 XLM) and the end of its claim, and is valid for a week. The
-   command prints them all and exits.
+   command prints them all and exits. An `onboard` also pays to extend the
+   identity code and the registry when their lifetime has fallen below 29
+   days; `npm run extend` keeps them well above that. If a wallet's transaction
+   is refused for its fee, run `npm run extend`, then the command again. On a new local network, whose fees are about
+   twice mainnet's, the first `onboard` costs about 2.05 XLM for that reason.
 
 The order for a wallet's holder:
 
@@ -343,10 +377,10 @@ itself, so the command never asks the owner to allow an earlier key, removed
 or not. One consequence: if the owner signs an `allow_key` printed by an
 earlier run after a later run has started, a key whose secret no longer
 exists gets allowed. That is harmless, and the wallets use the newer key's
-claims. Run it again also to see who has signed. A wallet whose state cannot be read, or
-whose transaction cannot be built, is reported by address and the others go
-on. A listed wallet that is a setup key, the owner or a role address stops
-the whole run before anything is read.
+claims. Run it again also to see who has signed. A wallet whose state cannot
+be read, or whose transaction cannot be built, is reported by address and the
+others go on. A listed wallet that is a setup key, the owner or a role address
+stops the whole run before anything is read.
 
 A claim is valid for 365 days from signing. When it lapses, the verifier
 refuses the wallet. The vault then refuses its deposit requests. A deposit it
