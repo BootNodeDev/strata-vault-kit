@@ -27,10 +27,13 @@ describe("the installer's pins", () => {
 	})
 
 	it("the README runs the quickstart image CI runs", () => {
-		const image = read(".github/workflows/build.yml").match(
-			/IMAGE:\s*(\S+)/,
+		const image = read("scripts/ci/local-network.sh").match(
+			/^IMAGE=(\S+)$/m,
 		)?.[1]
 
+		expect(read(".github/workflows/build.yml")).toContain(
+			"scripts/ci/local-network.sh start",
+		)
 		expect(image).toMatch(/@sha256:[0-9a-f]{64}$/)
 		expect(read("README.md")).toContain(image)
 	})

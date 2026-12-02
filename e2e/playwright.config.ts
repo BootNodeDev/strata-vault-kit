@@ -5,19 +5,22 @@ import { fileURLToPath } from "node:url"
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const PORT = 5180
 
+const browser = {
+	...devices["Desktop Chrome"],
+	baseURL: `http://localhost:${PORT}`,
+}
+
 export default defineConfig({
 	testDir: "./tests",
 	reporter: "list",
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 2 : 0,
 	projects: [
-		{
-			name: "app",
-			use: {
-				...devices["Desktop Chrome"],
-				baseURL: `http://localhost:${PORT}`,
-			},
-		},
+		{ name: "app", use: browser },
+		// Reads the deployment record E2E_DEPLOYMENT names, which the app must be built against.
+		...(process.env.E2E_DEPLOYMENT === undefined
+			? []
+			: [{ name: "live", testDir: "./live", use: browser }]),
 	],
 	webServer: [
 		{

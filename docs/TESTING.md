@@ -304,3 +304,140 @@ credits is paid or still owed, and the vault holds what it owes
 (`the_payouts_never_exceed_what_the_rounds_credited`,
 `multiple_rounds_with_floor_dust_remain_solvent_for_last_claimant`). The
 testnet run is spread over seven days in the Tranche 2 release.
+
+## Configuration matrix
+
+CI runs the end-to-end scenarios on the local network under three named
+configurations, defined in
+[`scripts/harness/lib/configuration.ts`](../scripts/harness/lib/configuration.ts).
+`HARNESS_CONFIGURATION` picks one for the deploy and the scenarios. The harness
+refuses any but `default` off the local network, so a testnet or mainnet deploy
+always uses the default settings.
+
+| Configuration | Transfers    | Deposit cap     | Notice | Minimum epoch duration | Compliance module     |
+| ------------- | ------------ | --------------- | ------ | ---------------------- | --------------------- |
+| `default`     | open         | none            | 10 s   | 1 day                  | none                  |
+| `capped`      | open         | 500 asset units | 10 s   | 1 day                  | failing, on two hooks |
+| `paused`      | token paused | none            | 0 s    | unset                  | failing, on two hooks |
+
+CI runs `capped` and `paused` in the `configurations` job, each with the happy
+path and the wind-down scenario. It runs `default` in the `network` job (the
+happy path, SEP-40, the app against the deployment, the guards, the wind-down
+and the hand-over) and, for `test:queue` after a seed, in the
+`configurations` job. The other scenarios stay under `default`:
+
+- `test:guards` expects a minimum epoch duration and a notice above zero.
+- `test:sep40` reads the feed, which none of the settings the configurations
+  change reaches.
+- `test:queue` needs the seed, whose deposits pass the `capped` cap, and its
+  moves are the happy path's, which runs under every configuration.
+- `test:handover` checks its set against the default settings, the only ones
+  a mainnet deploy uses.
+
+The deploy writes the configuration's name into the deployment record
+(`configuration` in `deployed.local.json`). A scenario reads it from there and
+refuses a record made under another configuration than `HARNESS_CONFIGURATION`
+names. `test:guards`, `test:queue` and the seed refuse any record but a
+`default` one, and `test:handover`, which deploys its own set, any
+`HARNESS_CONFIGURATION` but `default`.
+
+Each entry of the `configurations` job starts its own local network, deploys,
+and runs its scenarios. The happy path and the wind-down scenario first check
+that the chain shows the configuration: the notice, the minimum epoch
+duration, the cap, the token pause and the modules on each hook. A scenario
+reads each value from the configuration; none is loosened to pass.
+
+What the kit offers in each dimension, and what covers it:
+
+- **Transfer mode.** The kit has no transfer-mode setting (kit spec
+  [Transfer Modes](./kit-spec.md#transfer-modes)). A transfer between holders
+  is allowed when both pass the identity verifier, or stopped by the share
+  token's pause, which governance sets at once. `paused` pauses the token after
+  the deploy. The happy path sends one share base unit from one holder to
+  another: it moves under `default`, the failing module stops it under
+  `capped`, and the pause refuses it with `EnforcedPause` under `paused`. Under
+  all three, deposits, deposit claims, redemption requests and redemption
+  claims go through. Under the pause, a frozen holder's transfer is refused by
+  the pause, which the token checks first.
+- **Deposit cap.** `set_deposit_cap` caps deposited capital: the asset the
+  vault holds plus `net_deployed()`, less `committed()`. Under `capped` the
+  happy path asks for one base unit more than the room left and is refused
+  with `DepositCapExceeded`, then asks for exactly the room left, which is
+  taken, and cancels it before it subscribes within the cap.
+- **Notice.** From 0 to 30 days, and never above the upgrade delay. The local
+  network's default is 10 seconds, twice the oracle cooldown. `paused` sets 0,
+  so an epoch is priced as soon as a report lands after its close: under it,
+  each scenario fails if the notice holds its first pricing attempt after the
+  report. A notice of days is not run: the local network's clock would have
+  to wait it out.
+- **Minimum epoch duration.** Unset, or 1 to 30 days. Every network deploys
+  the 1-day floor; `paused` leaves it unset. The happy path checks that an
+  account with no role cannot seal the open epoch: `MinEpochDurationNotElapsed`
+  with the minimum set, `Unauthorized` without. That anyone may seal once the
+  minimum has run is not run end to end, since it takes a day of ledger time;
+  the Rust tests cover it.
+- **Compliance modules.** The kit's compliance contract registers no module,
+  and the kit ships no module contract: a working module needs a contract
+  written for it, which this matrix does not build. What the matrix runs
+  without new code is the exit rule. `capped` and `paused` register the set's
+  claim topics contract as a module on the `Transferred` and `Destroyed`
+  hooks. It has no module interface, so every call to it fails
+  (`Error(WasmVm, MissingValue)`). Redemption requests, which move shares into
+  the vault, and redemption and wind-down claims, which burn, go through it; a
+  transfer between holders fails. It is not on the `Created` hook: a mint to a
+  holder would fail too, and no holder could ever hold a share.
+- **Wind-down.** The wind-down scenario deploys a set of its own, under the
+  same configuration, from a vault built without the seven-day minimum, and
+  runs under all three configurations. In a wind-down a cancelled redemption
+  is always surrendered: the vault burns the escrowed shares and credits them
+  to the holder, so neither the pause nor the failing module holds it. The
+  scenario checks that the holder's shares do not come back and that what
+  they are owed rises by those shares' part of the rounds.
+
+Three configurations cover the pairs of values that act on the same move:
+open transfers with and without a failing module, and the pause with one (the
+token checks the pause before any module runs); each restriction with a
+wind-down; and a notice of 0 with no minimum epoch duration. The deposit cap
+acts only on deposit requests, which no other dimension changes, so it needs
+no pair. The full product of these values is not run.
+
+To run an entry on a local network, set the same configuration for the deploy
+and for each scenario. Under `default`, run `npm run seed` right after the
+deploy, then `test:queue`.
+
+```sh
+HARNESS_CONFIGURATION=capped npm run deploy -w scripts/harness
+HARNESS_CONFIGURATION=capped npm run test:happy-path -w scripts/harness
+HARNESS_CONFIGURATION=capped npm run test:wind-down -w scripts/harness
+```
+
+Measured on a laptop against the pinned quickstart image, the deploy and the
+scenarios of each entry take about 3 to 5 minutes:
+
+| Configuration | Deploy   | Scenarios                               | Total  |
+| ------------- | -------- | --------------------------------------- | ------ |
+| `default`     | 74–98 s  | seed 42–51 s, `test:queue` 44–49 s      | ~3 min |
+| `capped`      | 75–119 s | happy path 82–97 s, wind-down 103–107 s | ~5 min |
+| `paused`      | 75–88 s  | happy path 58–65 s, wind-down 88–98 s   | ~4 min |
+
+CI adds its own set-up to each entry: installing the packages, building the
+contracts and starting the network.
+
+## The app against a deployment
+
+`e2e/tests/` checks that the app shell renders. `e2e/live/` runs only when
+`E2E_DEPLOYMENT` names a harness deployment record and the app is built
+against that deployment's contracts. It reads the chain through the generated
+clients, then checks that the investor page shows the same: the share price
+and its attestation note, the withdrawable, committed and uncovered figures,
+the economic supply and the net deployed, the authorities the vault names,
+and the contract ids. It requires a valid report, since the app shows no price
+both for an expired report and for a failed read. CI runs it in the `network`
+job after `test:sep40`, which leaves a valid report, once the CLI's aliases
+point at the harness's set. The tests are grouped under the configuration the
+record names.
+
+Nothing that needs a wallet is covered. The app has no test signer, and the
+console's surfaces, its health flags and epochs, and the investor's requests
+and position show only once a wallet connects. No test signs a transaction
+through the app.

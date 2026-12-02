@@ -26,6 +26,7 @@ import { price, units } from "./lib/amounts.js"
 import { type ClaimsRecord } from "./lib/claims-record.js"
 import { KYC_TOPIC } from "./lib/claims.js"
 import { connectTo, send, vault } from "./lib/clients.js"
+import { configurationOf } from "./lib/configuration.js"
 import { type Deployment } from "./lib/deployment.js"
 import { rpcHandoverChain } from "./lib/handover-chain.js"
 import {
@@ -45,6 +46,12 @@ const net = network()
 if (net.name !== "local") {
 	throw new Error(
 		"the hand-over scenario needs the local network: it deploys a set of its own that leaves setup open",
+	)
+}
+// The hand-over compares the set with the default settings, the only ones mainnet deploys.
+if (configurationOf(net).name !== "default") {
+	throw new Error(
+		"test:handover deploys its own set under the default configuration only: unset HARNESS_CONFIGURATION",
 	)
 }
 
