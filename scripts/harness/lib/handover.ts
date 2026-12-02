@@ -12,6 +12,7 @@ import { classicAmount } from "./balances.js"
 import { type ContractName, type WasmName } from "./deployment.js"
 import {
 	clearedValue,
+	differencesByContract,
 	reportValue,
 	setDifferences,
 	type Acknowledged,
@@ -495,22 +496,41 @@ async function compareWithConfiguration(
 	chain: HandoverChain,
 	expected: SetExpectation,
 	record: HandoverRecord,
-	setupOpen: boolean,
+	state: ChainState,
 ): Promise<void> {
 	const facts = await retried(run, "reading the set's settings", () =>
 		chain.facts(expected, record.startLedger),
 	)
-	const differences = setDifferences(facts, expected, run.acknowledged)
-	if (differences.length === 0) {
+	const groups = differencesByContract(facts, expected, run.acknowledged)
+	if (groups.length === 0) {
 		for (const line of acceptedRecords(facts, run.acknowledged)) run.log(line)
 		run.log("the chain matches the configuration and the deployment record")
 		return
 	}
-	const remedy = setupOpen
-		? "The owner, as admin with setup still open, can correct each difference directly, except an oracle report or cleared mark, which it can only accept by the values shown; the hand-over continues on a re-run once the chain matches."
-		: "Setup is closed. An oracle report or cleared mark is accepted as before, with the option printed for it; every other difference can only be corrected through the timelock. The merges wait until the chain matches and the hand-over is run again."
+	const feedRemedy = (differences: string[]): string =>
+		[
+			"not handed over",
+			...(differences.some((d) => d.startsWith("the SEP-40 feed's vault is"))
+				? [
+						"a feed bound to another vault cannot be corrected, since its vault is fixed when it is made: it must be deployed again, and npm run deploy:feed refuses mainnet, so on mainnet that means deploying the whole set again",
+					]
+				: []),
+			...(differences.some((d) => d.includes("timelocked change"))
+				? ["the vault's governance cancels a waiting change"]
+				: []),
+		].join("; ")
+	const remedy = (contract: ContractName, differences: string[]): string =>
+		contract === "sep40_feed"
+			? feedRemedy(differences)
+			: state.contracts[contract as GovernedName].setupOpen
+				? "setup still open: the owner, as admin, corrects these directly"
+				: "setup closed: these can only be corrected through the timelock"
+	const listed = groups.map(
+		({ contract, differences }) =>
+			`  ${contract} (${remedy(contract, differences)}):\n${differences.map((d) => `    - ${d}`).join("\n")}`,
+	)
 	throw new Error(
-		`the chain differs from the configuration and the deployment record:\n${differences.map((d) => `  - ${d}`).join("\n")}\n${remedy}`,
+		`the chain differs from the configuration and the deployment record:\n${listed.join("\n")}\nAn oracle report or cleared mark cannot be corrected, only accepted by the values shown, with the option printed for it. The hand-over continues, and the merges run, only once the chain matches.`,
 	)
 }
 
@@ -519,7 +539,7 @@ async function finish(
 	chain: HandoverChain,
 	keys: SetupKeys,
 	config: HandoverConfig,
-	check: () => Promise<void>,
+	check: (state: ChainState) => Promise<void>,
 ): Promise<void> {
 	const { log } = run
 	const setupAccounts = [
@@ -552,7 +572,7 @@ async function finish(
 			`the vault is not wired: ${health["setup_open"] === false ? "" : "setup_open "}${broken.join(", ")}`,
 		)
 	}
-	await check()
+	await check(state)
 	log(
 		"every contract is under the owner with setup closed, and the vault's health is clean",
 	)
@@ -655,7 +675,7 @@ export async function runHandover(run: HandoverRun): Promise<void> {
 			continue
 		}
 		if (next.kind === "close" && !compared) {
-			await compareWithConfiguration(run, chain, expected, record, true)
+			await compareWithConfiguration(run, chain, expected, record, state)
 			compared = true
 		}
 		const xdr = await chain.prepare(next, config.owner, OWNER_TX_SECONDS)
@@ -664,7 +684,7 @@ export async function runHandover(run: HandoverRun): Promise<void> {
 		await awaitEffect(run, chain, handed, config.owner)
 		log(`${next.kind} ${next.contract}: done`)
 	}
-	await finish(run, chain, keys, config, () =>
-		compareWithConfiguration(run, chain, expected, record, false),
+	await finish(run, chain, keys, config, (state) =>
+		compareWithConfiguration(run, chain, expected, record, state),
 	)
 }

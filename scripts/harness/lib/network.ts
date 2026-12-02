@@ -47,6 +47,18 @@ export interface Network {
 	funding: Funding
 	oracle: OracleConfig
 	vault: VaultConfig
+	// Fixed by the token's constructor: no one can rename it after the deploy.
+	shareToken: ShareTokenNames
+}
+
+export interface ShareTokenNames {
+	name: string
+	symbol: string
+}
+
+const SHARE_TOKEN: ShareTokenNames = {
+	name: "Strata Vault USDC",
+	symbol: "bvUSDC",
 }
 
 // The band is the protocol's; only the two waits are the fixture's choice.
@@ -69,7 +81,7 @@ const MAINNET_COOLDOWN_SECS = 60
 // A late-2026 estimate put the deploy at about 330 XLM; estimate again before a real deploy.
 const MAINNET_DEPLOYER_STROOPS = 350n * 10_000_000n
 
-// The minimum reserve plus governance's setup fees, with room to spare.
+// 1 XLM of reserve, governance's setup calls (about 0.52 XLM at mainnet's settings on 2026-11-30) and its seven offers, with room.
 const MAINNET_SETUP_ACCOUNT_XLM = "5"
 
 // The contract's own floor (MIN_EPOCH_DURATION_FLOOR): one day, so outsiders
@@ -98,6 +110,7 @@ const NETWORKS: Record<NetworkName, Network> = {
 			...band,
 		},
 		vault: vaultConfigFor(LOCAL_COOLDOWN_SECS),
+		shareToken: SHARE_TOKEN,
 	},
 	testnet: {
 		name: "testnet",
@@ -111,6 +124,7 @@ const NETWORKS: Record<NetworkName, Network> = {
 			...band,
 		},
 		vault: vaultConfigFor(TESTNET_COOLDOWN_SECS),
+		shareToken: SHARE_TOKEN,
 	},
 	mainnet: {
 		name: "mainnet",
@@ -129,6 +143,7 @@ const NETWORKS: Record<NetworkName, Network> = {
 			...band,
 		},
 		vault: vaultConfigFor(MAINNET_COOLDOWN_SECS),
+		shareToken: SHARE_TOKEN,
 	},
 }
 

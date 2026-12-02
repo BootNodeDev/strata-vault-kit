@@ -162,8 +162,8 @@ async function deployContracts(
 	})
 
 	const shareToken = await deploy("share_token", {
-		name: "Strata Vault USDC",
-		symbol: "bvUSDC",
+		name: net.shareToken.name,
+		symbol: net.shareToken.symbol,
 		admin: governance,
 		compliance_authority: pk("compliance"),
 		compliance,

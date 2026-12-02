@@ -20,7 +20,9 @@ import { type SetPlan } from "./deployment.js"
 import {
 	confirmMainnet,
 	configProblems,
+	describeFixed,
 	describeIssuerFlags,
+	describeSettings,
 	issuerFlagsOf,
 	mergeLeftover,
 	readIssuerFlags,
@@ -441,9 +443,10 @@ describe("the deposit asset's issuer flags", () => {
 
 	it("a dry run prints one line per flag with what it lets the issuer do to the vault's balance", async () => {
 		const config = configFor()
-		const { server } = fakeMainnet(new Map([[config.leftoverTo, 1n]]))
+		const keys = setupKeys()
+		const { server } = fakeMainnet(fundedFor(keys, config))
 
-		const { started, log } = start(config, setupKeys(), server, true)
+		const { started, log } = start(config, keys, server, true)
 
 		await started
 		const text = log.join("\n")
@@ -460,7 +463,7 @@ describe("the deposit asset's issuer flags", () => {
 		expect(text).toContain(
 			"  immutable: not set. The issuer can change these flags later",
 		)
-		expect(text).toContain("is complete")
+		expect(text).toContain("ready: the deploy would start now")
 	})
 
 	it("a real deploy prints the flags before its first transaction, records them, and refuses on none", async () => {
@@ -488,7 +491,10 @@ describe("the deposit asset's issuer flags", () => {
 		})
 
 		expect(sentWhenPrinted).toBe(0)
-		expect(log.slice(0, 5)).toEqual(
+		const flagsAt = log.findIndex((line) =>
+			line.startsWith("the deposit asset's issuer"),
+		)
+		expect(log.slice(flagsAt, flagsAt + 5)).toEqual(
 			describeIssuerFlags(usdcIssuer, issuerFlagsOf(15)),
 		)
 		expect(started?.asset.issuerFlags).toEqual(issuerFlagsOf(15))
@@ -516,6 +522,121 @@ describe("the deposit asset's issuer flags", () => {
 			new RegExp(
 				`not ready:\\n  the deposit asset's issuer ${usdcIssuer} has no account`,
 			),
+		)
+	})
+})
+
+describe("what a dry run says before a real deploy", () => {
+	it("lists a deployer short of funds among the reasons the deploy would not start", async () => {
+		const keys = setupKeys()
+		const config = configFor()
+		const { server, sent } = fakeMainnet(fundedFor(keys, config, 100n))
+
+		const { started, log } = start(config, keys, server, true)
+
+		await started
+		const text = log.join("\n")
+		expect(text).toContain(
+			`not ready:\n  the deployer ${keys.deployer.publicKey()} holds 100.0000000 XLM, and a mainnet deploy needs 350.0000000 XLM: pay it 250.0000000 XLM more`,
+		)
+		expect(text).not.toContain("the deploy would start now")
+		expect(sent).toEqual([])
+	})
+
+	it("says the deploy would start now only when nothing stands in its way", async () => {
+		const keys = setupKeys()
+		const config = configFor()
+		const { server } = fakeMainnet(fundedFor(keys, config))
+
+		const { started, log } = start(config, keys, server, true)
+
+		await started
+		expect(log).toContain("ready: the deploy would start now")
+		expect(log.join("\n")).not.toContain("not ready")
+	})
+
+	it("prints how many oracle and vault settings are the test network's, at the dry run and at a real deploy's start", async () => {
+		const keys = setupKeys()
+		const config = configFor()
+		const count =
+			"10 of 10 share token names and oracle and vault settings are the test network's values: check each before a real deploy"
+
+		const dry = start(
+			config,
+			keys,
+			fakeMainnet(fundedFor(keys, config)).server,
+			true,
+		)
+		await dry.started
+		const real = start(
+			config,
+			keys,
+			fakeMainnet(fundedFor(keys, config)).server,
+			false,
+		)
+		await real.started
+
+		expect(dry.log).toContain(count)
+		expect(real.log).toContain(count)
+	})
+})
+
+describe("describeSettings", () => {
+	const testnet = networkNamed("testnet")
+	const marked = (lines: string[]) =>
+		lines.filter((line) => line.endsWith("(the test network's value)"))
+
+	it("marks every setting when all equal the test network's", () => {
+		const lines = describeSettings(testnet, testnet)
+
+		expect(marked(lines)).toHaveLength(8)
+		expect(lines.at(-1)).toBe(
+			"10 of 10 share token names and oracle and vault settings are the test network's values: check each before a real deploy",
+		)
+	})
+
+	it("marks only the settings that equal the test network's", () => {
+		const chosen = {
+			...testnet,
+			oracle: {
+				...testnet.oracle,
+				cooldown_secs: 600,
+				freshness_duration: 86_400,
+			},
+		}
+
+		const lines = describeSettings(chosen, testnet)
+
+		expect(marked(lines)).toHaveLength(6)
+		expect(lines).toContain("  oracle cooldown_secs 600")
+		expect(lines).toContain(
+			`  oracle max_up_bps ${testnet.oracle.max_up_bps} (the test network's value)`,
+		)
+		expect(lines.at(-1)).toBe(
+			"8 of 10 share token names and oracle and vault settings are the test network's values: check each before a real deploy",
+		)
+	})
+
+	it("marks none when none equal the test network's", () => {
+		const chosen = {
+			...testnet,
+			oracle: {
+				freshness_duration: 1,
+				cooldown_secs: 2,
+				max_up_bps: 3,
+				max_down_bps: 4,
+				min_answer: "5",
+				max_answer: "6",
+			},
+			vault: { notice_secs: 7, min_epoch_duration_secs: 8 },
+			shareToken: { name: "Ours", symbol: "OUR" },
+		}
+
+		const lines = describeSettings(chosen, testnet)
+
+		expect(marked(lines)).toEqual([])
+		expect(lines.at(-1)).toBe(
+			"none of the 10 share token names and oracle and vault settings is the test network's value",
 		)
 	})
 })
@@ -576,6 +697,34 @@ describe("runMainnet", () => {
 		await ran
 		expect(steps).toEqual(["config", "keys"])
 		expect(sent).toEqual([])
+	})
+
+	it("a setup call that fails for lack of fees reports both setup accounts' balances and what to do", async () => {
+		const keys = setupKeys()
+		const config = configFor()
+		const fake = fakeMainnet(fundedFor(keys, config))
+
+		const ran = runMainnet({
+			net,
+			...CONFIRMED,
+			commit: COMMIT,
+			dryRun: false,
+			readConfig: () => config,
+			setupKeys: () => keys,
+			server: fake.server,
+			assetAt: contractsAt(),
+			log: () => undefined,
+			deploySet: () =>
+				Promise.reject(
+					new Error(
+						'Sending the transaction to the network failed!\n{"status":"ERROR","errorResult":{"_switch":{"name":"txInsufficientBalance"}}}',
+					),
+				),
+		})
+
+		await expect(ran).rejects.toThrow(
+			`the deployer account ${keys.deployer.publicKey()} holds 400.0000000 XLM; the governance account ${keys.governance.publicKey()} holds 0.0000000 XLM: the account that sent this transaction could not pay its fee. Pay it a few XLM from any wallet, then follow the harness README for a deploy that stopped half-way`,
+		)
 	})
 
 	it("a confirmed deploy funds, deploys, then merges the deployer's leftover", async () => {
@@ -639,5 +788,82 @@ describe("parseMainnetConfig", () => {
 		expect(configProblems(config, setupKeys())).toContain(
 			"roles.custodian is not an address",
 		)
+	})
+})
+
+describe("describeFixed", () => {
+	const testnet = networkNamed("testnet")
+	const fixed = {
+		asset: { code: "USDC", issuer: usdcIssuer, id: usdc, decimals: 7 },
+		claimIssuerOwner: Keypair.random().publicKey(),
+	}
+
+	it("lists the share token's name and symbol, marked when they are the test network's", () => {
+		const lines = describeFixed(net, testnet, fixed)
+
+		expect(lines).toContain(
+			"  share token name Strata Vault USDC (the test network's value)",
+		)
+		expect(lines).toContain(
+			"  share token symbol bvUSDC (the test network's value)",
+		)
+		expect(lines).toContain(
+			`  deposit asset USDC issued by ${usdcIssuer}, its contract on mainnet ${usdc}, 7 decimals`,
+		)
+		expect(lines).toContain(
+			`  claim issuer owner (roles.kyc-provider) ${fixed.claimIssuerOwner}`,
+		)
+	})
+
+	it("does not mark a name and symbol that were changed", () => {
+		const renamed = {
+			...net,
+			shareToken: { name: "Acme Treasury Fund", symbol: "ATF" },
+		}
+
+		const lines = describeFixed(renamed, testnet, fixed)
+
+		expect(lines).toContain("  share token name Acme Treasury Fund")
+		expect(lines).toContain("  share token symbol ATF")
+		expect(describeSettings(renamed, testnet).at(-1)).toBe(
+			"8 of 10 share token names and oracle and vault settings are the test network's values: check each before a real deploy",
+		)
+	})
+
+	it("is printed by the dry run, and by a real deploy before its first transaction", async () => {
+		const keys = setupKeys()
+		const config = configFor()
+		const heading =
+			"fixed for good once the deploy runs; neither the setup key nor the owner can change these later:"
+
+		const dry = start(
+			config,
+			keys,
+			fakeMainnet(fundedFor(keys, config)).server,
+			true,
+		)
+		await dry.started
+		const fake = fakeMainnet(fundedFor(keys, config))
+		const log: string[] = []
+		let sentWhenPrinted = -1
+		await startMainnet({
+			net,
+			config,
+			keys,
+			server: fake.server,
+			assetAt: contractsAt(),
+			dryRun: false,
+			log: (line) => {
+				if (line === heading) sentWhenPrinted = fake.sent.length
+				log.push(line)
+			},
+		})
+
+		expect(dry.log).toContain(heading)
+		expect(dry.log).toContain(
+			`  claim issuer owner (roles.kyc-provider) ${config.roles["kyc-provider"]}`,
+		)
+		expect(log).toContain(heading)
+		expect(sentWhenPrinted).toBe(0)
 	})
 })

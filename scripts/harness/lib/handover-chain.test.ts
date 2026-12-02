@@ -1,4 +1,5 @@
 import {
+	Account,
 	Address,
 	Keypair,
 	nativeToScVal,
@@ -780,5 +781,42 @@ describe("scanProtocolAddresses", () => {
 		await expect(
 			rpcHandoverChain(net, server, C).facts(expected, 1),
 		).rejects.toThrow("cannot be listed from its events since ledger 1")
+	})
+})
+
+describe("an offer the setup key cannot pay for", () => {
+	it("reports the governance account's balance and says to run the hand-over again", async () => {
+		const signer = Keypair.random()
+		const insufficient = new xdr.TransactionResult({
+			feeCharged: xdr.Int64.fromString("0"),
+			result: xdr.TransactionResultResult.txInsufficientBalance(),
+			ext: new xdr.TransactionResultExt(0),
+		})
+		const server = {
+			getAccount: (address: string) =>
+				Promise.resolve(new Account(address, "1")),
+			prepareTransaction: (tx: Transaction) => Promise.resolve(tx),
+			sendTransaction: () =>
+				Promise.resolve({ status: "ERROR", errorResult: insufficient }),
+			pollTransaction: () => Promise.reject(new Error("not reached")),
+			getLedgerEntries: () =>
+				Promise.resolve({
+					entries: [
+						{
+							val: {
+								account: () => ({
+									balance: () => xdr.Int64.fromString("2000000"),
+								}),
+							},
+						},
+					],
+				}),
+		} as unknown as rpc.Server
+
+		await expect(
+			rpcHandoverChain(net, server, C).offer(signer, "nav_oracle", owner, 100),
+		).rejects.toThrow(
+			`the governance account ${signer.publicKey()} holds 0.2000000 XLM: the account that sent this transaction could not pay its fee. Pay it a few XLM from any wallet, then run the hand-over again`,
+		)
 	})
 })

@@ -3,12 +3,13 @@ import {
 	Keypair,
 	Networks,
 	rpc,
+	xdr,
 	type Operation,
 	type Transaction,
 } from "@stellar/stellar-sdk"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { fund } from "./accounts.js"
+import { fund, submit, withBalanceNote } from "./accounts.js"
 import { type Funding, type Network } from "./network.js"
 
 const networkWith = (funding: Funding): Network => ({
@@ -25,6 +26,7 @@ const networkWith = (funding: Funding): Network => ({
 		max_answer: "2",
 	},
 	vault: { notice_secs: 10, min_epoch_duration_secs: 86_400 },
+	shareToken: { name: "Strata Vault USDC", symbol: "bvUSDC" },
 })
 
 // Knows which accounts exist, and creates the ones a transaction creates.
@@ -153,5 +155,73 @@ describe("fund from the deployer", () => {
 			fund(net, server, [deployer, Keypair.random()], deployer),
 		).rejects.toThrow(`the deployer ${deployer.publicKey()} has no account`)
 		expect(created).toEqual([])
+	})
+})
+
+// A sending error as the network reports a source that cannot pay.
+const insufficient = () =>
+	new xdr.TransactionResult({
+		feeCharged: xdr.Int64.fromString("0"),
+		result: xdr.TransactionResultResult.txInsufficientBalance(),
+		ext: new xdr.TransactionResultExt(0),
+	})
+
+describe("a transaction its source cannot pay for", () => {
+	const account = Keypair.random().publicKey()
+	const ledgerWith = (stroops: bigint) =>
+		({
+			getLedgerEntries: () =>
+				Promise.resolve({
+					entries: [
+						{
+							val: {
+								account: () => ({
+									balance: () => xdr.Int64.fromString(stroops.toString()),
+								}),
+							},
+						},
+					],
+				}),
+		}) as unknown as Parameters<typeof withBalanceNote>[0]
+
+	it("names the network's result code when a send is refused", async () => {
+		const server = {
+			sendTransaction: () =>
+				Promise.resolve({ status: "ERROR", errorResult: insufficient() }),
+			pollTransaction: () => Promise.reject(new Error("not reached")),
+		} as unknown as Parameters<typeof submit>[0]
+
+		await expect(submit(server, {} as Transaction)).rejects.toThrow(
+			"transaction refused: ERROR txInsufficientBalance",
+		)
+	})
+
+	it("reports the account's balance and how to top it up", async () => {
+		await expect(
+			withBalanceNote(
+				ledgerWith(1_234_567n),
+				[["governance", account]],
+				"run the hand-over again",
+				() =>
+					Promise.reject(
+						new Error("transaction refused: ERROR txInsufficientBalance"),
+					),
+			),
+		).rejects.toThrow(
+			`the governance account ${account} holds 0.1234567 XLM: the account that sent this transaction could not pay its fee. Pay it a few XLM from any wallet, then run the hand-over again`,
+		)
+	})
+
+	it("passes any other failure through unchanged", async () => {
+		const other = new Error("simulation failed: Error(Contract, #1)")
+
+		await expect(
+			withBalanceNote(
+				ledgerWith(0n),
+				[["governance", account]],
+				"run the hand-over again",
+				() => Promise.reject(other),
+			),
+		).rejects.toBe(other)
 	})
 })

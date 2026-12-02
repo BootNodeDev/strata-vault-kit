@@ -111,7 +111,7 @@ function reportDifference(
 		`the oracle holds a report, though the deploy leaves none: nav_per_share ${report.navPerShare} (${priceOf(report.navPerShare)} per share), accepted at ${timeOf(report.acceptedAt)}, expires at ${timeOf(report.expiresAt)}, proof hash ${report.proofHash}, proof URI ${report.proofUri || "none"}.`,
 		...posterLines(poster, attesters, expected),
 		"The owner cannot undo this: clearing a report leaves a cleared mark, and only a new report removes that mark.",
-		`Until it expires at ${timeOf(report.expiresAt)}, this is a live price: once setup closes, the vault can price an epoch with it unless the NAV is paused.`,
+		`Until it expires at ${timeOf(report.expiresAt)}, it keeps the oracle's feed valid. It never prices an epoch: pricing needs a report accepted at or after the epoch's close, and no epoch closes before the vault's setup does. The SEP-40 feed already shows this price to its readers, as it does whenever the oracle is valid and no wind-down is active. What waits for the vault's setup to close is deposits: once it closes, they open while the feed is valid. To keep deposits closed until the owner has finished, for example to set a deposit cap first, let the report expire before signing the vault's last close.`,
 		"After it expires, what remains is the tie to the caps: the next report must come at least cooldown_secs after this one and stay within the deviation caps of its price, until a report inside the caps replaces it, or governance pauses the NAV and clears it, after which a report outside the caps waits one governance delay. From then on the cost is time, not funds.",
 		`To accept this report and continue, run the hand-over again with --accept-report ${reportValue(report)}`,
 	].join("\n    ")
@@ -250,8 +250,21 @@ export function setDifferences(
 	expected: SetExpectation,
 	acknowledged: Acknowledged = {},
 ): string[] {
+	return differencesByContract(facts, expected, acknowledged).flatMap(
+		({ differences }) => differences,
+	)
+}
+
+/** The same differences, grouped by the contract each is on, in the order compared. */
+export function differencesByContract(
+	facts: SetFacts,
+	expected: SetExpectation,
+	acknowledged: Acknowledged = {},
+): Array<{ contract: ContractName; differences: string[] }> {
 	const { contracts, roles } = expected
 	const out: string[] = []
+	const starts: Array<[ContractName, number]> = []
+	const begin = (contract: ContractName) => starts.push([contract, out.length])
 	const same = (
 		what: string,
 		actual: unknown,
@@ -273,6 +286,7 @@ export function setDifferences(
 		if (count > 0) out.push(`${name} has ${count} timelocked change(s) waiting`)
 	}
 
+	begin("async_vault")
 	const { vault } = facts
 	out.push(
 		...compareRoles(
@@ -306,6 +320,7 @@ export function setDifferences(
 	same("the vault's oracle", vault.oracle, contracts.nav_oracle)
 	noPending("the vault", vault.pendingChanges)
 
+	begin("nav_oracle")
 	const { oracle } = facts
 	out.push(
 		...compareRoles(
@@ -340,6 +355,7 @@ export function setDifferences(
 		out.push(clearedDifference(oracle.cleared))
 	noPending("the oracle", oracle.pendingChanges)
 
+	begin("share_token")
 	const { token } = facts
 	out.push(
 		...compareRoles(
@@ -369,6 +385,7 @@ export function setDifferences(
 		out.push(`the share token has ${address} frozen`)
 	noPending("the share token", token.pendingChanges)
 
+	begin("compliance")
 	const { compliance } = facts
 	bound("compliance", compliance.vault)
 	same(
@@ -381,6 +398,7 @@ export function setDifferences(
 		same(`compliance's ${hook} modules`, compliance.modules[hook], [], "are")
 	noPending("compliance", compliance.pendingChanges)
 
+	begin("claim_topics")
 	const { topics } = facts
 	bound("the claim topics", topics.vault)
 	same("the required claim topics", topics.topics, [KYC_TOPIC], "are")
@@ -403,6 +421,7 @@ export function setDifferences(
 	)
 	noPending("the claim topics", topics.pendingChanges)
 
+	begin("identity_registry")
 	const { registry } = facts
 	bound("the identity registry", registry.vault)
 	same(
@@ -422,6 +441,7 @@ export function setDifferences(
 	)
 	noPending("the identity registry", registry.pendingChanges)
 
+	begin("identity_verifier")
 	const { verifier } = facts
 	bound("the identity verifier", verifier.vault)
 	same(
@@ -442,10 +462,16 @@ export function setDifferences(
 	)
 	noPending("the identity verifier", verifier.pendingChanges)
 
+	begin("sep40_feed")
 	bound("the SEP-40 feed", facts.feed.vault)
 	noPending("the SEP-40 feed", facts.feed.pendingChanges)
 
-	return out
+	return starts
+		.map(([contract, start], index) => ({
+			contract,
+			differences: out.slice(start, starts[index + 1]?.[1] ?? out.length),
+		}))
+		.filter(({ differences }) => differences.length > 0)
 }
 
 /** The addresses whose freeze the comparison asks about: every one the set names. */

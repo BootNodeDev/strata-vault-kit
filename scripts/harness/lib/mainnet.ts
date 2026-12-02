@@ -21,6 +21,7 @@ import {
 	fund,
 	ROLE_NAMES,
 	submit,
+	withBalanceNote,
 	type Accounts,
 	type RoleName,
 	type SetupKeys,
@@ -33,7 +34,7 @@ import {
 	type SetPlan,
 	type SetStart,
 } from "./deployment.js"
-import { type Network } from "./network.js"
+import { networkNamed, type Network } from "./network.js"
 
 export const MAINNET_CONFIG_FILE = join(PACKAGE_ROOT, "mainnet.json")
 const CONFIG_NAME = relative(REPO_ROOT, MAINNET_CONFIG_FILE)
@@ -331,6 +332,81 @@ export function describeIssuerFlags(
 	]
 }
 
+const shortfall = (deployer: string, holds: bigint, required: bigint) =>
+	`the deployer ${deployer} holds ${classicAmount(holds)} XLM, and a mainnet deploy needs ${classicAmount(required)} XLM: pay it ${classicAmount(required - holds)} XLM more`
+
+type Compared = { label: string; value: unknown; tested: unknown }
+
+const marked = ({ label, value, tested }: Compared): string =>
+	value === tested
+		? `  ${label} ${String(value)} (the test network's value)`
+		: `  ${label} ${String(value)}`
+
+const namesOf = (net: Network, testnet: Network): Compared[] => [
+	{
+		label: "share token name",
+		value: net.shareToken.name,
+		tested: testnet.shareToken.name,
+	},
+	{
+		label: "share token symbol",
+		value: net.shareToken.symbol,
+		tested: testnet.shareToken.symbol,
+	},
+]
+
+const settingsOf = (net: Network, testnet: Network): Compared[] => [
+	...Object.entries(net.oracle).map(([name, value]) => ({
+		label: `oracle ${name}`,
+		value,
+		tested: testnet.oracle[name as keyof Network["oracle"]],
+	})),
+	...Object.entries(net.vault).map(([name, value]) => ({
+		label: `vault ${name}`,
+		value,
+		tested: testnet.vault[name as keyof Network["vault"]],
+	})),
+]
+
+/** One line per oracle and vault setting, marking each that equals the test network's, then the count of every marked value. */
+export function describeSettings(net: Network, testnet: Network): string[] {
+	const all = [...namesOf(net, testnet), ...settingsOf(net, testnet)]
+	const same = all.filter(({ value, tested }) => value === tested).length
+	return [
+		...settingsOf(net, testnet).map(marked),
+		same === 0
+			? `none of the ${all.length} share token names and oracle and vault settings is the test network's value`
+			: `${same} of ${all.length} share token names and oracle and vault settings are the test network's values: check each before a real deploy`,
+	]
+}
+
+export interface FixedValues {
+	asset: {
+		code: string
+		issuer: string
+		id: string | undefined
+		decimals: number | undefined
+	}
+	claimIssuerOwner: string
+}
+
+/** What no one can change once the deploy runs: constructor arguments and once-only bindings. */
+export function describeFixed(
+	net: Network,
+	testnet: Network,
+	{ asset, claimIssuerOwner }: FixedValues,
+): string[] {
+	return [
+		"fixed for good once the deploy runs; neither the setup key nor the owner can change these later:",
+		...namesOf(net, testnet).map(marked),
+		asset.id === undefined
+			? "  deposit asset not set"
+			: `  deposit asset ${asset.code} issued by ${asset.issuer}, its contract on ${net.name} ${asset.id}, ${asset.decimals === undefined ? "decimals unknown" : `${asset.decimals} decimals`}`,
+		`  claim issuer owner (roles.kyc-provider) ${claimIssuerOwner || "not set"}`,
+		"  the bindings the deploy makes: the vault's asset, share token and oracle; the identity verifier's registry; and the vault each of the oracle, share token, compliance, claim topics, identity registry, identity verifier and SEP-40 feed is bound to",
+	]
+}
+
 export interface MainnetStart {
 	net: Network
 	config: MainnetConfig
@@ -346,6 +422,7 @@ export interface MainnetStart {
 interface Reads {
 	holds: bigint
 	assetId: string | undefined
+	fixed: FixedValues
 	flags: IssuerFlags | undefined
 	leftoverExists: boolean
 	problems: string[]
@@ -355,30 +432,27 @@ function describeDeploy(
 	{ net, config, keys }: MainnetStart,
 	required: bigint,
 	startingBalance: string,
-	{ holds, assetId, flags, leftoverExists, problems }: Reads,
+	{ holds, fixed, flags, leftoverExists, problems }: Reads,
 ): string[] {
-	const { code, issuer } = config.depositAsset
+	const { issuer } = config.depositAsset
 	const short =
 		holds < required ? `, ${classicAmount(required - holds)} XLM short` : ""
 	return [
 		`dry run of a deploy to ${net.name}: nothing is signed or sent`,
 		`deployer     ${keys.deployer.publicKey()} holds ${classicAmount(holds)} XLM; the deploy needs ${classicAmount(required)} XLM${short}`,
 		`governance   ${keys.governance.publicKey()} is created from the deployer with ${startingBalance} XLM and signs the setup`,
-		assetId === undefined
-			? "deposit asset not set"
-			: `deposit asset ${code} issued by ${issuer}, its contract on ${net.name} ${assetId}`,
+		...describeFixed(net, networkNamed("testnet"), fixed),
 		...(flags === undefined ? [] : describeIssuerFlags(issuer, flags)),
 		`roles, from ${CONFIG_NAME} (kyc-provider owns the claim issuer for good):`,
 		...ROLE_NAMES.map(
 			(name) => `  ${name.padEnd(18)} ${config.roles[name] || "not set"}`,
 		),
 		`the deployer's leftover XLM is merged into ${config.leftoverTo || "an address not set"}${leftoverExists ? "" : ", which has no account on mainnet"}`,
-		`oracle ${JSON.stringify(net.oracle)}`,
-		`vault notice ${net.vault.notice_secs} s, minimum epoch duration ${net.vault.min_epoch_duration_secs} s`,
+		...describeSettings(net, networkNamed("testnet")),
 		`owner        ${config.owner || "not set"} takes the seven contracts over after the deploy (npm run handover)`,
 		"the deploy leaves every setup open and allows no claim key: both wait for the owner's wallet",
 		...(problems.length === 0
-			? [`${CONFIG_NAME} is complete`]
+			? ["ready: the deploy would start now"]
 			: [`not ready:`, ...problems.map((p) => `  ${p}`)]),
 	]
 }
@@ -408,10 +482,19 @@ export async function startMainnet(
 			? undefined
 			: await readIssuerFlags(server, config.depositAsset.issuer)
 	const flags = typeof flagsRead === "string" ? undefined : flagsRead
+	const assetFacts = assetId === undefined ? undefined : await assetAt(assetId)
+	const fixed: FixedValues = {
+		asset: {
+			...config.depositAsset,
+			id: assetId,
+			decimals: assetFacts?.decimals,
+		},
+		claimIssuerOwner: config.roles["kyc-provider"],
+	}
 	const read = [
 		...(assetId === undefined
 			? []
-			: assetProblems(config.depositAsset, assetId, await assetAt(assetId))),
+			: assetProblems(config.depositAsset, assetId, assetFacts)),
 		...(typeof flagsRead === "string" ? [flagsRead] : []),
 		...(leftoverExists || !StrKey.isValidEd25519PublicKey(config.leftoverTo)
 			? []
@@ -423,9 +506,16 @@ export async function startMainnet(
 		const reads = {
 			holds,
 			assetId,
+			fixed,
 			flags,
 			leftoverExists,
-			problems: [...known, ...read],
+			problems: [
+				...known,
+				...read,
+				...(holds < funding.required
+					? [shortfall(deployer, holds, funding.required)]
+					: []),
+			],
 		}
 		for (const line of describeDeploy(
 			start,
@@ -439,13 +529,13 @@ export async function startMainnet(
 	if (assetId === undefined || flags === undefined || read.length > 0) {
 		throw new Error(`the deploy did not start:\n${read.join("\n")}`)
 	}
-	if (holds < funding.required) {
-		throw new Error(
-			`the deployer ${deployer} holds ${classicAmount(holds)} XLM, and a mainnet deploy needs ${classicAmount(funding.required)} XLM: pay it ${classicAmount(funding.required - holds)} XLM more`,
-		)
-	}
+	if (holds < funding.required)
+		throw new Error(shortfall(deployer, holds, funding.required))
+	for (const line of describeFixed(net, networkNamed("testnet"), fixed))
+		log(line)
 	for (const line of describeIssuerFlags(config.depositAsset.issuer, flags))
 		log(line)
+	for (const line of describeSettings(net, networkNamed("testnet"))) log(line)
 	const startLedger = (await server.getLatestLedger()).sequence
 	const created = await fund(
 		net,
@@ -509,11 +599,20 @@ export async function runMainnet(run: MainnetRun): Promise<void> {
 		log,
 	})
 	if (start === undefined) return
-	await run.deploySet({
-		accounts: { ...keys, ...roleKeysOf(config) },
-		reader: keys.deployer,
-		start,
-	})
+	await withBalanceNote(
+		server,
+		[
+			["deployer", keys.deployer.publicKey()],
+			["governance", keys.governance.publicKey()],
+		],
+		"follow the harness README for a deploy that stopped half-way",
+		() =>
+			run.deploySet({
+				accounts: { ...keys, ...roleKeysOf(config) },
+				reader: keys.deployer,
+				start,
+			}),
+	)
 	await mergeLeftover(net, server, keys.deployer, config.leftoverTo)
 	log(`merged the deployer's leftover into ${config.leftoverTo}`)
 }

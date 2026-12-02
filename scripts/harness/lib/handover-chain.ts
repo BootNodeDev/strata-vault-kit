@@ -12,7 +12,7 @@ import {
 } from "@stellar/stellar-sdk"
 import { NULL_ACCOUNT } from "@stellar/stellar-sdk/contract"
 
-import { submit } from "./accounts.js"
+import { submit, withBalanceNote } from "./accounts.js"
 import { type ContractName } from "./deployment.js"
 import {
 	COMPLIANCE_HOOKS,
@@ -531,7 +531,12 @@ export function rpcHandoverChain(
 				.build()
 			const prepared = await server.prepareTransaction(tx)
 			prepared.sign(signer)
-			await submit(server, prepared)
+			await withBalanceNote(
+				server,
+				[["governance", signer.publicKey()]],
+				"run the hand-over again",
+				() => submit(server, prepared),
+			)
 		},
 
 		async prepare(action, owner, validSeconds) {

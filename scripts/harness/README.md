@@ -129,6 +129,11 @@ deploy never refuses on a flag; it refuses only when the issuer's account
 cannot be read. The flags go into the deployment record and
 `deployments/production.json`.
 
+They also print a block of what is fixed for good once the deploy runs: the
+share token's name and symbol (set in `lib/network.ts`), the deposit asset,
+the claim issuer's owner and the bindings between the contracts. Read it
+before deploying: no one can change any of these afterwards.
+
 ### Deploy
 
 1. Fill in `mainnet.json` and commit it: a mainnet deploy refuses uncommitted
@@ -192,8 +197,9 @@ prints the next steps from what the network shows now, and how the chain
 differs from the configuration, and sends nothing.
 
 1. The setup key offers each contract to `owner` (`transfer_admin_role`). The
-   harness signs and sends these seven itself. Each offer lasts seven days,
-   or less if the network keeps temporary entries for less.
+   harness signs and sends these seven itself. Each offer lasts seven days
+   (120,960 ledgers), capped at the network's maximum entry lifetime less one
+   ledger.
 2. The owner's wallet signs fourteen transactions, one at a time: it accepts
    each contract (`accept_admin_transfer`), then closes each setup
    (`finish_setup`), the vault last. For each one the command prints the
@@ -217,10 +223,15 @@ differs from the configuration, and sends nothing.
    bindings between the contracts, compliance's modules, the claim topics and
    trusted issuers, the verifier's protocol addresses, and any timelocked
    change waiting. A setup key could have changed any of these at once while
-   setup was open. On any difference it stops and names it. The owner, now
-   admin with setup still open, can correct it directly; a re-run continues
-   once the chain matches. The deploy leaves the oracle without a report, so post
-   the first NAV after the hand-over.
+   setup was open. On any difference it stops and names it, grouped by
+   contract. Where that contract's setup is still open, the owner, now its
+   admin, can correct the difference directly; where it has closed, only
+   through the timelock. The SEP-40 feed is never handed over: its vault is
+   fixed when it is made, so a feed bound to another vault cannot be
+   corrected and must be deployed again. `npm run deploy:feed` refuses
+   mainnet, so on mainnet that means deploying the whole set again. A re-run continues once the chain matches. The
+   deploy leaves the oracle without a report, so post the first NAV after the
+   hand-over.
 
    Two differences cannot be undone while setup is open. The oracle accepts
    reports during setup, and a report, once stored, can only be cleared,
@@ -232,10 +243,17 @@ differs from the configuration, and sends nothing.
    When no event matches, it says the poster is unknown and why, and names
    the current attester only as that. For a cleared mark, it prints the price
    and the time of the clear; the clear's event names no account. For either,
-   it says what the record means: a report is a live price until it expires;
-   after that, and for a cleared mark, the cost is the wait for the next
-   report, time and not funds. It then prints the option to accept exactly
-   that record:
+   it says what the record means. Until it expires, a report keeps the
+   oracle's feed valid. It never prices an epoch, since pricing needs a report
+   accepted at or after the epoch's close and no epoch closes before the
+   vault's setup does. The SEP-40 feed already shows that price to its
+   readers, as it does whenever the oracle is valid and no wind-down is
+   active. What waits for the vault's setup to close is deposits: once it
+   closes, they open while the feed is valid. To keep deposits closed until
+   the owner has finished, for example to set a deposit cap first, let the
+   report expire before signing the vault's last close. After it expires,
+   and for a cleared mark, the cost is the wait for the next report, time and
+   not funds. It then prints the option to accept exactly that record:
    `--accept-report <price>@<accepted at>` or
    `--accept-cleared <price>@<cleared at>`, with the values as printed. A run
    that finds another record refuses again. The acceptance covers those two

@@ -127,6 +127,34 @@ describe("resolveTarget", () => {
 		expect(fromRecord.ledgers).toBe(120 * 17_280)
 	})
 
+	it("reaches mainnet when the command line names it, with --env or a mainnet record", () => {
+		const named = resolveTarget(
+			["--env", "production"],
+			{ ...ENV, ADDRESSES_ENV: "production" },
+			readFileFor(undefined),
+		)
+		const recorded = resolveTarget(
+			["--config", "deployed.local.json"],
+			{ ...ENV, ADDRESSES_ENV: "production" },
+			readFileFor({ ...localRecord, network: "mainnet" }),
+		)
+
+		expect(named.network).toBe("production")
+		expect(recorded.network).toBe("mainnet")
+	})
+
+	it("refuses mainnet reached only through ADDRESSES_ENV", () => {
+		expect(() =>
+			resolveTarget(
+				[],
+				{ ...ENV, ADDRESSES_ENV: "production" },
+				readFileFor(undefined),
+			),
+		).toThrow(
+			"ADDRESSES_ENV=production points extend at mainnet, where it spends real XLM: name it on the command line with --env production, or pass a mainnet record with --config",
+		)
+	})
+
 	it("--days 90 overrides the default", () => {
 		const target = resolveTarget(
 			["--env", "production", "--days", "90"],

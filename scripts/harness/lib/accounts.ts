@@ -6,10 +6,12 @@ import {
 	Operation,
 	TransactionBuilder,
 	rpc,
+	xdr,
 	type Asset,
 	type Transaction,
 } from "@stellar/stellar-sdk"
 
+import { classicAmount } from "./balances.js"
 import { type Network } from "./network.js"
 
 export const ACCOUNT_NAMES = [
@@ -59,8 +61,9 @@ export async function submit(
 ): Promise<rpc.Api.GetSuccessfulTransactionResponse> {
 	const sent = await server.sendTransaction(tx)
 	if (sent.status !== "PENDING") {
+		const code = sent.errorResult?.result().switch().name ?? ""
 		throw new Error(
-			`transaction refused: ${sent.status} ${sent.errorResult?.toXDR("base64") ?? ""}`,
+			`transaction refused: ${sent.status} ${code} ${sent.errorResult?.toXDR("base64") ?? ""}`,
 		)
 	}
 	const done = await server.pollTransaction(sent.hash, { attempts: 30 })
@@ -228,4 +231,41 @@ export function pay(
 		from,
 		Operation.payment({ destination: to, asset, amount }),
 	)
+}
+
+// Both submit's message and the SDK's send error carry this result code as text.
+const SHORT_OF_FEES = /txInsufficientBalance/
+
+/** When `send` failed for lack of fees, says what each named account holds and what to do next. */
+export async function withBalanceNote<T>(
+	server: Pick<rpc.Server, "getLedgerEntries">,
+	accounts: ReadonlyArray<readonly [name: string, address: string]>,
+	next: string,
+	send: () => Promise<T>,
+): Promise<T> {
+	try {
+		return await send()
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error)
+		if (!SHORT_OF_FEES.test(reason)) throw error
+		const holdings: string[] = []
+		for (const [name, address] of accounts) {
+			const key = xdr.LedgerKey.account(
+				new xdr.LedgerKeyAccount({
+					accountId: Keypair.fromPublicKey(address).xdrAccountId(),
+				}),
+			)
+			const [entry] = (await server.getLedgerEntries(key)).entries
+			const holds =
+				entry === undefined
+					? 0n
+					: BigInt(entry.val.account().balance().toString())
+			holdings.push(
+				`the ${name} account ${address} holds ${classicAmount(holds)} XLM`,
+			)
+		}
+		throw new Error(
+			`${holdings.join("; ")}: the account that sent this transaction could not pay its fee. Pay it a few XLM from any wallet, then ${next}\n${reason}`,
+		)
+	}
 }

@@ -115,7 +115,13 @@ export function resolveTarget(
 
 	if (config === undefined) {
 		const name = envFlag ?? selectedEnvironment(env)
-		const ledgers = reach(networkOfName(name))
+		const network = networkOfName(name)
+		// Extending spends real XLM on mainnet: an exported ADDRESSES_ENV alone never reaches it.
+		if (network === "mainnet" && envFlag === undefined)
+			throw new Error(
+				`ADDRESSES_ENV=${name} points extend at mainnet, where it spends real XLM: name it on the command line with --env ${name}, or pass a mainnet record with --config`,
+			)
+		const ledgers = reach(network)
 		const { rpcUrl, networkPassphrase } = networkOf(toml(), name)
 		return {
 			network: name,

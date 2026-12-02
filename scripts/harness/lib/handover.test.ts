@@ -1010,11 +1010,6 @@ describe("the comparison with the configuration", () => {
 			"the share token has 1 timelocked change(s) waiting",
 		],
 		[
-			"a feed bound to another vault",
-			(f) => (f.feed.vault = extra),
-			"the SEP-40 feed's vault is",
-		],
-		[
 			"the owner holding the vault's treasury role",
 			(f) => f.vault.roles["treasury"]?.push(owner),
 			"the owner holds the vault's treasury role",
@@ -1031,7 +1026,7 @@ describe("the comparison with the configuration", () => {
 
 			await expect(refused).rejects.toThrow(message)
 			await expect(refused).rejects.toThrow(
-				"The owner, as admin with setup still open, can correct each difference directly",
+				"setup still open: the owner, as admin, corrects these directly",
 			)
 			expect(actionsOf(handed)).toEqual(
 				GOVERNED.map((name) => `accept ${name}`),
@@ -1040,6 +1035,46 @@ describe("the comparison with the configuration", () => {
 				expect(state.contracts[name].setupOpen).toBe(true)
 		},
 	)
+
+	it("tells the feed's waiting change apart from its binding", async () => {
+		const { run, setFacts } = runWith(leftOpen)
+		setFacts((facts) => (facts.feed.pendingChanges = 1))
+
+		const refused = runHandover(run)
+
+		await expect(refused).rejects.toThrow(
+			"sep40_feed (not handed over; the vault's governance cancels a waiting change):",
+		)
+		await expect(refused).rejects.not.toThrow("deployed again")
+	})
+
+	it("names the feed's own remedy: it is never handed over", async () => {
+		const { run, setFacts } = runWith(leftOpen)
+		setFacts((facts) => (facts.feed.vault = extra))
+
+		await expect(runHandover(run)).rejects.toThrow(
+			"sep40_feed (not handed over; a feed bound to another vault cannot be corrected, since its vault is fixed when it is made: it must be deployed again, and npm run deploy:feed refuses mainnet, so on mainnet that means deploying the whole set again):\n    - the SEP-40 feed's vault is",
+		)
+	})
+
+	it("on a re-run after some closes, names the remedy by each contract's own setup", async () => {
+		const { run, setFacts } = runWith(() =>
+			stateOf((name) => (name === "nav_oracle" ? closed() : accepted())),
+		)
+		setFacts((facts) => {
+			facts.oracle.config = { ...facts.oracle.config, cooldown_secs: 1 }
+			facts.vault.custodian = extra
+		})
+
+		const refused = runHandover(run)
+
+		await expect(refused).rejects.toThrow(
+			"nav_oracle (setup closed: these can only be corrected through the timelock):\n    - the oracle's configuration is",
+		)
+		await expect(refused).rejects.toThrow(
+			"async_vault (setup still open: the owner, as admin, corrects these directly):\n    - the vault's custodian is",
+		)
+	})
 
 	it("names a setup key left in a role", async () => {
 		const { run, setFacts, governance } = runWith(leftOpen)
@@ -1077,7 +1112,7 @@ describe("the comparison with the configuration", () => {
 		}
 
 		await expect(runHandover(run)).rejects.toThrow(
-			"every other difference can only be corrected through the timelock",
+			"setup closed: these can only be corrected through the timelock",
 		)
 		expect(sent.some((line) => line.startsWith("merge"))).toBe(false)
 	})
@@ -1096,7 +1131,10 @@ describe("an oracle record the owner cannot undo", () => {
 				"the oracle holds a report, though the deploy leaves none: nav_per_share 100000000000000 (1.00000000000000 per share), accepted at 1796155961 (2026-12-01T",
 				"expires at 1796159561 (",
 				"Until it expires at 1796159561 (",
-				"this is a live price: once setup closes, the vault can price an epoch with it unless the NAV is paused.",
+				"it keeps the oracle's feed valid. It never prices an epoch",
+				"The SEP-40 feed already shows this price to its readers, as it does whenever the oracle is valid and no wind-down is active.",
+				"What waits for the vault's setup to close is deposits: once it closes, they open while the feed is valid.",
+				"let the report expire before signing the vault's last close",
 				"After it expires, what remains is the tie to the caps",
 				"From then on the cost is time, not funds.",
 				"The owner cannot undo this: clearing a report leaves a cleared mark",
@@ -1274,7 +1312,7 @@ describe("an oracle record the owner cannot undo", () => {
 			const refused = runHandover(run)
 
 			await expect(refused).rejects.toThrow(
-				"every other difference can only be corrected through the timelock",
+				"setup closed: these can only be corrected through the timelock",
 			)
 			await expect(refused).rejects.toThrow("the vault's custodian is")
 			await expect(refused).rejects.not.toThrow(hidden)
