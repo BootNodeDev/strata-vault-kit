@@ -57,6 +57,11 @@ export interface IssuerFlags {
 	authImmutable: boolean
 }
 
+// A record without it, from an older harness, was built natively.
+export type WasmBuild =
+	| { kind: "native" }
+	| { kind: "container"; comparedWith: string; comparedWithSha256: string }
+
 export interface Deployment {
 	network: NetworkName
 	// Absent from records written before configurations existed, which used the default.
@@ -64,6 +69,7 @@ export interface Deployment {
 	deployedAt: string
 	commit: string
 	uncommittedChanges: boolean
+	wasmBuild?: WasmBuild
 	// The feed's own source commit: equal to `commit` for a set deployed
 	// whole, but its own when `withFeed` adds a feed to an older set.
 	feedCommit: string
@@ -238,6 +244,7 @@ export interface DeploymentManifest {
 	environment: string
 	networkPassphrase: string
 	commit: string
+	wasmBuild?: WasmBuild
 	startLedger: number
 	contracts: Record<ContractName, { id: string } & ShippedCode>
 	code: Record<UploadedName, ShippedCode>
@@ -248,7 +255,11 @@ export interface DeploymentManifest {
 // it, so a deploy beyond the local network starts from a clean checkout.
 export function refuseUnreproducibleSource(
 	network: NetworkName,
-	source: { commit: string; uncommittedChanges: boolean },
+	source: {
+		commit: string
+		uncommittedChanges: boolean
+		changedPaths?: readonly string[]
+	},
 	setCommit: string | undefined,
 ): void {
 	if (network === "local") return
@@ -258,8 +269,16 @@ export function refuseUnreproducibleSource(
 		)
 	}
 	if (source.uncommittedChanges) {
+		const paths = source.changedPaths ?? []
+		const shown =
+			paths.length === 0
+				? ""
+				: ` (${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ` and ${paths.length - 3} more` : ""})`
+		const lockfile = paths.includes("package-lock.json")
+			? " The local development tooling (`npm start`, `stellar-scaffold build`) rewrites package-lock.json when it installs the generated clients: restore it with `git restore package-lock.json` rather than committing it."
+			: ""
 		throw new Error(
-			`the checkout has uncommitted changes, so its commit cannot rebuild what this ${network} deploy would ship. Commit or stash them, rebuild the contracts, and deploy again.`,
+			`the checkout has uncommitted changes${shown}, so its commit cannot rebuild what this ${network} deploy would ship. Commit or stash them, rebuild the contracts, and deploy again.${lockfile}`,
 		)
 	}
 	if (source.commit !== setCommit) {
@@ -320,6 +339,7 @@ function manifestOf(record: Deployment): DeploymentManifest {
 		environment: environmentOf(record.network),
 		networkPassphrase: networkNamed(record.network).passphrase,
 		commit: record.commit,
+		...(record.wasmBuild === undefined ? {} : { wasmBuild: record.wasmBuild }),
 		startLedger: record.startLedger,
 		contracts: Object.fromEntries(
 			CONTRACT_NAMES.map((name) => [

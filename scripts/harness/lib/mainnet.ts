@@ -29,6 +29,7 @@ import { classicAmount } from "./balances.js"
 import {
 	PACKAGE_ROOT,
 	REPO_ROOT,
+	refuseUnreproducibleSource,
 	type IssuerFlags,
 	type SetPlan,
 	type SetStart,
@@ -416,6 +417,8 @@ export interface MainnetStart {
 	// Undefined when no contract is at the id.
 	assetAt: (contract: string) => Promise<AssetFacts | undefined>
 	dryRun: boolean
+	// Why a real deploy would refuse the Wasm; a dry run lists it.
+	buildProblem?: string | undefined
 	log: (line: string) => void
 }
 
@@ -511,6 +514,7 @@ export async function startMainnet(
 			flags,
 			leftoverExists,
 			problems: [
+				...(start.buildProblem === undefined ? [] : [start.buildProblem]),
 				...known,
 				...read,
 				...(holds < funding.required
@@ -575,6 +579,10 @@ export interface MainnetRun {
 	argv: readonly string[]
 	env: Record<string, string | undefined>
 	commit: string
+	uncommittedChanges: boolean
+	changedPaths?: readonly string[]
+	// The Wasm the deploy would upload, and whether a real deploy refuses it.
+	build: { refuse: boolean; message: string }
 	dryRun: boolean
 	readConfig: () => MainnetConfig
 	setupKeys: () => SetupKeys
@@ -584,10 +592,15 @@ export interface MainnetRun {
 	deploySet: (plan: SetPlan) => Promise<void>
 }
 
-// Confirms before it reads a key; a dry run stops before the deploy.
+// Checks the source, confirms and checks the Wasm before it reads a key; a dry run stops before the deploy.
 export async function runMainnet(run: MainnetRun): Promise<void> {
-	const { net, server, log } = run
-	if (!run.dryRun) confirmMainnet(run.argv, run.env, run.commit)
+	const { net, server, log, build } = run
+	refuseUnreproducibleSource(net.name, run, run.commit)
+	if (!run.dryRun) {
+		confirmMainnet(run.argv, run.env, run.commit)
+		if (build.refuse) throw new Error(build.message)
+	}
+	if (!build.refuse) log(build.message)
 	const config = run.readConfig()
 	const keys = run.setupKeys()
 	const start = await startMainnet({
@@ -597,6 +610,7 @@ export async function runMainnet(run: MainnetRun): Promise<void> {
 		server,
 		assetAt: run.assetAt,
 		dryRun: run.dryRun,
+		buildProblem: build.refuse ? build.message : undefined,
 		log,
 	})
 	if (start === undefined) return

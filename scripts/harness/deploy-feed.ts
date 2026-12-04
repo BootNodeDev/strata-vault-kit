@@ -2,8 +2,8 @@ import { existsSync, statSync } from "node:fs"
 import { basename } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { verifyFeed, wasmOf } from "./deploy.js"
-import { deployContract } from "./lib/cli.js"
+import { buildReport, verifyFeed, wasmOf } from "./deploy.js"
+import { deployUploaded, uploadExpected, uploadWasm } from "./lib/cli.js"
 import { connectOn } from "./lib/clients.js"
 import {
 	refuseUnreproducibleSource,
@@ -31,19 +31,23 @@ async function main(): Promise<void> {
 	}
 	const source = sourceCommit(REPO_ROOT)
 	refuseUnreproducibleSource(c.net.name, source, c.deployment.commit)
+	const build = buildReport({ sep40_feed: feedWasm }, source.commit, false)
+	if (build.refuse) throw new Error(build.message)
+	console.log(build.message)
+	const wasm = { hash: wasmHash(feedWasm), bytes: statSync(feedWasm).size }
 	console.log(`deploying the feed to ${c.net.name} (${c.net.rpcUrl})`)
 
-	const id = await deployContract(c.net, feedWasm, c.keys.deployer, {
+	const uploaded = await uploadExpected(
+		() => uploadWasm(c.net, feedWasm, c.keys.deployer),
+		"sep40_feed",
+		wasm.hash,
+	)
+	const id = await deployUploaded(c.net, uploaded, c.keys.deployer, {
 		vault: c.deployment.contracts.async_vault,
 	})
 	console.log("sep40_feed", id)
 
-	const record = withFeed(
-		c.deployment,
-		id,
-		{ hash: wasmHash(feedWasm), bytes: statSync(feedWasm).size },
-		source,
-	)
+	const record = withFeed(c.deployment, id, wasm, source)
 	console.log(
 		`feed built at ${record.feedCommit}${record.feedUncommittedChanges ? " with uncommitted changes" : ""}`,
 	)

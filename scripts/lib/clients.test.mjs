@@ -194,6 +194,28 @@ describe("writeCheckedClients", () => {
 		}
 	})
 
+	it("reads a manifest that says how its Wasm was built", async () => {
+		const clients = join(repo([], []), "app-lib", "clients")
+
+		await writeCheckedClients(
+			clients,
+			deployed,
+			{
+				...manifest(bothShipped()),
+				wasmBuild: {
+					kind: "container",
+					comparedWith: "ci-hashes.log",
+					comparedWithSha256: "ab".repeat(32),
+				},
+			},
+			async () => files,
+		)
+
+		expect(existsSync(join(clients, "async_vault", "src", "index.ts"))).toBe(
+			true,
+		)
+	})
+
 	it("a Wasm that does not match the manifest stops client generation and names the contract", async () => {
 		const clients = join(repo([], []), "app-lib", "clients")
 		const recorded = "ab".repeat(32)

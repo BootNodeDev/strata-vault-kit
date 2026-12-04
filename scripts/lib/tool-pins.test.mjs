@@ -26,6 +26,33 @@ describe("the installer's pins", () => {
 		expect(workflow).toContain("scripts/ci/install-tools.sh gitleaks")
 	})
 
+	it("the build container is pinned and installs the CLI through the checked installer", () => {
+		const dockerfile = read("scripts/reproducible-build/Dockerfile")
+
+		expect(dockerfile).toMatch(/^FROM \S+@sha256:[0-9a-f]{64}$/m)
+		expect(dockerfile).toMatch(/^ARG UBUNTU_SNAPSHOT=\d{8}T\d{6}Z$/m)
+		expect(dockerfile).toMatch(/^ARG RUSTUP_INIT_SHA256=[0-9a-f]{64}$/m)
+		expect(dockerfile).toContain("install-tools.sh stellar")
+		expect(read(".github/workflows/build.yml")).toContain(
+			"npm run build:reproducible -- --compare",
+		)
+	})
+
+	it("the jobs whose Wasm the container must reproduce run the container's Ubuntu release", () => {
+		const release = read("scripts/reproducible-build/Dockerfile").match(
+			/^FROM ubuntu:(\d+\.\d+)@/m,
+		)?.[1]
+		const workflow = read(".github/workflows/build.yml")
+		const runner = (job) =>
+			workflow.match(
+				new RegExp(`^  ${job}:\\n(?:    .*\\n)*?    runs-on: (\\S+)$`, "m"),
+			)?.[1]
+
+		expect(release).toBeDefined()
+		expect(runner("contracts")).toBe(`ubuntu-${release}`)
+		expect(runner("wasm-hashes")).toBe(`ubuntu-${release}`)
+	})
+
 	it("the README runs the quickstart image CI runs", () => {
 		const image = read("scripts/ci/local-network.sh").match(
 			/^IMAGE=(\S+)$/m,

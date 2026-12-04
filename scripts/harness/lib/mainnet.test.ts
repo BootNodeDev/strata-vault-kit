@@ -644,6 +644,15 @@ describe("describeSettings", () => {
 	})
 })
 
+const COMPARED_BUILD = {
+	refuse: false,
+	message: "wasm from the container build of commit 0123, compared equal",
+}
+const UNCOMPARED_BUILD = {
+	refuse: true,
+	message: "the wasm was built on this machine and not compared",
+}
+
 describe("runMainnet", () => {
 	function run(
 		dryRun: boolean,
@@ -651,16 +660,20 @@ describe("runMainnet", () => {
 			argv: string[]
 			env: Record<string, string | undefined>
 		} = CONFIRMED,
+		{ build = COMPARED_BUILD, uncommittedChanges = false } = {},
 	) {
 		const keys = setupKeys()
 		const config = configFor()
 		const fake = fakeMainnet(fundedFor(keys, config))
 		const steps: string[] = []
 		const plans: SetPlan[] = []
+		const log: string[] = []
 		const ran = runMainnet({
 			net,
 			...confirmation,
 			commit: COMMIT,
+			uncommittedChanges,
+			build,
 			dryRun,
 			readConfig: () => {
 				steps.push("config")
@@ -672,14 +685,14 @@ describe("runMainnet", () => {
 			},
 			server: fake.server,
 			assetAt: contractsAt(),
-			log: () => undefined,
+			log: (line) => log.push(line),
 			deploySet: (plan) => {
 				steps.push(`deploy after ${fake.sent.length} sent`)
 				plans.push(plan)
 				return Promise.resolve()
 			},
 		})
-		return { ran, keys, config, steps, plans, ...fake }
+		return { ran, keys, config, steps, plans, log, ...fake }
 	}
 
 	it("confirms before it reads the configuration or a key", async () => {
@@ -692,6 +705,49 @@ describe("runMainnet", () => {
 		expect(steps).toEqual([])
 		expect(reads).toEqual([])
 		expect(sent).toEqual([])
+	})
+
+	it("refuses an uncompared build after the source check and the confirmation, before it reads anything", async () => {
+		const unconfirmed = run(
+			false,
+			{ argv: CONFIRMED.argv, env: {} },
+			{ build: UNCOMPARED_BUILD },
+		)
+		const dirty = run(false, CONFIRMED, {
+			build: UNCOMPARED_BUILD,
+			uncommittedChanges: true,
+		})
+		const refused = run(false, CONFIRMED, { build: UNCOMPARED_BUILD })
+
+		await expect(unconfirmed.ran).rejects.toThrow("CONFIRM_MAINNET")
+		await expect(dirty.ran).rejects.toThrow(/uncommitted changes/)
+		await expect(refused.ran).rejects.toThrow(UNCOMPARED_BUILD.message)
+		expect(refused.steps).toEqual([])
+		expect(refused.reads).toEqual([])
+		expect(refused.sent).toEqual([])
+	})
+
+	it("a dry run lists an uncompared build among the reasons the deploy would not start", async () => {
+		const { ran, log, sent } = run(
+			true,
+			{ argv: [], env: {} },
+			{ build: UNCOMPARED_BUILD },
+		)
+
+		await ran
+		expect(log.join("\n")).toContain(
+			`not ready:\n  ${UNCOMPARED_BUILD.message}`,
+		)
+		expect(log).not.toContain("ready: the deploy would start now")
+		expect(sent).toEqual([])
+	})
+
+	it("says which compared build it uploads", async () => {
+		const { ran, log } = run(true, { argv: [], env: {} })
+
+		await ran
+		expect(log).toContain(COMPARED_BUILD.message)
+		expect(log).toContain("ready: the deploy would start now")
 	})
 
 	it("a dry run never reaches the deploy", async () => {
@@ -711,6 +767,8 @@ describe("runMainnet", () => {
 			net,
 			...CONFIRMED,
 			commit: COMMIT,
+			uncommittedChanges: false,
+			build: COMPARED_BUILD,
 			dryRun: false,
 			readConfig: () => config,
 			setupKeys: () => keys,
