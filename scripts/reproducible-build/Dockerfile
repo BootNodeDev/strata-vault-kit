@@ -3,10 +3,23 @@ FROM ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe04
 
 # Certificates first, to reach the snapshot over HTTPS; the snapshot pins the rest.
 ARG UBUNTU_SNAPSHOT=20261201T000000Z
-RUN apt-get update \
-	&& apt-get install -y --no-install-recommends ca-certificates \
-	&& apt-get update --snapshot "$UBUNTU_SNAPSHOT" \
-	&& apt-get install --snapshot "$UBUNTU_SNAPSHOT" -y --no-install-recommends curl gcc libc6-dev libdbus-1-3 libudev1 \
+RUN apt-get update -o Acquire::Retries=5 \
+	&& apt-get install -y --no-install-recommends -o Acquire::Retries=5 ca-certificates \
+	&& for attempt in 1 2 3 4 5; do \
+		if apt-get update --snapshot "$UBUNTU_SNAPSHOT" \
+				-o Acquire::Retries=5 \
+				-o Acquire::https::Pipeline-Depth=0 \
+				-o Acquire::Queue-Mode=access \
+			&& apt-get install --snapshot "$UBUNTU_SNAPSHOT" -y --no-install-recommends \
+				-o Acquire::Retries=5 \
+				-o Acquire::https::Pipeline-Depth=0 \
+				-o Acquire::Queue-Mode=access \
+				curl gcc libc6-dev libdbus-1-3 libudev1; then \
+			break; \
+		fi; \
+		[ "$attempt" -lt 5 ]; \
+		sleep "$((attempt * 10))"; \
+	done \
 	&& rm -rf /var/lib/apt/lists/*
 
 ENV RUSTUP_HOME=/usr/local/rustup \
