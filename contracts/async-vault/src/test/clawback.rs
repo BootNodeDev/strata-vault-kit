@@ -64,7 +64,7 @@ fn a_priced_redemption_waits_while_the_issuer_has_taken_the_escrow() {
     let exit = f.close_epoch();
     let c = f.investor(1_000);
     f.vault.request_deposit(&c, &300);
-    f.fulfill_epoch_at(exit, wad(2));
+    f.fulfill_epoch_at(exit, price(2));
     f.claw_back(300);
 
     refused(
@@ -82,7 +82,7 @@ fn a_refund_below_one_share_waits_while_the_issuer_has_taken_the_escrow() {
     let f = setup();
     let dust = f.investor(1_000);
     f.vault.request_deposit(&dust, &1);
-    let priced = f.fulfill_epoch(wad(2));
+    let priced = f.fulfill_epoch(price(2));
     let pending = f.investor(1_000);
     f.vault.request_deposit(&pending, &100);
     f.claw_back(2);
@@ -118,8 +118,52 @@ fn pricing_ignores_a_shortfall_and_mints_the_full_deposit() {
     let a = f.investor(1_000);
     f.vault.request_deposit(&a, &100);
     f.claw_back(40);
-    let epoch = f.fulfill_epoch(wad(1));
+    let epoch = f.fulfill_epoch(price(1));
 
     assert_eq!(f.vault.claim_deposit(&a, &epoch), 100);
     assert_eq!(f.vault.liquid_reserve(), 60);
+}
+
+/// The Stellar Asset Contract's `BalanceDeauthorizedError`.
+const SAC_FROZEN: soroban_sdk::Error = soroban_sdk::Error::from_contract_error(11);
+
+/// The vault reads a frozen balance as covered; the asset itself refuses each cash exit.
+#[test]
+fn a_frozen_vault_balance_holds_every_cash_exit_until_it_lifts() {
+    let f = setup();
+    let holder = f.holder(500);
+    let redeemed = f.vault.request_redeem(&holder, &200);
+    let dust = f.investor(10);
+    let refunded = f.vault.request_deposit(&dust, &1);
+    f.fulfill_epoch(price(2));
+    let investor = f.investor(1_000);
+    let open = f.vault.request_deposit(&investor, &300);
+    let asset = StellarAssetClient::new(&f.e, &f.asset);
+
+    asset.set_authorized(&f.vault.address, &false);
+    assert_eq!(f.vault.uncovered(), 0);
+    for exit in [
+        f.vault.try_claim_redeem(&holder, &redeemed),
+        f.vault.try_claim_deposit(&dust, &refunded),
+        f.vault.try_cancel_deposit(&investor, &open),
+    ] {
+        assert_eq!(exit, Err(Ok(SAC_FROZEN)));
+    }
+    assert_eq!(f.balance(&holder), 0);
+    assert_eq!(f.balance(&dust), 9);
+    assert_eq!(f.balance(&investor), 700);
+
+    asset.set_authorized(&f.vault.address, &true);
+    assert_eq!(f.vault.claim_redeem(&holder, &redeemed), 400);
+    assert_eq!(f.vault.claim_deposit(&dust, &refunded), 0);
+    assert_eq!(f.balance(&dust), 10);
+    assert_eq!(f.vault.cancel_deposit(&investor, &open), 300);
+
+    super::wind_down::wind_down_now(&f);
+    let credited = f.vault.finalize_wind_down_round();
+    asset.set_authorized(&f.vault.address, &false);
+    assert_eq!(f.vault.try_claim_wind_down(&holder), Err(Ok(SAC_FROZEN)));
+
+    asset.set_authorized(&f.vault.address, &true);
+    assert_eq!(f.vault.claim_wind_down(&holder), credited);
 }

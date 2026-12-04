@@ -20,6 +20,7 @@ stellar-contract-utils = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+proptest = "=1.11.0"
 
 [features]
 # Builds a stand-in for a later oracle version, used only by the upgrade test.

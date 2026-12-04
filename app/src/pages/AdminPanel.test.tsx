@@ -1,3 +1,4 @@
+import { type Health } from "@stellar-scaffold/app-lib"
 import {
 	QueryClient,
 	QueryClientProvider,
@@ -20,6 +21,7 @@ import {
 	type Grant,
 	type RoleHolders,
 } from "../hooks/useAdminAuthority"
+import { fakeAsyncVault } from "../test/fakeClients"
 import AdminPanel from "./AdminPanel"
 
 const { useAdminAuthorityMock, useWalletMock, readSurfaceMock } = vi.hoisted(
@@ -46,6 +48,29 @@ vi.mock("../hooks/useAdminAuthority", async (importOriginal) => {
 
 vi.mock("../hooks/useWallet", () => ({ useWallet: useWalletMock }))
 
+vi.mock("../config/clients", () => import("../test/fakeClients"))
+
+const { health: healthMock } = fakeAsyncVault("health")
+
+const healthy: Health = {
+	setup_open: false,
+	token_bound: true,
+	oracle_bound: true,
+	sole_token_manager: true,
+	allowlisted: true,
+	identity_ready: true,
+	vault_unfrozen: true,
+	compliance_bound: true,
+	compliance_governed: true,
+	decimals_match: true,
+	addresses_distinct: true,
+	custodian_set: true,
+	feed_answers: true,
+	feed_valid: true,
+	freshness_covers_notice: true,
+	min_epoch_duration_set: true,
+}
+
 vi.mock("../components/admin/CycleSection", () => ({
 	default: ({
 		grants,
@@ -70,17 +95,17 @@ vi.mock("../components/admin/ComplianceSection", () => ({
 		grants,
 		contracts,
 		active,
-		verifierAdminUnknown,
+		registryComplianceUnknown,
 	}: {
 		grants: Grant[]
 		contracts: React.ReactNode
 		active: boolean
-		verifierAdminUnknown: boolean
+		registryComplianceUnknown: boolean
 	}) => (
 		<div
 			data-testid="compliance-surface"
 			data-active={String(active)}
-			data-admin-unknown={String(verifierAdminUnknown)}
+			data-admin-unknown={String(registryComplianceUnknown)}
 		>
 			<p>
 				Compliance surface for {grants.map((grant) => grant.role).join(", ")}
@@ -178,7 +203,7 @@ const noHolders: RoleHolders = {
 	"oracle guardian": [],
 	"oracle admin": [],
 	"share-token compliance": [],
-	"identity-verifier admin": [],
+	"identity-registry compliance": [],
 	"share-token manager": [],
 	"share-token admin": [],
 	"vault pending admin": [],
@@ -193,7 +218,7 @@ const authority = (overrides: Partial<AdminAuthority>): AdminAuthority => ({
 	grants: [],
 	signersUnknown: false,
 	signersLoading: false,
-	verifierAdminUnknown: false,
+	registryComplianceUnknown: false,
 	addresses: noAddresses,
 	holders: noHolders,
 	...overrides,
@@ -247,6 +272,7 @@ describe("AdminPanel", () => {
 		})
 		readSurfaceMock.mockReset()
 		readSurfaceMock.mockImplementation(async (surface) => `${surface} read`)
+		healthMock.mockResolvedValue({ result: healthy })
 	})
 
 	afterEach(() => {
@@ -326,6 +352,38 @@ describe("AdminPanel", () => {
 		},
 	)
 
+	it("lists every health flag in a closed Vault health disclosure on a healthy vault", async () => {
+		useAdminAuthorityMock.mockReturnValue(authority({ status: "ready" }))
+		renderAt("/admin")
+
+		const disclosure = (
+			await screen.findByText("Vault health · All checks pass")
+		).closest("details")!
+		expect(disclosure.open).toBe(false)
+		expect(disclosure.querySelectorAll("li")).toHaveLength(
+			Object.keys(healthy).length,
+		)
+		expect(disclosure.querySelector("a")).toBeNull()
+	})
+
+	it("opens the Vault health disclosure on a false flag and links the row to its check", async () => {
+		healthMock.mockResolvedValue({ result: { ...healthy, feed_valid: false } })
+		useAdminAuthorityMock.mockReturnValue(authority({ status: "ready" }))
+		renderAt("/admin")
+
+		const disclosure = (
+			await screen.findByText("Vault health · 1 check fails")
+		).closest("details")!
+		expect(disclosure.open).toBe(true)
+		const link = within(disclosure).getByRole("link", { name: /V2/ })
+		expect(link.getAttribute("href")).toMatch(
+			/\/docs\/MONITORING_PLAN\.md#v2-feed-not-valid$/,
+		)
+		expect(link.closest("li")?.textContent).toContain(
+			"Fail: Price report valid",
+		)
+	})
+
 	it("keeps the page-level states free of surface tabs", () => {
 		useAdminAuthorityMock.mockReturnValue(authority({ status: "checking" }))
 		renderAt("/admin/cycle")
@@ -374,7 +432,7 @@ describe("AdminPanel", () => {
 	it("renders the compliance actions with the compliance grants, active only on its tab", () => {
 		const manager = holderOf("vault manager")
 		const officer = holderOf("share-token compliance")
-		const verifierAdmin = holderOf("identity-verifier admin")
+		const registryCompliance = holderOf("identity-registry compliance")
 		useAdminAuthorityMock.mockReturnValue(
 			authority({
 				status: "ready",
@@ -382,16 +440,16 @@ describe("AdminPanel", () => {
 				grantedBy: {
 					...emptyGrantedBy,
 					cycle: [manager],
-					compliance: [officer, verifierAdmin],
+					compliance: [officer, registryCompliance],
 				},
-				grants: [manager, officer, verifierAdmin],
+				grants: [manager, officer, registryCompliance],
 			}),
 		)
 		renderAt("/admin/compliance")
 
 		expect(
 			screen.getByText(
-				"Compliance surface for share-token compliance, identity-verifier admin",
+				"Compliance surface for share-token compliance, identity-registry compliance",
 			),
 		).toBeTruthy()
 		expect(
@@ -410,7 +468,7 @@ describe("AdminPanel", () => {
 				surfaces: new Set(["compliance"]),
 				grantedBy: { ...emptyGrantedBy, compliance: [officer] },
 				grants: [officer],
-				verifierAdminUnknown: true,
+				registryComplianceUnknown: true,
 			}),
 		)
 		renderAt("/admin/compliance")

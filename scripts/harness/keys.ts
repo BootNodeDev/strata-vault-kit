@@ -3,10 +3,12 @@ import { relative } from "node:path"
 import { ACCOUNT_NAMES } from "./lib/accounts.js"
 import { REPO_ROOT } from "./lib/deployment.js"
 import { ensureKeys } from "./lib/keys.js"
-import { network } from "./lib/network.js"
+import { assertNotMainnet, network } from "./lib/network.js"
 
 function main(): void {
-	const { file, accounts, created } = ensureKeys(network().name, REPO_ROOT)
+	const net = network()
+	assertNotMainnet(net, "keys")
+	const { file, accounts, created } = ensureKeys(net.name, REPO_ROOT)
 	console.log(
 		`account keys in ${relative(REPO_ROOT, file)} (${created.length} new)`,
 	)

@@ -1,6 +1,7 @@
 import { type xdr } from "@stellar/stellar-sdk"
 
 import { stellar, type Rpc } from "./cli.js"
+import { identityWasmOf } from "./registry-keys.js"
 import { openChangeIds, pendingChangeKey } from "./timelock-keys.js"
 import {
 	EXTEND_LEDGERS,
@@ -21,6 +22,7 @@ export async function keepAlive(
 	label: string,
 	run: Runner = stellar,
 	log: Log = console.log,
+	ledgers = EXTEND_LEDGERS,
 ): Promise<xdr.ScContractInstance | undefined> {
 	let inspection = await inspect(rpc, entry, run)
 	if (inspection.archived) {
@@ -39,8 +41,8 @@ export async function keepAlive(
 		if (inspection.archived)
 			throw new Error(`${label} is still archived after the restore`)
 	}
-	const until = await extend(rpc, entry, EXTEND_LEDGERS, run)
-	if (until < inspection.latestLedger + EXTEND_LEDGERS) {
+	const until = await extend(rpc, entry, ledgers, run)
+	if (until < inspection.latestLedger + ledgers) {
 		throw new Error(
 			`${label}: stellar contract extend reported live until ledger ${until}, but the latest ledger was ${inspection.latestLedger}. The RPC may be lagging; retry.`,
 		)
@@ -50,18 +52,27 @@ export async function keepAlive(
 }
 
 /**
- * Keeps every instance, the Wasm each one runs and every open timelock
- * change alive, reading the open ids from instance storage.
+ * Keeps every instance, the Wasm each one runs, the Wasm the identity registry
+ * deploys investor identities from and every open timelock change alive,
+ * reading the identity hash and the open ids from instance storage.
  */
 export async function keepDeploymentAlive(
 	rpc: Rpc,
 	contracts: ReadonlyArray<readonly [string, string]>,
 	run: Runner = stellar,
 	log: Log = console.log,
+	ledgers = EXTEND_LEDGERS,
 ): Promise<void> {
 	const instances = new Map<string, xdr.ScContractInstance>()
 	for (const [name, id] of contracts) {
-		const instance = await keepAlive(rpc, { id }, `${name} instance`, run, log)
+		const instance = await keepAlive(
+			rpc,
+			{ id },
+			`${name} instance`,
+			run,
+			log,
+			ledgers,
+		)
 		if (instance !== undefined) instances.set(id, instance)
 	}
 
@@ -71,7 +82,32 @@ export async function keepDeploymentAlive(
 		if (wasmHash !== undefined) wasmHashes.add(wasmHash)
 	}
 	for (const wasmHash of wasmHashes) {
-		await keepAlive(rpc, { wasmHash }, `code ${wasmHash.slice(0, 8)}`, run, log)
+		await keepAlive(
+			rpc,
+			{ wasmHash },
+			`code ${wasmHash.slice(0, 8)}`,
+			run,
+			log,
+			ledgers,
+		)
+	}
+
+	// No instance in the set runs this code, so nothing above extends it.
+	const identityHashes = new Set<string>()
+	for (const instance of instances.values()) {
+		const wasmHash = identityWasmOf(instance)
+		if (wasmHash !== undefined && !wasmHashes.has(wasmHash))
+			identityHashes.add(wasmHash)
+	}
+	for (const wasmHash of identityHashes) {
+		await keepAlive(
+			rpc,
+			{ wasmHash },
+			`identity code ${wasmHash.slice(0, 8)}`,
+			run,
+			log,
+			ledgers,
+		)
 	}
 
 	for (const [name, id] of contracts) {
@@ -84,6 +120,7 @@ export async function keepDeploymentAlive(
 				`${name} pending change ${changeId}`,
 				run,
 				log,
+				ledgers,
 			)
 		}
 	}

@@ -1,8 +1,12 @@
 import {
+	AMOUNT_DECIMALS,
+	type Amount,
 	type ContractError,
+	formatExact,
 	type SubmitFailure,
 } from "@stellar-scaffold/app-lib"
 import {
+	type ArchiveRestore,
 	type TransactionFailure,
 	type TransactionStatus,
 } from "../../../hooks/useContractTransaction"
@@ -80,10 +84,29 @@ const describeFailure = (
 				heading: "The transaction went stale",
 				body: "The account moved on since it was prepared, so nothing was sent. Try again.",
 			}
+		case "restore-failed":
+			return {
+				heading: "The archived data was not restored",
+				body: "The restore did not go through, so nothing else was sent. Try again when you're ready.",
+			}
 		case "unknown":
-			return unknownOutcome(copy.followUp)
+			return failure.during === "restore"
+				? {
+						heading: "Something went wrong",
+						body: "We could not confirm whether the restore of archived data reached the network. Your own transaction was not sent. You can try again: if the data is already restored, nothing needs restoring.",
+					}
+				: unknownOutcome(copy.followUp)
 	}
 }
+
+// Stroops have 7 decimals, as token amounts do.
+const formatXlm = (stroops: bigint): string =>
+	`${formatExact(stroops as Amount, AMOUNT_DECIMALS)} XLM`
+
+const restoreNote = (restore: ArchiveRestore): string =>
+	restore.kind === "in-place"
+		? "This transaction also restores archived data."
+		: `Your wallet first asks you to approve a separate transaction that restores archived data, for an extra fee of about ${formatXlm(restore.fee)}. It may show a higher maximum fee. Then it asks you to approve this one.`
 
 export const describeStatus = <TConfirmed extends object>(
 	copy: StatusCopy<TConfirmed>,
@@ -95,7 +118,12 @@ export const describeStatus = <TConfirmed extends object>(
 		case "preparing":
 			return copy.preparing
 		case "awaiting-signature":
-			return copy.awaitingSignature
+			return status.restore === undefined
+				? copy.awaitingSignature
+				: {
+						...copy.awaitingSignature,
+						body: `${copy.awaitingSignature.body} ${restoreNote(status.restore)}`,
+					}
 		case "submitted":
 			return { ...copy.submitted, hash: status.hash }
 		case "shared":

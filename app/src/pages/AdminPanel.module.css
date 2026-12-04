@@ -16,6 +16,72 @@
 	width: 60%;
 }
 
+.healthRows {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	gap: 7px 24px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.healthRow,
+.healthRowFailing {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+}
+
+.healthRow {
+	color: var(--vault-text-muted);
+}
+
+.healthRowFailing {
+	color: var(--vault-danger);
+}
+
+.healthCheck {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+
+.healthIcon {
+	flex: none;
+	align-self: center;
+	width: 1em;
+	height: 1em;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.healthRow .healthIcon {
+	color: var(--vault-ink);
+}
+
+.healthLink {
+	color: inherit;
+	white-space: nowrap;
+	text-decoration: none;
+	border-bottom: 1px solid transparent;
+}
+
+.healthLink:hover {
+	border-bottom-color: currentColor;
+}
+
+.healthLinkIcon {
+	width: 13px;
+	height: 13px;
+	margin-left: 5px;
+	vertical-align: -2px;
+}
+
 .surfaces {
 	display: flex;
 	flex-direction: column;

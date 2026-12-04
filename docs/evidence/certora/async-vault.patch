@@ -1,0 +1,1047 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 5eda45c..749e54c 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -20,3 +20,7 @@ stellar-tokens = "=0.8.0"
+ stellar-access = "=0.8.0"
+ stellar-macros = "=0.8.0"
+ stellar-contract-utils = "=0.8.0"
++
++[patch."https://github.com/Certora/cvlr-soroban"]
++cvlr-soroban = { path = "certora/vendor/cvlr-soroban/cvlr-soroban" }
++cvlr-soroban-derive = { path = "certora/vendor/cvlr-soroban/cvlr-soroban-derive" }
+diff --git a/contracts/async-vault/Cargo.toml b/contracts/async-vault/Cargo.toml
+index 59c025d..75c4908 100644
+--- a/contracts/async-vault/Cargo.toml
++++ b/contracts/async-vault/Cargo.toml
+@@ -18,6 +18,9 @@ stellar-contract-utils = { workspace = true }
+ stellar-tokens = { workspace = true }
+ strata-bindings = { path = "../../crates/strata-bindings" }
+ strata-timelock = { path = "../../crates/strata-timelock" }
++cvlr = { git = "https://github.com/Certora/cvlr", branch = "0.6.1-soroban-changes", default-features = false, optional = true }
++cvlr-soroban = { git = "https://github.com/Certora/cvlr-soroban", branch = "main", optional = true }
++cvlr-soroban-derive = { git = "https://github.com/Certora/cvlr-soroban", branch = "main", optional = true }
+ 
+ 
+ [dev-dependencies]
+@@ -40,3 +43,5 @@ upgrade_wasm = []
+ upgrade_probe = []
+ # Drops the wind-down minimum to zero for the local harness. Never deployed.
+ short_wind_down = []
++# Swaps cross-contract clients for mocks and adds the Sunbeam rules. Never deployed.
++certora = ["dep:cvlr", "dep:cvlr-soroban", "dep:cvlr-soroban-derive", "strata-storage/certora"]
+diff --git a/contracts/async-vault/certora/certora_build.py b/contracts/async-vault/certora/certora_build.py
+new file mode 100755
+index 0000000..0cae33a
+--- /dev/null
++++ b/contracts/async-vault/certora/certora_build.py
+@@ -0,0 +1,54 @@
++#!/usr/bin/env python3
++"""Builds the async-vault Wasm with the certora feature for certoraSorobanProver."""
++import argparse
++import os
++import json
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++CRATE_DIR = Path(__file__).resolve().parent.parent
++WORKSPACE_DIR = CRATE_DIR.parent.parent
++COMMAND = [
++    "cargo", "build", "--release", "--target", "wasm32v1-none",
++    "-p", "async-vault", "--features", "certora",
++]
++EXECUTABLE = WORKSPACE_DIR / "target" / "wasm32v1-none" / "release" / "async_vault.wasm"
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument("-o", "--output")
++    parser.add_argument("--json", action="store_true")
++    parser.add_argument("-l", "--log", action="store_true")
++    parser.add_argument("-v", "--verbose", action="store_true")
++    args = parser.parse_args()
++
++    out = tempfile.NamedTemporaryFile(delete=False, mode="w", prefix="certora_build_", suffix=".stdout")
++    err = tempfile.NamedTemporaryFile(delete=False, mode="w", prefix="certora_build_", suffix=".stderr")
++    env = dict(
++        os.environ,
++        SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2="1",
++        CARGO_PROFILE_RELEASE_STRIP="none",
++        RUSTC_BOOTSTRAP="1",
++        RUSTFLAGS="-Zunstable-options -Csymbol-mangling-version=legacy",
++    )
++    result = subprocess.run(COMMAND, cwd=WORKSPACE_DIR, env=env, stdout=out, stderr=err, text=True)
++    data = {
++        "project_directory": str(CRATE_DIR),
++        "sources": ["src/**/*.rs", "Cargo.toml"],
++        "executables": str(EXECUTABLE.relative_to(CRATE_DIR, walk_up=True)),
++        "success": result.returncode == 0,
++        "return_code": result.returncode,
++        "log": {"stdout": out.name, "stderr": err.name},
++    }
++    if args.output:
++        Path(args.output).write_text(json.dumps(data, indent=4))
++    if args.json:
++        print(json.dumps(data, indent=4))
++    sys.exit(0 if result.returncode == 0 else 1)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/contracts/async-vault/certora/confs/flows_witness.conf b/contracts/async-vault/certora/confs/flows_witness.conf
+new file mode 100644
+index 0000000..2a045b3
+--- /dev/null
++++ b/contracts/async-vault/certora/confs/flows_witness.conf
+@@ -0,0 +1,23 @@
++{
++    "build_script": "./certora_build.py",
++    "msg": "async-vault deposit flow witnesses, PR 518",
++    "rule": [
++        "deposit_request_reachable",
++        "deposit_claim_reachable",
++        "deposit_request_fulfill_claim_reachable"
++    ],
++    "rule_sanity": "advanced",
++    "optimistic_loop": false,
++    "loop_iter": "4",
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true",
++        "-maxBlockCount 400000",
++        "-maxCommandCount 2000000"
++    ]
++}
+diff --git a/contracts/async-vault/certora/confs/free_reserve.conf b/contracts/async-vault/certora/confs/free_reserve.conf
+new file mode 100644
+index 0000000..8e582e4
+--- /dev/null
++++ b/contracts/async-vault/certora/confs/free_reserve.conf
+@@ -0,0 +1,22 @@
++{
++    "build_script": "./certora_build.py",
++    "msg": "async-vault free reserve, PR 518",
++    "rule": [
++        "free_reserve_never_negative",
++        "free_reserve_positive_reachable"
++    ],
++    "rule_sanity": "advanced",
++    "multi_assert_check": true,
++    "optimistic_loop": false,
++    "loop_iter": "4",
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20",
++        "-maxBlockCount 400000",
++        "-maxCommandCount 2000000"
++    ]
++}
+diff --git a/contracts/async-vault/certora/confs/issue434_core.conf b/contracts/async-vault/certora/confs/issue434_core.conf
+new file mode 100644
+index 0000000..fc43a00
+--- /dev/null
++++ b/contracts/async-vault/certora/confs/issue434_core.conf
+@@ -0,0 +1,25 @@
++{
++    "build_script": "./certora_build.py",
++    "msg": "async-vault issue 434 after the last redemption settles, plus free reserve, PR 518",
++    "rule": [
++        "issue434_core_refund_covered",
++        "issue434_core_refund_covered_reachable",
++        "issue434_core_refund_blocked",
++        "free_reserve_never_negative",
++        "free_reserve_positive_reachable"
++    ],
++    "rule_sanity": "advanced",
++    "multi_assert_check": true,
++    "optimistic_loop": false,
++    "loop_iter": "4",
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20",
++        "-maxBlockCount 400000",
++        "-maxCommandCount 2000000"
++    ]
++}
+diff --git a/contracts/async-vault/certora/confs/pricing_pure.conf b/contracts/async-vault/certora/confs/pricing_pure.conf
+new file mode 100644
+index 0000000..5cce37b
+--- /dev/null
++++ b/contracts/async-vault/certora/confs/pricing_pure.conf
+@@ -0,0 +1,26 @@
++{
++    "build_script": "./certora_build.py",
++    "msg": "async-vault pricing helpers, PR 518",
++    "rule": [
++        "pricing_round_trip_never_gains",
++        "pricing_round_trip_reachable",
++        "deposit_shares_is_exact_floor",
++        "deposit_shares_is_exact_floor_reachable",
++        "redeem_assets_is_exact_floor",
++        "redeem_assets_is_exact_floor_reachable"
++    ],
++    "rule_sanity": "advanced",
++    "multi_assert_check": true,
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20",
++        "-maxBlockCount 400000",
++        "-maxCommandCount 2000000"
++    ]
++}
+diff --git a/contracts/async-vault/src/certora/flows.rs b/contracts/async-vault/src/certora/flows.rs
+new file mode 100644
+index 0000000..d6929a2
+--- /dev/null
++++ b/contracts/async-vault/src/certora/flows.rs
+@@ -0,0 +1,41 @@
++use cvlr::asserts::{cvlr_assume, cvlr_satisfy};
++use cvlr::clog;
++use cvlr::nondet::nondet;
++use cvlr_soroban::nondet_address;
++use cvlr_soroban_derive::rule;
++use soroban_sdk::Env;
++
++use crate::deposit;
++use crate::epoch;
++use crate::state;
++
++#[rule]
++fn deposit_request_reachable(e: Env) {
++    let holder = nondet_address();
++    let amount: i128 = nondet();
++    let epoch_id = deposit::request(&e, &holder, amount);
++    clog!(epoch_id, amount);
++    cvlr_satisfy!(amount > 0);
++}
++
++#[rule]
++fn deposit_claim_reachable(e: Env) {
++    let holder = nondet_address();
++    let epoch_id: u64 = nondet();
++    let shares = deposit::claim(&e, &holder, epoch_id);
++    clog!(epoch_id, shares);
++    cvlr_satisfy!(shares > 0);
++}
++
++#[rule]
++fn deposit_request_fulfill_claim_reachable(e: Env) {
++    let holder = nondet_address();
++    let amount: i128 = nondet();
++    let epoch_id = deposit::request(&e, &holder, amount);
++    cvlr_assume!(state::current_epoch(&e) == epoch_id);
++    epoch::close(&e);
++    epoch::fulfill(&e, epoch_id);
++    let shares = deposit::claim(&e, &holder, epoch_id);
++    clog!(epoch_id, amount, shares);
++    cvlr_satisfy!(shares > 0);
++}
+diff --git a/contracts/async-vault/src/certora/mocks.rs b/contracts/async-vault/src/certora/mocks.rs
+new file mode 100644
+index 0000000..b0b1446
+--- /dev/null
++++ b/contracts/async-vault/src/certora/mocks.rs
+@@ -0,0 +1,199 @@
++//! Cross-contract calls are not modelled by the prover, so under the
++//! `certora` feature the vault's clients resolve to these. The vault's asset
++//! balance is one ghost that every transfer through the vault moves; every
++//! other answer is nondeterministic, fixed per rule for the oracle.
++
++use core::borrow::Borrow;
++
++use cvlr::asserts::cvlr_assume;
++use cvlr::nondet::nondet;
++use cvlr_soroban::nondet_address;
++use soroban_sdk::{Address, Env, Error};
++use strata_bindings::OracleState;
++
++type Try<T> = Result<Result<T, ()>, Result<Error, ()>>;
++
++static mut VAULT_ASSET: Option<i128> = None;
++static mut FEED: Option<(bool, i128, u64)> = None;
++
++fn nondet_balance() -> i128 {
++    let v: i128 = nondet();
++    cvlr_assume!(v >= 0);
++    v
++}
++
++/// The vault's asset balance: nondeterministic until first read, then moved
++/// only by the transfers below.
++pub(crate) fn vault_asset() -> i128 {
++    // SAFETY: Wasm runs single-threaded and no reference to the static escapes.
++    unsafe {
++        if let Some(v) = VAULT_ASSET {
++            return v;
++        }
++        let v = nondet_balance();
++        VAULT_ASSET = Some(v);
++        v
++    }
++}
++
++fn set_vault_asset(v: i128) {
++    // SAFETY: as in `vault_asset`.
++    unsafe {
++        VAULT_ASSET = Some(v);
++    }
++}
++
++fn feed() -> (bool, i128, u64) {
++    // SAFETY: as in `vault_asset`.
++    unsafe {
++        if let Some(f) = FEED {
++            return f;
++        }
++        let f = (nondet(), nondet(), nondet());
++        FEED = Some(f);
++        f
++    }
++}
++
++pub struct TokenClient {
++    env: Env,
++}
++
++impl TokenClient {
++    pub fn new(env: &Env, _address: &Address) -> Self {
++        Self { env: env.clone() }
++    }
++
++    pub fn balance(&self, id: &Address) -> i128 {
++        if *id == self.env.current_contract_address() {
++            vault_asset()
++        } else {
++            nondet_balance()
++        }
++    }
++
++    pub fn transfer<T: Borrow<Address>>(&self, from: &Address, to: T, amount: &i128) {
++        cvlr_assume!(*amount >= 0);
++        let vault = self.env.current_contract_address();
++        let mut held = vault_asset();
++        if *from == vault {
++            held = held.checked_sub(*amount).filter(|h| *h >= 0).unwrap_or_else(|| panic!());
++        }
++        if *to.borrow() == vault {
++            held = held.checked_add(*amount).unwrap_or_else(|| panic!());
++        }
++        set_vault_asset(held);
++    }
++}
++
++pub struct RWATokenClient;
++
++impl RWATokenClient {
++    pub fn new(_env: &Env, _address: &Address) -> Self {
++        Self
++    }
++
++    pub fn is_frozen(&self, _holder: &Address) -> bool {
++        nondet()
++    }
++
++    pub fn identity_verifier(&self) -> Address {
++        nondet_address()
++    }
++
++    pub fn get_frozen_tokens(&self, _holder: &Address) -> i128 {
++        nondet_balance()
++    }
++
++    pub fn mint(&self, _to: &Address, amount: &i128, _operator: &Address) {
++        cvlr_assume!(*amount >= 0);
++    }
++
++    pub fn burn(&self, _from: &Address, amount: &i128, _operator: &Address) {
++        cvlr_assume!(*amount >= 0);
++    }
++
++    pub fn forced_transfer(&self, _from: &Address, _to: &Address, amount: &i128, _op: &Address) {
++        cvlr_assume!(*amount >= 0);
++    }
++
++    pub fn try_forced_transfer(
++        &self,
++        _from: &Address,
++        _to: &Address,
++        amount: &i128,
++        _op: &Address,
++    ) -> Try<()> {
++        cvlr_assume!(*amount >= 0);
++        if nondet() {
++            Ok(Ok(()))
++        } else {
++            Err(Err(()))
++        }
++    }
++}
++
++pub struct FungibleTokenClient;
++
++impl FungibleTokenClient {
++    pub fn new(_env: &Env, _address: &Address) -> Self {
++        Self
++    }
++
++    pub fn balance(&self, _holder: &Address) -> i128 {
++        nondet_balance()
++    }
++
++}
++
++pub struct FungibleTotalSupplyClient;
++
++impl FungibleTotalSupplyClient {
++    pub fn new(_env: &Env, _address: &Address) -> Self {
++        Self
++    }
++
++    pub fn total_supply(&self) -> i128 {
++        nondet_balance()
++    }
++}
++
++pub struct IdentityVerifierClient;
++
++impl IdentityVerifierClient {
++    pub fn new(_env: &Env, _address: &Address) -> Self {
++        Self
++    }
++
++    pub fn try_verify_identity(&self, _holder: &Address) -> Try<()> {
++        if nondet() {
++            Ok(Ok(()))
++        } else {
++            Err(Ok(Error::from_contract_error(nondet())))
++        }
++    }
++}
++
++pub struct OracleFeedClient;
++
++impl OracleFeedClient {
++    pub fn new(_env: &Env, _address: &Address) -> Self {
++        Self
++    }
++
++    pub fn try_state(&self) -> Try<OracleState> {
++        if feed().0 {
++            Ok(Ok(OracleState::Valid))
++        } else {
++            Err(Err(()))
++        }
++    }
++
++    pub fn try_nav_per_share(&self) -> Try<i128> {
++        Ok(Ok(feed().1))
++    }
++
++    pub fn try_attested_at(&self) -> Try<u64> {
++        Ok(Ok(feed().2))
++    }
++}
+diff --git a/contracts/async-vault/src/certora/mod.rs b/contracts/async-vault/src/certora/mod.rs
+new file mode 100644
+index 0000000..7b22a0a
+--- /dev/null
++++ b/contracts/async-vault/src/certora/mod.rs
+@@ -0,0 +1,286 @@
++mod flows;
++pub(crate) mod mocks;
++
++use cvlr::asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr::clog;
++use cvlr::mathint::NativeInt as Int;
++use cvlr::nondet::nondet;
++use cvlr_soroban_derive::rule;
++use soroban_sdk::Env;
++use strata_bindings::PRICE_SCALE;
++
++use crate::pricing::{Pricing, PricingScheme};
++use crate::settlement;
++use crate::state::{self, EpochStatus};
++use crate::treasury;
++use crate::wind_down;
++
++fn int(v: i128) -> Int {
++    Int::from(v as u128)
++}
++
++/// Keeps `a * b` inside i128, so `checked_mul_div_floor` stays off its I256
++/// host-object fallback, which the prover models imprecisely.
++fn product_fits(a: i128, b: i128) -> bool {
++    a.checked_mul(b).is_some()
++}
++
++#[rule]
++fn pricing_round_trip_never_gains(e: Env) {
++    let assets: i128 = nondet();
++    let price: i128 = nondet();
++    cvlr_assume!(assets >= 0 && price > 0);
++    cvlr_assume!(product_fits(assets, PRICE_SCALE));
++    let Ok(shares) = Pricing::deposit_shares(&e, assets, price) else {
++        return;
++    };
++    let Ok(back) = Pricing::redeem_assets(&e, shares, price) else {
++        return;
++    };
++    clog!(assets, price, shares, back);
++    cvlr_assert!(back <= assets);
++}
++
++#[rule]
++fn pricing_round_trip_reachable(e: Env) {
++    let assets: i128 = nondet();
++    let price: i128 = nondet();
++    cvlr_assume!(assets > 0 && price > 0);
++    cvlr_assume!(product_fits(assets, PRICE_SCALE));
++    let Ok(shares) = Pricing::deposit_shares(&e, assets, price) else {
++        return;
++    };
++    let Ok(back) = Pricing::redeem_assets(&e, shares, price) else {
++        return;
++    };
++    cvlr_satisfy!(shares > 0 && back < assets);
++}
++
++#[rule]
++fn deposit_shares_is_exact_floor(e: Env) {
++    let assets: i128 = nondet();
++    let price: i128 = nondet();
++    cvlr_assume!(assets >= 0 && price > 0);
++    cvlr_assume!(product_fits(assets, PRICE_SCALE));
++    let Ok(shares) = Pricing::deposit_shares(&e, assets, price) else {
++        return;
++    };
++    clog!(assets, price, shares);
++    cvlr_assert!(shares >= 0);
++    let scaled = assets * PRICE_SCALE;
++    let paid = shares.checked_mul(price);
++    cvlr_assert!(paid.is_some());
++    let paid = paid.unwrap_or_default();
++    cvlr_assert!(paid <= scaled);
++    cvlr_assert!(scaled - paid < price);
++}
++
++#[rule]
++fn redeem_assets_is_exact_floor(e: Env) {
++    let shares: i128 = nondet();
++    let price: i128 = nondet();
++    cvlr_assume!(shares >= 0 && price > 0);
++    cvlr_assume!(product_fits(shares, price));
++    let Ok(assets) = Pricing::redeem_assets(&e, shares, price) else {
++        return;
++    };
++    clog!(shares, price, assets);
++    cvlr_assert!(assets >= 0);
++    let value = shares * price;
++    let paid = assets.checked_mul(PRICE_SCALE);
++    cvlr_assert!(paid.is_some());
++    let paid = paid.unwrap_or_default();
++    cvlr_assert!(paid <= value);
++    cvlr_assert!(value - paid < PRICE_SCALE);
++}
++
++#[rule]
++fn deposit_shares_is_exact_floor_reachable(e: Env) {
++    let assets: i128 = nondet();
++    let price: i128 = nondet();
++    cvlr_assume!(assets >= 0 && price > 0);
++    cvlr_assume!(product_fits(assets, PRICE_SCALE));
++    let Ok(shares) = Pricing::deposit_shares(&e, assets, price) else {
++        return;
++    };
++    cvlr_satisfy!(shares > 1 && (assets * PRICE_SCALE) % price != 0);
++}
++
++#[rule]
++fn redeem_assets_is_exact_floor_reachable(e: Env) {
++    let shares: i128 = nondet();
++    let price: i128 = nondet();
++    cvlr_assume!(shares >= 0 && price > 0);
++    cvlr_assume!(product_fits(shares, price));
++    let Ok(assets) = Pricing::redeem_assets(&e, shares, price) else {
++        return;
++    };
++    cvlr_satisfy!(assets > 1 && (shares * price) % PRICE_SCALE != 0);
++}
++
++/// Past i128, the I256 fallback must error rather than return a wrapped or
++/// inflated share count.
++#[rule]
++fn deposit_shares_errors_instead_of_wrapping(e: Env) {
++    let assets: i128 = nondet();
++    let price: i128 = nondet();
++    cvlr_assume!(assets >= 0 && price > 0);
++    cvlr_assume!(!product_fits(assets, PRICE_SCALE));
++    let result = Pricing::deposit_shares(&e, assets, price);
++    clog!(assets, price);
++    let Ok(shares) = result else {
++        return;
++    };
++    cvlr_assert!(shares >= 0);
++    cvlr_assert!(int(shares) * int(price) <= int(assets) * int(PRICE_SCALE));
++}
++
++#[rule]
++fn free_reserve_never_negative(e: Env) {
++    let free = treasury::free_reserve(&e);
++    clog!(free);
++    cvlr_assert!(free >= 0);
++}
++
++#[rule]
++fn free_reserve_positive_reachable(e: Env) {
++    let free = treasury::free_reserve(&e);
++    cvlr_satisfy!(free > 0);
++}
++
++/// Issue #434: an epoch's last open requests are a deposit that floors to zero
++/// shares and one redemption. Once that redemption settles, the epoch's cash
++/// dust must leave `committed`, so free reserve covers the deposit's refund.
++fn issue434_core(e: &Env) -> (i128, i128) {
++    let epoch_id: u64 = nondet();
++    let ep = state::get_epoch(e, epoch_id);
++    cvlr_assume!(ep.as_ref().is_some_and(|ep| ep.status == EpochStatus::Fulfilled));
++    let price = ep.map_or(0, |ep| ep.share_price);
++    let amount: i128 = nondet();
++    cvlr_assume!(amount > 0 && price > 0);
++    cvlr_assume!(Pricing::deposit_shares(e, amount, price) == Ok(0));
++    let s = settlement::get(e, epoch_id).unwrap_or_default();
++    cvlr_assume!(!s.shares_reconciled && !s.cash_reconciled);
++    cvlr_assume!(s.deposits_open == 1 && s.redeems_open == 1);
++    let paid: i128 = nondet();
++    cvlr_assume!(paid >= 0 && s.assets_settled >= 0 && s.assets_promised < BOUND);
++    let dust = s.assets_promised - s.assets_settled - paid;
++    cvlr_assume!(dust > 0);
++    cvlr_assume!(state::committed(e) == dust + paid);
++    state::set_committed(e, state::reduce(e, state::committed(e), paid));
++    settlement::on_redeem_claimed(e, epoch_id, paid);
++    let owed = wind_down::owed(e);
++    cvlr_assume!(owed >= 0 && owed < BOUND);
++    let liquid = treasury::liquid_reserve(e);
++    cvlr_assume!(liquid < BOUND && liquid - owed >= amount);
++    clog!(amount, price, dust, paid, owed, liquid);
++    (amount, treasury::free_reserve(e))
++}
++
++/// Keeps the #434 sums inside i128.
++const BOUND: i128 = 1 << 100;
++
++#[rule]
++fn issue434_core_refund_covered(e: Env) {
++    let (amount, free) = issue434_core(&e);
++    cvlr_assert!(free >= amount);
++}
++
++#[rule]
++fn issue434_core_refund_covered_reachable(e: Env) {
++    let (amount, free) = issue434_core(&e);
++    cvlr_satisfy!(free >= amount);
++}
++
++/// Expected unsatisfiable on the fixed code: the #434 deadlock state.
++#[rule]
++fn issue434_core_refund_blocked(e: Env) {
++    let (amount, free) = issue434_core(&e);
++    cvlr_satisfy!(free < amount);
++}
++
++/// The prover loses the second and later small fields of a `#[contracttype]`
++/// struct on a storage round trip, so epoch and settlement records are stored
++/// field by field under primitive keys: nondeterministic before the first
++/// write, consistent after.
++pub(crate) mod ghost {
++    use soroban_sdk::{Env, IntoVal, TryFromVal, Val};
++
++    use crate::settlement::EpochSettlement;
++    use crate::state::{EpochInfo, EpochStatus};
++
++    const EPOCH: u32 = 0;
++    const SETTLEMENT: u32 = 100;
++
++    fn get<V: TryFromVal<Env, Val>>(e: &Env, record: u32, field: u32, id: u64) -> Option<V> {
++        e.storage().persistent().get(&(record + field, id))
++    }
++
++    fn set<V: IntoVal<Env, Val>>(e: &Env, record: u32, field: u32, id: u64, val: V) {
++        e.storage().persistent().set(&(record + field, id), &val);
++    }
++
++    fn status_from(code: u32) -> EpochStatus {
++        match code {
++            0 => EpochStatus::Open,
++            1 => EpochStatus::Pending,
++            _ => EpochStatus::Fulfilled,
++        }
++    }
++
++    fn status_code(status: EpochStatus) -> u32 {
++        match status {
++            EpochStatus::Open => 0,
++            EpochStatus::Pending => 1,
++            EpochStatus::Fulfilled => 2,
++        }
++    }
++
++    pub(crate) fn get_epoch(e: &Env, id: u64) -> Option<EpochInfo> {
++        let present: bool = get(e, EPOCH, 0, id).unwrap_or(false);
++        present.then(|| EpochInfo {
++            status: status_from(get(e, EPOCH, 1, id).unwrap_or(0)),
++            total_deposited: get(e, EPOCH, 2, id).unwrap_or(0),
++            total_shares_redeeming: get(e, EPOCH, 3, id).unwrap_or(0),
++            share_price: get(e, EPOCH, 4, id).unwrap_or(0),
++            closed_at: get(e, EPOCH, 5, id).unwrap_or(0),
++            priceable_at: get(e, EPOCH, 6, id).unwrap_or(0),
++        })
++    }
++
++    pub(crate) fn set_epoch(e: &Env, id: u64, ep: &EpochInfo) {
++        set(e, EPOCH, 0, id, true);
++        set(e, EPOCH, 1, id, status_code(ep.status));
++        set(e, EPOCH, 2, id, ep.total_deposited);
++        set(e, EPOCH, 3, id, ep.total_shares_redeeming);
++        set(e, EPOCH, 4, id, ep.share_price);
++        set(e, EPOCH, 5, id, ep.closed_at);
++        set(e, EPOCH, 6, id, ep.priceable_at);
++    }
++
++    pub(crate) fn get_settlement(e: &Env, id: u64) -> Option<EpochSettlement> {
++        let present: bool = get(e, SETTLEMENT, 0, id).unwrap_or(false);
++        present.then(|| EpochSettlement {
++            deposits_open: get(e, SETTLEMENT, 1, id).unwrap_or(0),
++            redeems_open: get(e, SETTLEMENT, 2, id).unwrap_or(0),
++            shares_promised: get(e, SETTLEMENT, 3, id).unwrap_or(0),
++            shares_settled: get(e, SETTLEMENT, 4, id).unwrap_or(0),
++            assets_promised: get(e, SETTLEMENT, 5, id).unwrap_or(0),
++            assets_settled: get(e, SETTLEMENT, 6, id).unwrap_or(0),
++            shares_reconciled: get(e, SETTLEMENT, 7, id).unwrap_or(false),
++            cash_reconciled: get(e, SETTLEMENT, 8, id).unwrap_or(false),
++        })
++    }
++
++    pub(crate) fn set_settlement(e: &Env, id: u64, s: &EpochSettlement) {
++        set(e, SETTLEMENT, 0, id, true);
++        set(e, SETTLEMENT, 1, id, s.deposits_open);
++        set(e, SETTLEMENT, 2, id, s.redeems_open);
++        set(e, SETTLEMENT, 3, id, s.shares_promised);
++        set(e, SETTLEMENT, 4, id, s.shares_settled);
++        set(e, SETTLEMENT, 5, id, s.assets_promised);
++        set(e, SETTLEMENT, 6, id, s.assets_settled);
++        set(e, SETTLEMENT, 7, id, s.shares_reconciled);
++        set(e, SETTLEMENT, 8, id, s.cash_reconciled);
++    }
++}
+diff --git a/contracts/async-vault/src/deposit.rs b/contracts/async-vault/src/deposit.rs
+index 3b9b49e..0427a74 100644
+--- a/contracts/async-vault/src/deposit.rs
++++ b/contracts/async-vault/src/deposit.rs
+@@ -1,6 +1,12 @@
+-use soroban_sdk::{panic_with_error, token::TokenClient, Address, Env};
++#[cfg(not(feature = "certora"))]
++use soroban_sdk::token::TokenClient;
++use soroban_sdk::{panic_with_error, Address, Env};
++#[cfg(not(feature = "certora"))]
+ use stellar_tokens::rwa::RWATokenClient;
+ 
++#[cfg(feature = "certora")]
++use crate::certora::mocks::{RWATokenClient, TokenClient};
++
+ use crate::error::VaultError;
+ use crate::event::{
+     DepositCancelled, DepositClaimed, DepositConvertedToExit, DepositRefunded, DepositRequested,
+diff --git a/contracts/async-vault/src/epoch.rs b/contracts/async-vault/src/epoch.rs
+index ef61669..8d715f5 100644
+--- a/contracts/async-vault/src/epoch.rs
++++ b/contracts/async-vault/src/epoch.rs
+@@ -1,6 +1,11 @@
+ use soroban_sdk::{panic_with_error, Env};
+ use stellar_contract_utils::pausable;
+-use strata_bindings::{OracleFeedClient, OracleState};
++use strata_bindings::OracleState;
++#[cfg(not(feature = "certora"))]
++use strata_bindings::OracleFeedClient;
++
++#[cfg(feature = "certora")]
++use crate::certora::mocks::OracleFeedClient;
+ 
+ use crate::error::VaultError;
+ use crate::event::{EpochClosed, EpochFulfilled};
+diff --git a/contracts/async-vault/src/event.rs b/contracts/async-vault/src/event.rs
+index 7e55566..3ee7600 100644
+--- a/contracts/async-vault/src/event.rs
++++ b/contracts/async-vault/src/event.rs
+@@ -1,4 +1,8 @@
+-use soroban_sdk::{contractevent, Address};
++#[cfg(feature = "certora")]
++use cvlr_soroban_derive::contractevent;
++#[cfg(not(feature = "certora"))]
++use soroban_sdk::contractevent;
++use soroban_sdk::Address;
+ 
+ use crate::governance::VaultChange;
+ 
+diff --git a/contracts/async-vault/src/guards.rs b/contracts/async-vault/src/guards.rs
+index 080a04d..d2086f3 100644
+--- a/contracts/async-vault/src/guards.rs
++++ b/contracts/async-vault/src/guards.rs
+@@ -3,8 +3,14 @@ use stellar_access::{
+     access_control::{self, AccessControlError, AccessControlStorageKey},
+     role_transfer,
+ };
++#[cfg(not(feature = "certora"))]
+ use stellar_tokens::fungible::FungibleTokenClient;
+-use strata_bindings::{OracleFeedClient, OracleState};
++use strata_bindings::OracleState;
++#[cfg(not(feature = "certora"))]
++use strata_bindings::OracleFeedClient;
++
++#[cfg(feature = "certora")]
++use crate::certora::mocks::{FungibleTokenClient, OracleFeedClient};
+ use strata_timelock::{queue, setup};
+ 
+ use crate::epoch;
+diff --git a/contracts/async-vault/src/lib.rs b/contracts/async-vault/src/lib.rs
+index dd2df02..c7cc583 100644
+--- a/contracts/async-vault/src/lib.rs
++++ b/contracts/async-vault/src/lib.rs
+@@ -51,6 +51,8 @@
+ 
+ #![no_std]
+ 
++#[cfg(feature = "certora")]
++mod certora;
+ mod deposit;
+ mod epoch;
+ mod error;
+diff --git a/contracts/async-vault/src/lock_policy.rs b/contracts/async-vault/src/lock_policy.rs
+index 2ffe439..fe8464a 100644
+--- a/contracts/async-vault/src/lock_policy.rs
++++ b/contracts/async-vault/src/lock_policy.rs
+@@ -1,12 +1,14 @@
+ use soroban_sdk::{panic_with_error, Address, Env, Error};
++use stellar_tokens::rwa::{identity_verification::identity_registry_storage::IRSError, RWAError};
++#[cfg(not(feature = "certora"))]
+ use stellar_tokens::{
+     fungible::FungibleTokenClient,
+-    rwa::{
+-        identity_verification::{identity_registry_storage::IRSError, IdentityVerifierClient},
+-        RWAError, RWATokenClient,
+-    },
++    rwa::{identity_verification::IdentityVerifierClient, RWATokenClient},
+ };
+ 
++#[cfg(feature = "certora")]
++use crate::certora::mocks::{FungibleTokenClient, IdentityVerifierClient, RWATokenClient};
++
+ use crate::error::VaultError;
+ use crate::keys::DataKey;
+ use crate::state;
+diff --git a/contracts/async-vault/src/pricing.rs b/contracts/async-vault/src/pricing.rs
+index eec202d..acc7ed9 100644
+--- a/contracts/async-vault/src/pricing.rs
++++ b/contracts/async-vault/src/pricing.rs
+@@ -1,6 +1,11 @@
+ use soroban_sdk::Env;
+ use stellar_contract_utils::math::i128_fixed_point::checked_mul_div_floor;
+-use strata_bindings::{OracleFeedClient, PRICE_SCALE};
++use strata_bindings::PRICE_SCALE;
++#[cfg(not(feature = "certora"))]
++use strata_bindings::OracleFeedClient;
++
++#[cfg(feature = "certora")]
++use crate::certora::mocks::OracleFeedClient;
+ 
+ use crate::error::VaultError;
+ use crate::keys::DataKey;
+diff --git a/contracts/async-vault/src/redeem.rs b/contracts/async-vault/src/redeem.rs
+index 3182c05..2b6511a 100644
+--- a/contracts/async-vault/src/redeem.rs
++++ b/contracts/async-vault/src/redeem.rs
+@@ -1,6 +1,12 @@
+-use soroban_sdk::{panic_with_error, token::TokenClient, Address, Env};
++#[cfg(not(feature = "certora"))]
++use soroban_sdk::token::TokenClient;
++use soroban_sdk::{panic_with_error, Address, Env};
++#[cfg(not(feature = "certora"))]
+ use stellar_tokens::rwa::RWATokenClient;
+ 
++#[cfg(feature = "certora")]
++use crate::certora::mocks::{RWATokenClient, TokenClient};
++
+ use crate::error::VaultError;
+ use crate::event::{RedeemCancelled, RedeemClaimed, RedeemRequested, RedemptionSurrendered};
+ use crate::guards;
+diff --git a/contracts/async-vault/src/settlement.rs b/contracts/async-vault/src/settlement.rs
+index c63ee98..171d4bc 100644
+--- a/contracts/async-vault/src/settlement.rs
++++ b/contracts/async-vault/src/settlement.rs
+@@ -2,6 +2,7 @@ use soroban_sdk::{contracttype, panic_with_error, Env};
+ 
+ use crate::error::VaultError;
+ use crate::event::{EpochCashReconciled, EpochReconciled, EpochSharesReconciled};
++#[cfg(not(feature = "certora"))]
+ use crate::keys::DataKey;
+ use crate::state::{self, EpochStatus};
+ 
+@@ -30,6 +31,12 @@ impl EpochSettlement {
+     }
+ }
+ 
++#[cfg(feature = "certora")]
++pub(crate) fn get(e: &Env, epoch: u64) -> Option<EpochSettlement> {
++    crate::certora::ghost::get_settlement(e, epoch)
++}
++
++#[cfg(not(feature = "certora"))]
+ pub(crate) fn get(e: &Env, epoch: u64) -> Option<EpochSettlement> {
+     strata_storage::get_persistent(e, &DataKey::Settlement(epoch))
+ }
+@@ -38,6 +45,12 @@ fn load(e: &Env, epoch: u64) -> EpochSettlement {
+     get(e, epoch).unwrap_or_default()
+ }
+ 
++#[cfg(feature = "certora")]
++fn save(e: &Env, epoch: u64, s: &EpochSettlement) {
++    crate::certora::ghost::set_settlement(e, epoch, s);
++}
++
++#[cfg(not(feature = "certora"))]
+ fn save(e: &Env, epoch: u64, s: &EpochSettlement) {
+     strata_storage::set_persistent(e, &DataKey::Settlement(epoch), s);
+ }
+diff --git a/contracts/async-vault/src/state.rs b/contracts/async-vault/src/state.rs
+index 2d6684e..f870768 100644
+--- a/contracts/async-vault/src/state.rs
++++ b/contracts/async-vault/src/state.rs
+@@ -109,10 +109,22 @@ pub(crate) fn min_epoch_duration(e: &Env) -> Option<u64> {
+     strata_storage::get_instance(e, &DataKey::MinEpochDuration)
+ }
+ 
++#[cfg(feature = "certora")]
++pub(crate) fn set_epoch(e: &Env, id: u64, epoch: &EpochInfo) {
++    crate::certora::ghost::set_epoch(e, id, epoch);
++}
++
++#[cfg(feature = "certora")]
++pub(crate) fn get_epoch(e: &Env, id: u64) -> Option<EpochInfo> {
++    crate::certora::ghost::get_epoch(e, id)
++}
++
++#[cfg(not(feature = "certora"))]
+ pub(crate) fn set_epoch(e: &Env, id: u64, epoch: &EpochInfo) {
+     strata_storage::set_persistent(e, &DataKey::Epoch(id), epoch);
+ }
+ 
++#[cfg(not(feature = "certora"))]
+ pub(crate) fn get_epoch(e: &Env, id: u64) -> Option<EpochInfo> {
+     strata_storage::get_persistent(e, &DataKey::Epoch(id))
+ }
+diff --git a/contracts/async-vault/src/treasury.rs b/contracts/async-vault/src/treasury.rs
+index b831b8e..845f9a5 100644
+--- a/contracts/async-vault/src/treasury.rs
++++ b/contracts/async-vault/src/treasury.rs
+@@ -1,4 +1,9 @@
+-use soroban_sdk::{panic_with_error, token::TokenClient, Address, Env};
++#[cfg(not(feature = "certora"))]
++use soroban_sdk::token::TokenClient;
++use soroban_sdk::{panic_with_error, Address, Env};
++
++#[cfg(feature = "certora")]
++use crate::certora::mocks::TokenClient;
+ 
+ use crate::error::VaultError;
+ use crate::event::{CustodianSet, Deployed, Funded};
+diff --git a/contracts/async-vault/src/wind_down.rs b/contracts/async-vault/src/wind_down.rs
+index 360b02c..d9889b2 100644
+--- a/contracts/async-vault/src/wind_down.rs
++++ b/contracts/async-vault/src/wind_down.rs
+@@ -1,7 +1,13 @@
+-use soroban_sdk::{contracttype, panic_with_error, token::TokenClient, Address, Env};
++#[cfg(not(feature = "certora"))]
++use soroban_sdk::token::TokenClient;
++use soroban_sdk::{contracttype, panic_with_error, Address, Env};
+ use stellar_contract_utils::math::i128_fixed_point::checked_mul_div_floor;
++#[cfg(not(feature = "certora"))]
+ use stellar_tokens::{fungible::total_supply::FungibleTotalSupplyClient, rwa::RWATokenClient};
+ 
++#[cfg(feature = "certora")]
++use crate::certora::mocks::{FungibleTotalSupplyClient, RWATokenClient, TokenClient};
++
+ pub use strata_bindings::{WindDownInfo, WindDownStatus};
+ 
+ use crate::error::VaultError;
+diff --git a/crates/strata-storage/Cargo.toml b/crates/strata-storage/Cargo.toml
+index 3e577a0..0e84173 100644
+--- a/crates/strata-storage/Cargo.toml
++++ b/crates/strata-storage/Cargo.toml
+@@ -7,5 +7,10 @@ license.workspace = true
+ [dependencies]
+ soroban-sdk = { workspace = true }
+ 
++[features]
++# Skips TTL extension so the Certora prover, which does not model it, sees
++# only the value semantics. Never deployed.
++certora = []
++
+ [dev-dependencies]
+ soroban-sdk = { workspace = true, features = ["testutils"] }
+diff --git a/crates/strata-storage/src/lib.rs b/crates/strata-storage/src/lib.rs
+index 9c79aec..35e61c1 100644
+--- a/crates/strata-storage/src/lib.rs
++++ b/crates/strata-storage/src/lib.rs
+@@ -29,12 +29,16 @@ pub const PERSISTENT_TTL_THRESHOLD: u32 = PERSISTENT_EXTEND_AMOUNT - DAY_IN_LEDG
+ pub const INSTANCE_EXTEND_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
+ pub const INSTANCE_TTL_THRESHOLD: u32 = INSTANCE_EXTEND_AMOUNT - DAY_IN_LEDGERS;
+ 
++#[cfg(not(feature = "certora"))]
+ pub fn bump_instance(e: &Env) {
+     e.storage()
+         .instance()
+         .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_EXTEND_AMOUNT);
+ }
+ 
++#[cfg(feature = "certora")]
++pub fn bump_instance(_e: &Env) {}
++
+ pub fn set_instance<K, V>(e: &Env, key: &K, val: &V)
+ where
+     K: IntoVal<Env, Val>,
+@@ -64,6 +68,7 @@ where
+ {
+     let storage = e.storage().persistent();
+     storage.set(key, val);
++    #[cfg(not(feature = "certora"))]
+     storage.extend_ttl(key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_EXTEND_AMOUNT);
+ }
+ 
+@@ -75,6 +80,7 @@ where
+ {
+     let storage = e.storage().persistent();
+     let val: Option<V> = storage.get(key);
++    #[cfg(not(feature = "certora"))]
+     if val.is_some() {
+         storage.extend_ttl(key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_EXTEND_AMOUNT);
+     }

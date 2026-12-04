@@ -1,0 +1,73 @@
+{
+	"environment": "production",
+	"networkPassphrase": "Public Global Stellar Network ; September 2015",
+	"commit": "c253604ecc21e7c2a9cf5c9ce7776c6914cb3f3c",
+	"wasmBuild": {
+		"kind": "container",
+		"comparedWith": "ci-hashes.log",
+		"comparedWithSha256": "81d233bd22cca80b561bfa5e51f99bb180370581f9cc6377c8e61adca7014e77"
+	},
+	"startLedger": 65824859,
+	"contracts": {
+		"compliance": {
+			"id": "CCYQYBAKV2WUT5YV2FMAEKQ7T622NNLTYZQC6PJNUJYSV7ZK5MEQKDM2",
+			"wasmSha256": "3502c3f5928a728863db381de649662403af02f7cbd5a7eaf0cc66824b526600",
+			"wasmBytes": 35550
+		},
+		"claim_topics": {
+			"id": "CBOPAOUJKZDYPHG6GCRWENP5QPBHJHKHMVOMDK6ZF7PY6D2KMRIOYUFP",
+			"wasmSha256": "71fa2d2e9de9a38e6da79b1ceab0befe8da77820edad75dbbff96ffa12b306e6",
+			"wasmBytes": 32040
+		},
+		"identity_registry": {
+			"id": "CBW24AQCMNHRZ4FYEGYVN3ZEWREWW7HTGL6LP4NKLGBPLJNUBBNWSR7F",
+			"wasmSha256": "2b1720c394965e107c47792d87a55e92cff58c093d4eadd398fa3068a84ff8b3",
+			"wasmBytes": 30498
+		},
+		"identity_verifier": {
+			"id": "CBCUWYMOHZOO5P45NZANDNR36PUSRFHYYQT6NX5Z3B4T7VNTQ72PBPX6",
+			"wasmSha256": "ab5784d7682273e8cc77aa8125dc3a51fcfa6989a812ab579f06261784839f27",
+			"wasmBytes": 28400
+		},
+		"claim_issuer": {
+			"id": "CA4E7S76BRLR3ZO65SNB25P7TJIAMRUS67ETDDSSOYR7FTRTCKD565T3",
+			"wasmSha256": "72d58bc0a76887d85b64ddbaeaf407a0884519459b0c2042fd89bee21e25d8d0",
+			"wasmBytes": 12164
+		},
+		"share_token": {
+			"id": "CADLAFSSH3HKO42WVAF24DV6D2WB5UUP6F2XRRCUO45BKWSYBT7NL6VV",
+			"wasmSha256": "f82b554f6808b2592856ca12d06d4aff851c614195d63533e1e131ea52ccb055",
+			"wasmBytes": 67620
+		},
+		"nav_oracle": {
+			"id": "CCSZ2H4T2BNZFLPCCCGCG2JV4KPO3SZFLPMDXR4Z7XLSDQVPCTAUDDSF",
+			"wasmSha256": "b0b5027d992576503714ae48f24f71dec6b2d8955cd3b88073035eea0fc26f3b",
+			"wasmBytes": 43134
+		},
+		"async_vault": {
+			"id": "CCBQN5EIEX6IHS6HKNIHELTIULSDGLJLHVBQXW7JX6CTKTY2VX7USTB7",
+			"wasmSha256": "37f1c920b2b8f359c86e7a6841223f7a8e4b94088b842c3b3b2a4854f96ad1e8",
+			"wasmBytes": 101260
+		},
+		"sep40_feed": {
+			"id": "CB7H6PPRFAAJHNNHBCITIB7ZOT7ODZVVKX25NJTRDLPF7SQMSF6O72JS",
+			"wasmSha256": "72b6b1c245d6be7189e61e9f04f5e3bba02da374e9c56014d76da51be72ce525",
+			"wasmBytes": 18857
+		}
+	},
+	"code": {
+		"investor_identity": {
+			"wasmSha256": "e75b49b8f804279fd498415c36beb3b6d64a4083aa922bbca5b3e8cddbc757d4",
+			"wasmBytes": 7081
+		}
+	},
+	"asset": {
+		"id": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+		"issuerFlags": {
+			"authRequired": false,
+			"authRevocable": true,
+			"authClawbackEnabled": false,
+			"authImmutable": false
+		}
+	}
+}
