@@ -58,7 +58,7 @@ than its pending deposits, and once a wind-down is proposed.
 
 ## Status
 
-Pre-release, testnet only. Nothing here is production-ready.
+Reference deployment on Stellar mainnet and testnet. Not audited; demonstration only, and takes no outside investor funds.
 
 - The final contract set includes the identity stack: the identity registry,
   claim topics, claim issuer, investor identity and identity verifier
@@ -133,6 +133,34 @@ identity contracts: its `identity_verifier` is the old allowlist stub.
 | `sep40_feed` | `CDPSN5FTVHAPU3WSD2DFEUDDJ5LPX7SFME7JSPXYN3IFPR6DWWD4VGSJ` |
 | `asset` | `CCOHKZLQ5EAD2A3RLHYHH7W4K2TNLNELXUVLWZIZALH45WXHH5H3QV7E` |
 <!-- deployed-addresses:end -->
+
+### Mainnet (reference deployment)
+
+Reference deployment on Stellar Public (`Public Global Stellar Network ; September 2015`) from commit [`c253604`](https://github.com/BootNodeDev/strata-vault-kit/commit/c253604ecc21e7c2a9cf5c9ce7776c6914cb3f3c), starting at ledger `65824859`. Recorded in [`environments.toml`](./environments.toml) (`[production.contracts]`) and [`deployments/production.json`](./deployments/production.json).
+
+> Demonstration deployment only. The contracts are not audited, the authorities are single accounts rather than multisigs, and the deployment takes no outside investor funds.
+
+| Contract | Address |
+| --- | --- |
+| `async_vault` | [`CCBQN5EIEX6IHS6HKNIHELTIULSDGLJLHVBQXW7JX6CTKTY2VX7USTB7`](https://stellar.expert/explorer/public/contract/CCBQN5EIEX6IHS6HKNIHELTIULSDGLJLHVBQXW7JX6CTKTY2VX7USTB7) |
+| `nav_oracle` | [`CCSZ2H4T2BNZFLPCCCGCG2JV4KPO3SZFLPMDXR4Z7XLSDQVPCTAUDDSF`](https://stellar.expert/explorer/public/contract/CCSZ2H4T2BNZFLPCCCGCG2JV4KPO3SZFLPMDXR4Z7XLSDQVPCTAUDDSF) |
+| `share_token` | [`CADLAFSSH3HKO42WVAF24DV6D2WB5UUP6F2XRRCUO45BKWSYBT7NL6VV`](https://stellar.expert/explorer/public/contract/CADLAFSSH3HKO42WVAF24DV6D2WB5UUP6F2XRRCUO45BKWSYBT7NL6VV) |
+| `identity_verifier` | [`CBCUWYMOHZOO5P45NZANDNR36PUSRFHYYQT6NX5Z3B4T7VNTQ72PBPX6`](https://stellar.expert/explorer/public/contract/CBCUWYMOHZOO5P45NZANDNR36PUSRFHYYQT6NX5Z3B4T7VNTQ72PBPX6) |
+| `identity_registry` | [`CBW24AQCMNHRZ4FYEGYVN3ZEWREWW7HTGL6LP4NKLGBPLJNUBBNWSR7F`](https://stellar.expert/explorer/public/contract/CBW24AQCMNHRZ4FYEGYVN3ZEWREWW7HTGL6LP4NKLGBPLJNUBBNWSR7F) |
+| `claim_topics` | [`CBOPAOUJKZDYPHG6GCRWENP5QPBHJHKHMVOMDK6ZF7PY6D2KMRIOYUFP`](https://stellar.expert/explorer/public/contract/CBOPAOUJKZDYPHG6GCRWENP5QPBHJHKHMVOMDK6ZF7PY6D2KMRIOYUFP) |
+| `claim_issuer` | [`CA4E7S76BRLR3ZO65SNB25P7TJIAMRUS67ETDDSSOYR7FTRTCKD565T3`](https://stellar.expert/explorer/public/contract/CA4E7S76BRLR3ZO65SNB25P7TJIAMRUS67ETDDSSOYR7FTRTCKD565T3) |
+| `compliance` | [`CCYQYBAKV2WUT5YV2FMAEKQ7T622NNLTYZQC6PJNUJYSV7ZK5MEQKDM2`](https://stellar.expert/explorer/public/contract/CCYQYBAKV2WUT5YV2FMAEKQ7T622NNLTYZQC6PJNUJYSV7ZK5MEQKDM2) |
+| `sep40_feed` | [`CB7H6PPRFAAJHNNHBCITIB7ZOT7ODZVVKX25NJTRDLPF7SQMSF6O72JS`](https://stellar.expert/explorer/public/contract/CB7H6PPRFAAJHNNHBCITIB7ZOT7ODZVVKX25NJTRDLPF7SQMSF6O72JS) |
+| `asset` (Circle `USDC`) | [`CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75`](https://stellar.expert/explorer/public/contract/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75) |
+
+- **Deposit asset:** Circle `USDC` (`GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`; issuer flags recorded at deploy: `authRequired: false`, `authRevocable: true`, `authClawbackEnabled: false`, `authImmutable: false`).
+- **Uploaded `investor_identity` Wasm SHA-256:** `e75b49b8f804279fd498415c36beb3b6d64a4083aa922bbca5b3e8cddbc757d4` (`7081` bytes).
+- **Configured authorities ([`scripts/harness/mainnet.json`](./scripts/harness/mainnet.json)):**
+  - `owner`, `leftoverTo`, `compliance-backup`, `kyc-provider`: `GAFSIUY5C5K7TSJO3ECCXXXE7EFQ7AZCHZGBKTDMLHGSP6QROPGVGRCQ`
+  - `guardian`, `compliance`: `GDHWV3NP2VHM7UOCZTTDK2FRIM5PHBI3SUUMW7MYRS27ADBQHZVSZ7HA`
+  - `manager`, `treasury`, `attester`, `custodian`: `GA5D3VVY7YHDZPYC5E4XS47TPJED5RO6AIV65EV4BX2OZJDZ4HL5I6Y4`
+- **Verification:** all nine deployed contracts were fetched from mainnet via `stellar contract fetch` and matched `deployments/production.json` SHA-256 and byte length 9/9; the pinned container build matched `deployments/production.json` 10/10; and `ADDRESSES_ENV=production npm run build -w app` compiled cleanly against `[production.contracts]`.
+- **Lifecycle note:** governance hand-over (`npm run handover -- --network mainnet`) transfers contract admin control from the temporary deploy setup key to `owner` and closes setup, and the first `attest` posts the initial share price. Until setup closes and an initial NAV report is attested, deposits are refused and the SEP-40 feed has no price.
 
 ## Testnet flow verification
 
