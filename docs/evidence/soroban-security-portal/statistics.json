@@ -1,0 +1,1 @@
+{"total":954,"bySeverity":{"medium":180,"critical":39,"high":123,"note":330,"low":282},"byTag":{"logic bug":643,"testing":22,"rounding":61,"access control":239,"configuration":220,"deployment":28,"storage":103,"documentation":117,"inflation":50,"rust":58},"byCategory":{"Valid":735,"ValidNotFixed":166,"NA":10,"Acknowledged":15,"ValidPartiallyFixed":28}}

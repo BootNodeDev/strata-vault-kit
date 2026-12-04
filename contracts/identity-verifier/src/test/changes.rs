@@ -383,6 +383,27 @@ fn a_wind_down_refuses_all_but_removals() {
 }
 
 #[test]
+fn a_removal_in_a_wind_down_waits_while_the_vault_is_paused() {
+    let f = finished();
+    let escrow = Address::generate(&f.e);
+    f.land(&VerifierChange::AddProtocolAddress(escrow.clone()));
+    f.wind_down();
+    let id = f.propose(&VerifierChange::RemoveProtocolAddress(escrow.clone()));
+    f.e.ledger().with_mut(|l| l.timestamp += MIN_DELAY);
+
+    let mut paused = running();
+    paused.winding_down = true;
+    paused.paused = true;
+    f.clock.set(&paused);
+    refused(f.verifier.try_apply_change(&id), VerifierError::VaultPaused);
+    assert!(f.verifier.is_protocol_address(&escrow));
+
+    f.wind_down();
+    f.verifier.apply_change(&id);
+    assert!(!f.verifier.is_protocol_address(&escrow));
+}
+
+#[test]
 fn nothing_lands_while_the_vault_is_paused() {
     let f = finished();
     let id = f.propose(&VerifierChange::AddProtocolAddress(Address::generate(&f.e)));

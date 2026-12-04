@@ -217,21 +217,7 @@ jobs:
           persist-credentials: false
       # In the background, so the steps up to "Wait for the local network" run while it boots.
       - name: Start Stellar local network
-        env:
-          # Pinned by digest: "latest" moves with every protocol build.
-          IMAGE: docker.io/stellar/quickstart:v687-b1580.1-latest@sha256:7711899e9942c60316ebacf8ab901be15bed7a5a31705d847b55375ff3bc8356
-          # The image's own default can be a protocol its RPC cannot simulate.
-          PROTOCOL_VERSION: "30"
-        # The exit file lets the wait step fail at once when the pull or start fails.
-        run: |
-          (
-            trap '' HUP
-            status=0
-            docker run -d --name stellar -p 8000:8000 \
-              -e ENABLE_LOGS=true -e ENABLE=core,rpc -e NETWORK=local \
-              -e PROTOCOL_VERSION="$PROTOCOL_VERSION" "$IMAGE" || status=$?
-            echo "$status" > "$RUNNER_TEMP/quickstart.exit"
-          ) > "$RUNNER_TEMP/quickstart.log" 2>&1 &
+        run: scripts/ci/local-network.sh start
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -275,31 +261,7 @@ jobs:
 
       - name: Wait for the local network
         timeout-minutes: 12
-        run: |
-          fail() {
-            echo "$1"
-            cat "$RUNNER_TEMP/quickstart.log"
-            docker logs stellar || true
-            exit 1
-          }
-          while [ "$SECONDS" -lt 600 ]; do
-            EXIT=$(cat "$RUNNER_TEMP/quickstart.exit" 2>/dev/null || true)
-            if [ -n "$EXIT" ] && [ "$EXIT" != 0 ]; then
-              fail "docker run failed with exit code $EXIT."
-            fi
-            case "$(docker inspect -f '{{.State.Status}}' stellar 2>/dev/null || true)" in
-              exited | dead) fail "The local network container stopped." ;;
-            esac
-            if curl --no-progress-meter --max-time 5 -X POST -H 'Content-Type: application/json' \
-                -d '{"jsonrpc": "2.0", "id": 1, "method": "getHealth"}' \
-                http://localhost:8000/rpc 2>/dev/null | grep -q healthy &&
-              curl --no-progress-meter --max-time 5 http://localhost:8000/friendbot 2>/dev/null |
-                grep -q '"invalid_field": "addr"'; then
-              exit 0
-            fi
-            sleep 2
-          done
-          fail "The local network did not start in 10 minutes."
+        run: scripts/ci/local-network.sh wait
       - name: Add master account as default identity
         run: |
           mkdir -p .config/stellar/identity
@@ -381,6 +343,30 @@ jobs:
         run: npm run test:sep40 -w scripts/harness
         env:
           HARNESS_NETWORK: local
+      # The scaffold's aliases name the contracts it deployed with every setup
+      # open; the harness's set is wired, closed and priced.
+      - name: Point the app at the vault set the harness deployed
+        run: |
+          RPC=http://localhost:8000/rpc
+          PASSPHRASE="Standalone Network ; February 2017"
+          RECORD=scripts/harness/deployed.local.json
+          for name in $(jq -r '.contracts | keys[]' "$RECORD"); do
+            stellar contract alias add "$name" --overwrite \
+              --id "$(jq -r --arg name "$name" '.contracts[$name]' "$RECORD")" \
+              --rpc-url "$RPC" --network-passphrase "$PASSPHRASE"
+          done
+          stellar contract alias add asset --overwrite \
+            --id "$(jq -r .asset.contract "$RECORD")" \
+            --rpc-url "$RPC" --network-passphrase "$PASSPHRASE"
+          node scripts/generate-addresses.mjs
+        env:
+          ADDRESSES_ENV: development
+      - name: Check the app shows the vault set's state
+        run: npx playwright test --project live
+        working-directory: e2e
+        env:
+          E2E_DEPLOYMENT:
+            ${{ github.workspace }}/scripts/harness/deployed.local.json
       - name: Run the vault guards on the local network
         run: npm run test:guards -w scripts/harness
         env:
@@ -398,6 +384,80 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: harness-runs
+          path: scripts/harness/runs/
+          if-no-files-found: ignore
+
+  # Each entry deploys on a local network of its own under one named
+  # configuration (docs/TESTING.md). The network job runs the default
+  # configuration's other scenarios.
+  configurations:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The seed must follow a fresh deploy, so this entry runs only the queue.
+          - configuration: default
+            scenarios: seed test:queue
+          - configuration: capped
+            scenarios: test:happy-path test:wind-down
+          - configuration: paused
+            scenarios: test:happy-path test:wind-down
+    env:
+      HARNESS_NETWORK: local
+      HARNESS_CONFIGURATION: ${{ matrix.configuration }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # In the background, so the steps up to "Wait for the local network" run while it boots.
+      - name: Start Stellar local network
+        run: scripts/ci/local-network.sh start
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - run: npm i -g npm@11.7.0
+      - run: npm ci
+      # The action keys a cache by job id, which every matrix entry shares.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-bin: "false"
+          key: ${{ matrix.configuration }}
+      - run: sudo scripts/ci/apt-install.sh libudev-dev libdbus-1-dev pkg-config
+      - name: Install the stellar CLI
+        run: scripts/ci/install-tools.sh stellar
+      - name: Build the contracts
+        run: stellar contract build
+      - name: Build the vault without the wind-down minimum
+        if: contains(matrix.scenarios, 'test:wind-down')
+        run:
+          CARGO_TARGET_DIR=target/short-wind-down stellar contract build
+          --package async-vault --features short_wind_down
+      # The harness imports the clients when it starts, before its deploy
+      # writes them; the network job gets them from its Scaffold build.
+      - name: Generate the TypeScript clients from the Wasm
+        run: npm run build:clients
+
+      - name: Wait for the local network
+        timeout-minutes: 12
+        run: scripts/ci/local-network.sh wait
+      - name: Deploy the vault set under its configuration
+        run: npm run deploy -w scripts/harness
+      - name: Run the configuration's scenarios
+        env:
+          SCENARIOS: ${{ matrix.scenarios }}
+        run: |
+          for scenario in $SCENARIOS; do
+            npm run "$scenario" -w scripts/harness
+          done
+      - name: Keep the harness report when it fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harness-runs-${{ matrix.configuration }}
           path: scripts/harness/runs/
           if-no-files-found: ignore
 
@@ -425,7 +485,7 @@ jobs:
           arguments: --locked
           command: check
 
-  # The check branch protection requires. Rust and network skip only for docs; the secret scan always runs.
+  # The check branch protection requires. Rust, network and configurations skip only for docs; the secret scan always runs.
   build:
     if: always()
     needs:
@@ -438,6 +498,7 @@ jobs:
         rust-tests,
         rust-checks,
         network,
+        configurations,
       ]
     runs-on: ubuntu-latest
     steps:
@@ -453,10 +514,11 @@ jobs:
           RUST_TESTS: ${{ needs.rust-tests.result }}
           RUST_CHECKS: ${{ needs.rust-checks.result }}
           NETWORK: ${{ needs.network.result }}
+          CONFIGURATIONS: ${{ needs.configurations.result }}
         run: |
-          echo "changes=$CHANGES contracts=$CONTRACTS wasm-hashes=$WASM_HASHES js=$JS event=$EVENT secret-scan=$SECRET_SCAN rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network=$NETWORK code=$CODE"
+          echo "changes=$CHANGES contracts=$CONTRACTS wasm-hashes=$WASM_HASHES js=$JS event=$EVENT secret-scan=$SECRET_SCAN rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network=$NETWORK configurations=$CONFIGURATIONS code=$CODE"
           [ "$CHANGES" = success ] && [ "$CONTRACTS" = success ] && [ "$JS" = success ] || exit 1
           [ "$SECRET_SCAN" = success ] || exit 1
           if [ "$CODE" != false ]; then
-            [ "$WASM_HASHES" = success ] && [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK" = success ] || exit 1
+            [ "$WASM_HASHES" = success ] && [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK" = success ] && [ "$CONFIGURATIONS" = success ] || exit 1
           fi

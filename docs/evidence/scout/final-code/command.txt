@@ -1,0 +1,115 @@
+Scout static analysis run on the final code
+===========================================
+
+Date (UTC): 2026-12-02, run started 13:40:42Z, finished 13:53:44Z
+Exit code: 0
+
+The first run, on the Tranche 2 code, is in the folder above this one
+(../command.txt, 2026-11-12). This run used the same image, the same steps
+and the same command.
+
+Tool
+----
+Image:          coinfabrik/scout:0.3.17
+Image digest:   coinfabrik/scout@sha256:216faf0b3c413cbe69770b0e2f999b9d45fa5bcb481940e8af4be1a48a7a54a5
+Image created:  2026-09-25T20:14:45Z, linux/amd64 (run on an Intel x86_64 macOS host, no emulation, Docker 29.8.2)
+Scout version:  cargo-scout-audit 0.3.17
+                (docker run --rm --platform linux/amd64 --entrypoint cargo coinfabrik/scout:0.3.17 scout-audit --version)
+Detector toolchain: nightly-2025-09-18 (bundled in the image)
+
+Code analysed
+-------------
+Commit:         019394af77546b58d406f5ba97c8763ae9ac16ea
+Its contracts and crates are the same as tranche-3 at
+c57fd0780fe210f7c1de6020045f2dbd8baac9f8 except for tests and the `proptest`
+dev-dependency.
+
+Scope: one run over the whole Cargo workspace
+(members = crates/*, contracts/*, examples/*). No crate is named one by one,
+so the command did not change; the workspace now holds more members.
+Scout reports all 16 crates as analysed:
+  contracts: async-vault, share-token, nav-oracle, compliance,
+             identity-verifier, identity-registry, claim-topics, claim-issuer,
+             investor-identity, sep40-feed
+  crates:    strata-bindings, strata-storage, strata-timelock, sep40,
+             allowlist-verifier (a test double, never deployed)
+  examples:  sep40-consumer (an example consumer, not part of the kit)
+
+Step 1: copy the code to a scratch directory
+-------------------------------------------
+  rsync -a --exclude target --exclude node_modules --exclude .git \
+    <worktree>/ <scratch>/scout/src/
+  find <scratch>/scout/src -type d -name test_snapshots -prune -exec rm -rf {} +
+
+The second line removes the snapshots the test runs write, which git ignores.
+The copy was then checked against the commit:
+
+  git -C <worktree> archive HEAD contracts crates examples Cargo.toml Cargo.lock rust-toolchain.toml \
+    | tar -x -C <scratch>/scout/verify
+  diff -rq verify/contracts src/contracts && diff -rq verify/crates src/crates \
+    && diff -rq verify/examples src/examples \
+    && cmp verify/Cargo.lock src/Cargo.lock && cmp verify/Cargo.toml src/Cargo.toml \
+    && cmp verify/rust-toolchain.toml src/rust-toolchain.toml
+  -> no differences
+
+After the run, src/Cargo.lock was still byte-identical to the commit's.
+
+Step 2: git hook for a dylint bug
+---------------------------------
+The same hook as the first run (see ../command.txt): it only creates a local
+"master" branch in dylint's rust-clippy clone.
+
+<scratch>/scout/git-hooks/post-checkout:
+  #!/bin/sh
+  case "$(git remote get-url origin 2>/dev/null)" in
+    *rust-lang/rust-clippy*)
+      git rev-parse -q --verify refs/heads/master >/dev/null || git branch master HEAD ;;
+  esac
+  exit 0
+
+Step 3: the Scout run
+---------------------
+  docker run --rm --name scout-final --platform linux/amd64 \
+    -e SCOUT_OFFLINE=1 \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=core.hooksPath -e GIT_CONFIG_VALUE_0=/scout-fix/hooks \
+    -v "<scratch>/scout/git-hooks:/scout-fix/hooks:ro" \
+    -e INPUT_TARGET=/scoutme \
+    -e INPUT_SCOUT_ARGS="--output-format json,md" \
+    -v "<scratch>/scout/src:/scoutme" \
+    coinfabrik/scout:0.3.17
+
+Notes:
+- rust-toolchain.toml pins 1.97.0, so rustup installed it in the container for
+  the cargo command. The analysis compiles with Scout's nightly-2025-09-18.
+- The soroban-version detector queried crates.io and reported: latest Soroban
+  version "30.0.0", project version "28.0.0".
+
+Output files
+------------
+  scout-report.json   Scout's JSON report (written as report.json, renamed)
+  scout-report.md     Scout's markdown report (written as report.md, renamed)
+  scout-console.log   Console output of the run, ANSI colour codes removed
+
+Results: 41 findings.
+  By severity: Critical 8, Medium 10, Minor 1, Enhancement 22
+  integer_overflow_or_underflow       8  Critical
+  dos_unexpected_revert_with_storage  9  Medium
+  avoid_vec_map_input                 1  Medium
+  unused_return_enum                  1  Minor
+  soroban_version                    16  Enhancement
+  storage_change_events               5  Enhancement
+  assert_violation                    1  Enhancement
+As in the first run, the markdown report's "Issues found" list counts per
+category but names each category after its first detector: "Assert Violation
+(2 results)" is assert_violation 1 + unused_return_enum 1, and "Soroban
+Version (22 results)" is soroban_version 16 + storage_change_events 5 +
+avoid_vec_map_input 1. The per-detector sections and the JSON give the exact
+counts.
+
+Compared with the first run (28 findings), matched by detector, file and code:
+  gone:    3  (async-vault treasury.rs `uncovered`; nav-oracle guards.rs, two
+              lines of the old deviation check; all now checked arithmetic)
+  remain: 25  (same code; some lines moved)
+  new:    16  (8 soroban_version for the new crates; 4 pending-list push_back
+              in the new contracts' governance; 2 subtractions in
+              sep40-feed price.rs; onboard's Vec of claims; lift_veto's event)

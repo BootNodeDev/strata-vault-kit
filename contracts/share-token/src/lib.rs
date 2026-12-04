@@ -52,4 +52,6 @@ mod test_governance;
 #[cfg(test)]
 mod test_guards;
 #[cfg(test)]
+mod test_properties;
+#[cfg(test)]
 mod test_ttl;

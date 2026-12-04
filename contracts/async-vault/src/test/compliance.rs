@@ -213,6 +213,88 @@ fn a_verifier_that_cannot_answer_refuses_a_deposit_as_a_fault() {
     );
 }
 
+/// Any verifier not bound to this vault can stop accepting it after a swap checked it.
+#[test]
+fn a_verifier_that_stops_accepting_the_vault_takes_no_redemption_request() {
+    let f = setup();
+    let holder = f.holder(500);
+
+    f.identity.allow(&f.vault.address, &false);
+    assert!(!f.vault.health().allowlisted);
+
+    assert_eq!(
+        f.vault.try_request_redeem(&holder, &200),
+        Err(Ok(RWAError::IdentityVerificationFailed.into()))
+    );
+    assert_eq!(f.shares(&holder), 500);
+    assert_eq!(f.shares(&f.vault.address), 0);
+
+    f.identity.allow(&f.vault.address, &true);
+    f.vault.request_redeem(&holder, &200);
+    assert_eq!(f.shares(&f.vault.address), 200);
+}
+
+#[test]
+fn a_verifier_that_stops_accepting_the_vault_still_pays_claims_and_cancellations() {
+    let f = setup();
+    let holder = f.holder(500);
+    let redeemed = f.vault.request_redeem(&holder, &200);
+    let investor = f.investor(1_000);
+    let priced = f.vault.request_deposit(&investor, &400);
+    f.fulfill_epoch(price(2));
+    let waiting = f.investor(1_000);
+    let open = f.vault.request_deposit(&waiting, &300);
+    let escrowed = f.vault.request_redeem(&holder, &50);
+
+    f.identity.allow(&f.vault.address, &false);
+
+    assert_eq!(f.vault.claim_redeem(&holder, &redeemed), 400);
+    assert_eq!(f.vault.claim_deposit(&investor, &priced), 200);
+    assert_eq!(f.vault.cancel_deposit(&waiting, &open), 300);
+    assert_eq!(f.vault.cancel_redeem(&holder, &escrowed), 50);
+    assert_eq!(f.shares(&holder), 300);
+}
+
+#[test]
+fn a_verifier_that_stops_accepting_the_vault_still_pays_a_wind_down() {
+    let f = setup();
+    let holder = f.holder(500);
+    f.identity.allow(&f.vault.address, &false);
+
+    super::wind_down::wind_down_now(&f);
+    assert_eq!(f.vault.finalize_wind_down_round(), 1_000);
+
+    assert_eq!(f.vault.claim_wind_down(&holder), 1_000);
+    assert_eq!(f.shares(&holder), 0);
+}
+
+#[test]
+fn a_verifier_that_stops_accepting_the_vault_holds_a_delisted_holders_conversion() {
+    let f = setup();
+    let investor = f.investor(1_000);
+    let epoch = f.vault.request_deposit(&investor, &400);
+    f.fulfill_epoch(price(2));
+    f.identity.allow(&investor, &false);
+
+    f.identity.allow(&f.vault.address, &false);
+
+    assert_eq!(
+        f.vault.try_claim_deposit(&investor, &epoch),
+        Err(Ok(RWAError::IdentityVerificationFailed.into()))
+    );
+    assert!(
+        !f.vault
+            .get_deposit_request(&epoch, &investor)
+            .unwrap()
+            .claimed
+    );
+    assert_eq!(f.vault.pending_mint_shares(), 200);
+
+    f.identity.allow(&f.vault.address, &true);
+    assert_eq!(f.vault.claim_deposit(&investor, &epoch), 0);
+    assert_eq!(f.shares(&f.vault.address), 200);
+}
+
 #[test]
 fn a_delisted_holder_can_still_queue_an_exit() {
     let f = setup();

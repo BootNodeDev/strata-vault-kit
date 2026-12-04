@@ -1,0 +1,83 @@
+Soroban Security Portal check, re-run on the final code
+======================================================
+
+Date (UTC): 2026-12-01, data fetched at 18:58:04Z
+
+The portal
+----------
+The Soroban Security Portal (https://sorobansecurity.com, which now redirects
+to https://stellarsecurityportal.com) is a public database of vulnerabilities
+found in audits of other Stellar projects. It is not a scanner. The check reads
+its published vulnerabilities and asks, for each kind, whether Strata's code
+has it. Reading the portal needs no account.
+
+Code checked
+------------
+Commit 019394af77546b58d406f5ba97c8763ae9ac16ea. Its contracts and crates are
+the same as tranche-3 at c57fd0780fe210f7c1de6020045f2dbd8baac9f8 except for
+tests and the `proptest` dev-dependency:
+
+  git diff --stat c57fd07 019394a -- contracts crates Cargo.toml Cargo.lock rust-toolchain.toml
+  -> only files under */src/test*, test_properties.rs, the test-module lines
+     in share-token/src/lib.rs, three Cargo.toml dev-dependency lines and
+     Cargo.lock
+
+Contracts: async-vault, share-token, nav-oracle, compliance,
+identity-verifier, identity-registry, claim-topics, claim-issuer,
+investor-identity and sep40-feed. Crates: strata-bindings, strata-storage,
+strata-timelock and sep40. The allowlist-verifier crate is a test double and
+is not deployed.
+
+Step 1: fetch the portal's data
+-------------------------------
+The site's own front end calls this public API. Same requests, no account:
+
+  UA='Mozilla/5.0 (compatible; scan-check)'
+  curl -sS -A "$UA" https://stellarsecurityportal.com/api/v1/vulnerabilities/statistics \
+    > statistics.json
+  curl -sS -A "$UA" https://stellarsecurityportal.com/api/v1/vulnerabilities/statistics/changes \
+    > statistics-changes.json
+  for p in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    curl -sS -A "$UA" -H 'Content-Type: application/json' -X POST \
+      -d "{\"page\":$p,\"pageSize\":100}" \
+      https://stellarsecurityportal.com/api/v1/vulnerabilities > page-$p.json
+  done
+
+Pages 11 and 12 came back empty. The listing returned 944 entries; the
+statistics count 954. The difference is the 10 entries in the "NA" category,
+which the listing does not return.
+
+Step 2: keep the entries the check uses
+---------------------------------------
+The pages hold each finding's full text, about 2.9 MB. Only the entries rated
+critical, high or medium are kept here, without their descriptions:
+
+  jq -s 'add | [.[] | select(.severity|ascii_downcase|test("^(critical|high|medium)$"))
+        | {id, severity: (.severity|ascii_downcase), protocol: .protocolName,
+           report: .reportName, auditor: .auditorName, title, date, tags}]
+        | sort_by(.id)' page-*.json > critical-high-medium.json
+
+Output files
+------------
+  statistics.json            the portal's counts, as served
+  statistics-changes.json    the portal's count of new entries, as served
+  critical-high-medium.json  the 340 critical, high and medium entries
+
+Results
+-------
+  Published: 954 (statistics); 944 listed.
+  Critical, high or medium, listed: 340 (critical 39, high 122, medium 179).
+  The same count the first check grouped on 2026-11-10.
+  Newest `date` among all 944 listed entries: 2026-10-01T04:24:53Z; among
+  the 340 kept in critical-high-medium.json: 2026-10-01T04:14:46Z.
+  Newest `lastActionAt` among all 944 listed entries (a field not kept
+  here): 2026-10-01T04:41:06Z. Both fields read from the fetched pages:
+    jq -s 'add | {date: ([.[].date]|max), lastActionAt: ([.[].lastActionAt]|max)}' page-*.json
+  Nothing was added or changed after the first check, and
+  statistics/changes reports "new": 0.
+
+So the 16 kinds of the first check are still the whole list. The re-run
+checked each kind against the code above, with the identity stack and the
+SEP-40 feed, which the first check did not cover, and the seven contract
+changes merged since. The table is in docs/SECURITY_SCAN.md, "Soroban
+Security Portal", "Re-check on the final code". No new finding.
