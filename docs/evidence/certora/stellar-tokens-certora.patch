@@ -1,0 +1,143 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 34ac5a4..7f5c614 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -46,6 +46,19 @@ version = "0.8.0"
+ [dependencies.stellar-governance]
+ version = "0.8.0"
+ 
++[dependencies.cvlr]
++git = "https://github.com/Certora/cvlr"
++branch = "0.6.1-soroban-changes"
++default-features = false
++optional = true
++
++[dependencies.cvlr-soroban]
++path = "../cvlr-soroban/cvlr-soroban"
++optional = true
++
++[features]
++certora = ["dep:cvlr", "dep:cvlr-soroban"]
++
+ [dev-dependencies.ed25519-dalek]
+ version = "2.1.1"
+ 
+diff --git a/src/rwa/certora_mocks.rs b/src/rwa/certora_mocks.rs
+new file mode 100644
+index 0000000..639a0ab
+--- /dev/null
++++ b/src/rwa/certora_mocks.rs
+@@ -0,0 +1,76 @@
++//! Prover stand-ins for the compliance and identity-verifier clients. Neither
++//! touches this token's storage: Soroban forbids re-entry, so a real hook
++//! cannot either. Every hook and check may refuse, as the real ones may.
++
++use cvlr::nondet;
++use cvlr_soroban::nondet_address;
++use soroban_sdk::{Address, Env, InvokeError};
++
++use crate::rwa::compliance::{AccountSnapshot, TransferKind};
++
++fn maybe_refuse() {
++    let refuse: bool = nondet();
++    if refuse {
++        panic!();
++    }
++}
++
++pub struct ComplianceClient;
++
++impl ComplianceClient {
++    pub fn new(_e: &Env, _address: &Address) -> Self {
++        Self
++    }
++
++    pub fn transferred(
++        &self,
++        _from: &AccountSnapshot,
++        _to: &AccountSnapshot,
++        _amount: &i128,
++        _kind: &TransferKind,
++        _token: &Address,
++    ) {
++        maybe_refuse();
++    }
++
++    pub fn created(&self, _to: &AccountSnapshot, _amount: &i128, _token: &Address) {
++        maybe_refuse();
++    }
++
++    pub fn destroyed(&self, _from: &AccountSnapshot, _amount: &i128, _token: &Address) {
++        maybe_refuse();
++    }
++}
++
++pub struct IdentityVerifierClient;
++
++impl IdentityVerifierClient {
++    pub fn new(_e: &Env, _address: &Address) -> Self {
++        Self
++    }
++
++    pub fn verify_identity(&self, _account: &Address) {
++        maybe_refuse();
++    }
++
++    #[allow(clippy::type_complexity)]
++    pub fn try_verify_identity(
++        &self,
++        _account: &Address,
++    ) -> Result<Result<(), soroban_sdk::ConversionError>, Result<soroban_sdk::Error, InvokeError>>
++    {
++        if nondet() {
++            Ok(Ok(()))
++        } else {
++            Err(Ok(soroban_sdk::Error::from_contract_error(nondet())))
++        }
++    }
++
++    pub fn recovery_target(&self, _old_account: &Address) -> Option<Address> {
++        if nondet() {
++            Some(nondet_address())
++        } else {
++            None
++        }
++    }
++}
+diff --git a/src/rwa/mod.rs b/src/rwa/mod.rs
+index bc8c1ee..04a5255 100644
+--- a/src/rwa/mod.rs
++++ b/src/rwa/mod.rs
+@@ -117,6 +117,8 @@ pub mod extensions;
+ pub mod identity_verification;
+ pub mod storage;
+ pub mod utils;
++#[cfg(feature = "certora")]
++pub mod certora_mocks;
+ 
+ pub use identity_verification as identity_verifier;
+ pub use identity_verification::{
+diff --git a/src/rwa/storage.rs b/src/rwa/storage.rs
+index 4d4501c..abb184f 100644
+--- a/src/rwa/storage.rs
++++ b/src/rwa/storage.rs
+@@ -11,13 +11,17 @@ use crate::{
+         Base, ContractOverrides, MintOverrides,
+     },
+     rwa::{
+-        compliance::{AccountSnapshot, ComplianceClient, TransferKind},
++        compliance::{AccountSnapshot, TransferKind},
+         emit_address_frozen, emit_burn, emit_compliance_set, emit_identity_verifier_set, emit_mint,
+         emit_recovery_success, emit_token_onchain_id_updated, emit_tokens_frozen,
+-        emit_tokens_unfrozen, IdentityVerifierClient, RWAError, FROZEN_EXTEND_AMOUNT,
++        emit_tokens_unfrozen, RWAError, FROZEN_EXTEND_AMOUNT,
+         FROZEN_TTL_THRESHOLD,
+     },
+ };
++#[cfg(feature = "certora")]
++use crate::rwa::certora_mocks::{ComplianceClient, IdentityVerifierClient};
++#[cfg(not(feature = "certora"))]
++use crate::rwa::{compliance::ComplianceClient, IdentityVerifierClient};
+ 
+ /// Storage keys for the data associated with `RWA` token
+ #[contracttype]
