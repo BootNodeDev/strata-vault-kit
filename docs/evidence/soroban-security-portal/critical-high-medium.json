@@ -1,0 +1,4328 @@
+[
+  {
+    "id": 3,
+    "severity": "critical",
+    "protocol": "Blend Protocol",
+    "report": "Blend Capital Security Assessment",
+    "auditor": "OtterSec",
+    "title": "Incorrect Implementation Of Self Liquidation",
+    "date": "2025-07-14T01:58:02.879Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 4,
+    "severity": "high",
+    "protocol": "Blend Protocol",
+    "report": "Blend Capital Security Assessment",
+    "auditor": "OtterSec",
+    "title": "Price Inflation Attack",
+    "date": "2025-07-14T02:33:27.352Z",
+    "tags": [
+      "Inflation"
+    ]
+  },
+  {
+    "id": 5,
+    "severity": "high",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library 0.1.0 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "Attribute Macros Omit Subsequent Attributes",
+    "date": "2025-07-14T02:44:02.287Z",
+    "tags": [
+      "Rust"
+    ]
+  },
+  {
+    "id": 6,
+    "severity": "medium",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library 0.1.0 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "Approval Periods Are Implicitly Restricted",
+    "date": "2025-07-14T02:50:02.47Z",
+    "tags": [
+      "Storage",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 7,
+    "severity": "high",
+    "protocol": "Blend Protocol",
+    "report": "Blend Capital Security Assessment",
+    "auditor": "OtterSec",
+    "title": "Backstop Deposit Inflation",
+    "date": "2025-07-14T04:52:28.83Z",
+    "tags": [
+      "Inflation",
+      "Rounding"
+    ]
+  },
+  {
+    "id": 10,
+    "severity": "medium",
+    "protocol": "Allbridge Soroban Bridge",
+    "report": "Allbridge Soroban Bridge",
+    "auditor": "Quarkslab",
+    "title": "Admin can drain stablecoin liquidity",
+    "date": "2025-07-18T13:22:31.385Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 14,
+    "severity": "high",
+    "protocol": "Aquarius AMM",
+    "report": "Aquarius AMM Security Report by Certora",
+    "auditor": "certora",
+    "title": "The admin action delay on fee change in the Stableswap pool can be easily bypassed",
+    "date": "2025-07-19T10:50:07.088Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 15,
+    "severity": "high",
+    "protocol": "Aquarius AMM",
+    "report": "Aquarius AMM Security Report by Certora",
+    "auditor": "certora",
+    "title": "No checks for numerical stability may lead to loss of funds",
+    "date": "2025-07-19T11:04:05.421Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 24,
+    "severity": "high",
+    "protocol": "Aquarius AMM",
+    "report": "Aquarius AMM Security Report by Certora",
+    "auditor": "certora",
+    "title": "No support for SEP-41 decimals in the Stableswap pool leads to capital inefficiency",
+    "date": "2025-07-21T07:21:42.299Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 26,
+    "severity": "high",
+    "protocol": "Aquarius AMM",
+    "report": "Aquarius AMM Security Report by Certora",
+    "auditor": "certora",
+    "title": "Incorrect amplification value in the StableSwap pool",
+    "date": "2025-07-21T08:23:20.026Z",
+    "tags": [
+      "Configuration",
+      "Deployment",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 27,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Aquarius AMM Security Report by Certora",
+    "auditor": "certora",
+    "title": "Integration with fee-on-transfer, rebasing, or deflationary tokens can cause the protocol to be exploited",
+    "date": "2025-07-21T08:36:23.742Z",
+    "tags": [
+      "Configuration",
+      "Deployment",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 28,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Aquarius AMM Security Report by Certora",
+    "auditor": "certora",
+    "title": "Lack of scam protection for AMM Users",
+    "date": "2025-07-21T08:42:07.34Z",
+    "tags": [
+      "Configuration",
+      "Deployment",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 29,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Aquarius AMM Security Report by Certora",
+    "auditor": "certora",
+    "title": "Security rules do not adhere to the ‘least privilege’ principle",
+    "date": "2025-07-21T08:56:27.103Z",
+    "tags": [
+      "Configuration",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 30,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Aquarius AMM Security Report by Certora",
+    "auditor": "certora",
+    "title": "Inflation attack vector",
+    "date": "2025-07-21T09:04:23.881Z",
+    "tags": [
+      "Access Control",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 41,
+    "severity": "high",
+    "protocol": "Soroban - Band Standard Reference Contract",
+    "report": "Band Protocol: Soroban - Band Standard Reference Contract",
+    "auditor": "Runtime Verification",
+    "title": "Potential denial of service (DoS) attack on relay() function call",
+    "date": "2025-07-22T07:43:53.993Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 43,
+    "severity": "high",
+    "protocol": "Soroban - Band Standard Reference Contract",
+    "report": "Band Protocol: Soroban - Band Standard Reference Contract",
+    "auditor": "Runtime Verification",
+    "title": "force_relay should have limited access to avoid unwanted overwrites",
+    "date": "2025-07-22T07:54:16.462Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 44,
+    "severity": "medium",
+    "protocol": "Soroban - Band Standard Reference Contract",
+    "report": "Band Protocol: Soroban - Band Standard Reference Contract",
+    "auditor": "Runtime Verification",
+    "title": "relay function will always fail if MaxTTL is set to be the ledger's max _ entry_ ttl",
+    "date": "2025-07-22T08:07:10.507Z",
+    "tags": [
+      "Configuration",
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 47,
+    "severity": "medium",
+    "protocol": "Soroban - Band Standard Reference Contract",
+    "report": "Band Protocol: Soroban - Band Standard Reference Contract",
+    "auditor": "Runtime Verification",
+    "title": "Use a smaller threshold to avoid frequent write to the ttl storage",
+    "date": "2025-07-22T08:26:04.703Z",
+    "tags": [
+      "Configuration"
+    ]
+  },
+  {
+    "id": 51,
+    "severity": "critical",
+    "protocol": "Blend Protocol",
+    "report": "Blend Security Assessment Report",
+    "auditor": "certora",
+    "title": "“Dead-end” flows (resource limits)",
+    "date": "2025-07-22T09:05:49.306Z",
+    "tags": [
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 52,
+    "severity": "medium",
+    "protocol": "Blend Protocol",
+    "report": "Blend Security Assessment Report",
+    "auditor": "certora",
+    "title": "BLND reward loss during interval between emission cycles",
+    "date": "2025-07-22T09:08:26.639Z",
+    "tags": [
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 53,
+    "severity": "high",
+    "protocol": "Blend Protocol",
+    "report": "Blend Security Assessment Report",
+    "auditor": "certora",
+    "title": "Incomplete validation of contract types in backstop deposit flow",
+    "date": "2025-07-22T09:11:24.627Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 57,
+    "severity": "high",
+    "protocol": "ICON xCall",
+    "report": "Smart Contract Audit xCall Soroban Implementation",
+    "auditor": "Сoinspect",
+    "title": "Anyone can prevent sources and destinations updates on the xCall Manager contract",
+    "date": "2025-07-23T06:34:29.896Z",
+    "tags": [
+      "Storage",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 62,
+    "severity": "high",
+    "protocol": "ICON xCall",
+    "report": "Smart Contract Audit xCall Soroban Implementation",
+    "auditor": "Сoinspect",
+    "title": "Anyone can trigger rollbacks without authorization",
+    "date": "2025-07-23T09:14:55.466Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 63,
+    "severity": "high",
+    "protocol": "ICON xCall",
+    "report": "Smart Contract Audit xCall Soroban Implementation",
+    "auditor": "Сoinspect",
+    "title": "Anyone can drain asset manager token holdings",
+    "date": "2025-07-23T09:28:41.729Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 64,
+    "severity": "medium",
+    "protocol": "ICON xCall",
+    "report": "Smart Contract Audit xCall Soroban Implementation",
+    "auditor": "Сoinspect",
+    "title": "Insufficient unit tests and lack of integration tests",
+    "date": "2025-07-23T09:36:20.222Z",
+    "tags": [
+      "Testing"
+    ]
+  },
+  {
+    "id": 65,
+    "severity": "medium",
+    "protocol": "ICON xCall",
+    "report": "Smart Contract Audit xCall Soroban Implementation",
+    "auditor": "Сoinspect",
+    "title": "MessageRequest in reply could be sent to wrong destination",
+    "date": "2025-07-23T09:40:28.638Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 73,
+    "severity": "critical",
+    "protocol": "BondHive",
+    "report": "BondHive Audit",
+    "auditor": "CoinFabrik",
+    "title": "Initialize bond_contract Again",
+    "date": "2025-07-23T10:19:21.442Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 74,
+    "severity": "critical",
+    "protocol": "BondHive",
+    "report": "BondHive Audit",
+    "auditor": "CoinFabrik",
+    "title": "Initialize farm_contract Again",
+    "date": "2025-07-24T12:28:37.184Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 75,
+    "severity": "critical",
+    "protocol": "BondHive",
+    "report": "BondHive Audit",
+    "auditor": "CoinFabrik",
+    "title": "Anyone Can Withdraw Unallocated Rewards",
+    "date": "2025-07-24T12:32:32.096Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 76,
+    "severity": "high",
+    "protocol": "BondHive",
+    "report": "BondHive Audit",
+    "auditor": "CoinFabrik",
+    "title": "Locked Funds",
+    "date": "2025-07-24T12:34:29.035Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 77,
+    "severity": "medium",
+    "protocol": "BondHive",
+    "report": "BondHive Audit",
+    "auditor": "CoinFabrik",
+    "title": "Unbound Instance Storage",
+    "date": "2025-07-24T12:37:57.892Z",
+    "tags": [
+      "Storage"
+    ]
+  },
+  {
+    "id": 78,
+    "severity": "medium",
+    "protocol": "BondHive",
+    "report": "BondHive Audit",
+    "auditor": "CoinFabrik",
+    "title": "Funds Locked Through Overflow",
+    "date": "2025-07-24T12:41:09.319Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 83,
+    "severity": "high",
+    "protocol": "ClickPesa Oracle Aggregator",
+    "report": "ClickPesa Oracle Aggregator",
+    "auditor": "Runtime Verification",
+    "title": "The Oracle Aggregator Can Be Hijacked By Third-Parties",
+    "date": "2025-07-27T03:24:04.116Z",
+    "tags": [
+      "Deployment"
+    ]
+  },
+  {
+    "id": 84,
+    "severity": "high",
+    "protocol": "ClickPesa Oracle Aggregator",
+    "report": "ClickPesa Oracle Aggregator",
+    "auditor": "Runtime Verification",
+    "title": "The Oracle Aggregator Performs Calls to Contracts That Can Be Updated Whilst Itself Cannot",
+    "date": "2025-07-27T03:29:13.332Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 87,
+    "severity": "high",
+    "protocol": "comet-contracts-v1",
+    "report": "Comet Audit",
+    "auditor": "OtterSec",
+    "title": "Pool Drainage Due To Rounding Error",
+    "date": "2025-07-28T03:47:09.349Z",
+    "tags": [
+      "Rounding"
+    ]
+  },
+  {
+    "id": 88,
+    "severity": "high",
+    "protocol": "comet-contracts-v1",
+    "report": "Comet Audit",
+    "auditor": "OtterSec",
+    "title": "Lack Of Access Control",
+    "date": "2025-07-28T04:05:26.561Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 89,
+    "severity": "medium",
+    "protocol": "comet-contracts-v1",
+    "report": "Comet Audit",
+    "auditor": "OtterSec",
+    "title": "Inconsistencies In Math Module Implementation",
+    "date": "2025-07-28T04:11:14.916Z",
+    "tags": [
+      "Rounding"
+    ]
+  },
+  {
+    "id": 98,
+    "severity": "high",
+    "protocol": "Allbridge Estrela",
+    "report": "Allbridge Estrela | 2024",
+    "auditor": "Quarkslab",
+    "title": "Overflow risk for some values",
+    "date": "2025-07-28T09:45:30.005Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 109,
+    "severity": "critical",
+    "protocol": "Excellar",
+    "report": "Excellar Audit",
+    "auditor": "CoinFabrik",
+    "title": "Current Balance Ignored in Rewards",
+    "date": "2025-07-29T11:21:17.682Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 110,
+    "severity": "medium",
+    "protocol": "Excellar",
+    "report": "Excellar Audit",
+    "auditor": "CoinFabrik",
+    "title": "Stealthy Token Minting",
+    "date": "2025-07-29T11:24:10.745Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 118,
+    "severity": "medium",
+    "protocol": "FxDAO-SC",
+    "report": "Security Audit Report FxDAO",
+    "auditor": "Runtime Verification",
+    "title": "It is Possible to Withdraw Rewards of Other Users and Prevent Them From Withdrawing Their Liquidity",
+    "date": "2025-07-30T11:49:07.677Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 119,
+    "severity": "medium",
+    "protocol": "FxDAO-SC",
+    "report": "Security Audit Report FxDAO",
+    "auditor": "Runtime Verification",
+    "title": "Denial of Service Originated by Operations Using the Stable Liquidity Pool Share Price",
+    "date": "2025-07-30T11:56:27.809Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 147,
+    "severity": "medium",
+    "protocol": "OrbitCDP",
+    "report": "Veridise Audit Report: OrbitCDP ",
+    "auditor": "Veridise",
+    "title": "Centralization Risk",
+    "date": "2025-07-31T12:34:20.678Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 148,
+    "severity": "medium",
+    "protocol": "OrbitCDP",
+    "report": "Veridise Audit Report: OrbitCDP ",
+    "auditor": "Veridise",
+    "title": "Pegkeeper doesn’t share profits with protocol",
+    "date": "2025-07-31T12:39:17.258Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 149,
+    "severity": "medium",
+    "protocol": "OrbitCDP",
+    "report": "Veridise Audit Report: OrbitCDP ",
+    "auditor": "Veridise",
+    "title": "Lack of Blend pool address validation allows users to take arbitrary flash-loans",
+    "date": "2025-07-31T12:45:23.693Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 158,
+    "severity": "critical",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Incorrect access control when updating pool configuration",
+    "date": "2025-08-02T11:42:51.526Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 159,
+    "severity": "critical",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Pool contract can be drained due to negative referral fee",
+    "date": "2025-08-02T11:51:26.598Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 160,
+    "severity": "high",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Unbounded instance storage",
+    "date": "2025-08-02T11:59:43.28Z",
+    "tags": [
+      "Storage"
+    ]
+  },
+  {
+    "id": 161,
+    "severity": "high",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Factory can be made to deploy malicious pools",
+    "date": "2025-08-02T12:08:27.812Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 162,
+    "severity": "high",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Deployment of pool scan be front-runned",
+    "date": "2025-08-02T12:21:30.308Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 163,
+    "severity": "high",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "The usage of assert_max_spread assume pool tokens have the same amount of decimals",
+    "date": "2025-08-02T12:37:06.731Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 164,
+    "severity": "high",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Any user can DoS important functionality of the stake",
+    "date": "2025-08-02T12:47:14.921Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 165,
+    "severity": "high",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Unbound breaks the reward distribution",
+    "date": "2025-08-02T12:51:20.993Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 166,
+    "severity": "high",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Incorrect return_amount in stable pool",
+    "date": "2025-08-02T12:55:11.058Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 167,
+    "severity": "medium",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Split deposit should target the new pool ratio",
+    "date": "2025-08-02T13:01:18.441Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 168,
+    "severity": "medium",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Soroban Storage DoS Pattern in Factory contract",
+    "date": "2025-08-03T08:25:20.899Z",
+    "tags": [
+      "Storage"
+    ]
+  },
+  {
+    "id": 169,
+    "severity": "medium",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "The do_swap function only allows belief prices down to 1%.",
+    "date": "2025-08-03T08:32:19.244Z",
+    "tags": [
+      "Configuration"
+    ]
+  },
+  {
+    "id": 170,
+    "severity": "medium",
+    "protocol": "PhoenixDeFiHub",
+    "report": "Auditing Report Hardening Blockchain Security with Formal Methods for Phoenix DeFi Hub",
+    "auditor": "Veridise",
+    "title": "Multihop swaps do not allow to express belief price for all the swap operations",
+    "date": "2025-08-03T08:36:41.913Z",
+    "tags": [
+      "Configuration"
+    ]
+  },
+  {
+    "id": 193,
+    "severity": "high",
+    "protocol": "Reflector Oracle Protocol ",
+    "report": "Reflector Audit",
+    "auditor": "OtterSec",
+    "title": "Unsafe Asset Index Truncation",
+    "date": "2025-08-04T06:23:24.807Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 194,
+    "severity": "medium",
+    "protocol": "Reflector Oracle Protocol ",
+    "report": "Reflector Audit",
+    "auditor": "OtterSec",
+    "title": "Lack of Timestamp Sanitization",
+    "date": "2025-08-04T06:27:00.786Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 206,
+    "severity": "critical",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Users can combine borrow + withdraw to open positions with arbitrary (positive) NPV",
+    "date": "2025-08-04T11:46:26.248Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 207,
+    "severity": "critical",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Transfer- and Burn-on-zero can cause liquidation to revert",
+    "date": "2025-08-04T12:07:26.455Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 208,
+    "severity": "critical",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Stellar’s resource limit can block liquidations",
+    "date": "2025-08-05T09:09:39.345Z",
+    "tags": [
+      "Configuration"
+    ]
+  },
+  {
+    "id": 209,
+    "severity": "critical",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Liquidating small positions is not incentivized",
+    "date": "2025-08-05T09:16:00.256Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 210,
+    "severity": "critical",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Incorrect rounding enables an attacker to drain funds from the protocol",
+    "date": "2025-08-05T09:22:39.085Z",
+    "tags": [
+      "Rounding"
+    ]
+  },
+  {
+    "id": 211,
+    "severity": "high",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Liquidator can seize a bad position’s collateral without repaying any of its debt",
+    "date": "2025-08-05T09:27:47.977Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 212,
+    "severity": "high",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Lenders can be immediately liquidated once the protocol is unpaused",
+    "date": "2025-08-05T09:33:39.615Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 213,
+    "severity": "high",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "TWAP price calculation can be incorrect",
+    "date": "2025-08-05T09:42:33.289Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 214,
+    "severity": "medium",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "The formula for NPV in the technical specification is unclear",
+    "date": "2025-08-05T10:21:38.877Z",
+    "tags": [
+      "Documentation"
+    ]
+  },
+  {
+    "id": 215,
+    "severity": "medium",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Precision loss issues: division-before-multiplication",
+    "date": "2025-08-05T11:24:45.576Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 216,
+    "severity": "medium",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Precision loss issues: double decimal conversion",
+    "date": "2025-08-05T11:28:34.474Z",
+    "tags": [
+      "Rounding"
+    ]
+  },
+  {
+    "id": 217,
+    "severity": "medium",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "Centralization Risk",
+    "date": "2025-08-05T11:31:29.74Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 218,
+    "severity": "medium",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "There is no backup price feed",
+    "date": "2025-08-05T11:37:45.339Z",
+    "tags": [
+      "Configuration"
+    ]
+  },
+  {
+    "id": 219,
+    "severity": "medium",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "There is no stale price check",
+    "date": "2025-08-05T11:40:03.845Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 220,
+    "severity": "medium",
+    "protocol": "Slender",
+    "report": "Slender Security Assessment Report",
+    "auditor": "certora",
+    "title": "The protocol lacks circuit breakers (such as min/max prices)",
+    "date": "2025-08-05T11:42:04.785Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 226,
+    "severity": "critical",
+    "protocol": "Soroban Governor",
+    "report": "Soroban Governor Security Assessment",
+    "auditor": "OtterSec",
+    "title": "Balance Cache Inconsistency",
+    "date": "2025-08-06T04:19:12.751Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 227,
+    "severity": "medium",
+    "protocol": "Soroban Governor",
+    "report": "Soroban Governor Security Assessment",
+    "auditor": "OtterSec",
+    "title": "Faulty Vote History Retrieval",
+    "date": "2025-08-06T04:23:03.121Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 228,
+    "severity": "medium",
+    "protocol": "Soroban Governor",
+    "report": "Soroban Governor Security Assessment",
+    "auditor": "OtterSec",
+    "title": "Insufficient TTL for Checkpoints",
+    "date": "2025-08-06T04:36:15.914Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 238,
+    "severity": "high",
+    "protocol": "Soroswap core",
+    "report": "Soroswap Audit",
+    "auditor": "OtterSec",
+    "title": "Incorrect Use Of Instance Storage",
+    "date": "2025-08-06T11:26:59.031Z",
+    "tags": [
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 248,
+    "severity": "medium",
+    "protocol": "Stellar Soroban Core",
+    "report": "Auditing Report for Soroban Stellar Soroban Core V2",
+    "auditor": "Veridise",
+    "title": "Unchecked Arithmetic in Metered Map",
+    "date": "2025-08-12T06:04:20.086Z",
+    "tags": [
+      "Rust",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 259,
+    "severity": "medium",
+    "protocol": "FxDAO-SC",
+    "report": "Security Audit Report FxDAO",
+    "auditor": "Runtime Verification",
+    "title": "liquidate and redeem functions can be blocked by enormous unhealthy debt position",
+    "date": "2025-08-25T09:54:22.34Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 260,
+    "severity": "medium",
+    "protocol": "FxDAO-SC",
+    "report": "Security Audit Report FxDAO",
+    "auditor": "Runtime Verification",
+    "title": "Vaults Can Be Misplaced In the Linked List of a Wrong Denomination",
+    "date": "2025-08-25T10:02:52.105Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 273,
+    "severity": "medium",
+    "protocol": "Soroswap Aggregator",
+    "report": "Security Audit Report Soroswap Aggregator",
+    "auditor": "Runtime Verification",
+    "title": "Adapters Can Be Hijacked By Third-Parties",
+    "date": "2025-08-27T11:33:03.738Z",
+    "tags": [
+      "Deployment",
+      "Configuration",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 275,
+    "severity": "high",
+    "protocol": "Soroswap Aggregator",
+    "report": "Security Audit Report Soroswap Aggregator",
+    "auditor": "Runtime Verification",
+    "title": "Subcontracts called from Aggregator have potential to call into malicious code",
+    "date": "2025-08-28T02:21:14.682Z",
+    "tags": [
+      "Documentation",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 281,
+    "severity": "high",
+    "protocol": "Token Vesting Factory and Token Vesting Manager",
+    "report": "Security Audit Report TokenOps",
+    "auditor": "Runtime Verification",
+    "title": "Integer Overflow Possibility When Calculating Claimable Amounts",
+    "date": "2025-08-28T03:05:18.684Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug",
+      "Testing"
+    ]
+  },
+  {
+    "id": 282,
+    "severity": "medium",
+    "protocol": "Token Vesting Factory and Token Vesting Manager",
+    "report": "Security Audit Report TokenOps",
+    "auditor": "Runtime Verification",
+    "title": "Function for Setting Administrators Can Suffer Denial of Service",
+    "date": "2025-08-28T03:11:36.003Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 283,
+    "severity": "high",
+    "protocol": "Token Vesting Factory and Token Vesting Manager",
+    "report": "Security Audit Report TokenOps",
+    "auditor": "Runtime Verification",
+    "title": "Failure to properly execute the administrative access validations",
+    "date": "2025-08-28T03:29:27.449Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 285,
+    "severity": "high",
+    "protocol": "Token Vesting Factory and Token Vesting Manager",
+    "report": "Security Audit Report TokenOps",
+    "auditor": "Runtime Verification",
+    "title": "Vesting Tokens Can Be Unlawfully Withdrawn By Administrators",
+    "date": "2025-08-28T03:41:06.797Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 291,
+    "severity": "high",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Adversaries can modify bridge parameters to steal funds",
+    "date": "2025-08-28T04:48:59.272Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 292,
+    "severity": "high",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Storage unlimited growth will halt the contract operations",
+    "date": "2025-08-28T08:38:02.091Z",
+    "tags": [
+      "Storage",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 293,
+    "severity": "high",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Insufficient authorization validation allows adversaries to steal bridge out funds",
+    "date": "2025-08-28T08:42:13.188Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 294,
+    "severity": "medium",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Resource exhaustion due to inefficient storage layout",
+    "date": "2025-08-28T08:51:06.999Z",
+    "tags": [
+      "Storage"
+    ]
+  },
+  {
+    "id": 295,
+    "severity": "medium",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Fee on transfer tokens could cause unexpected losses to bridge",
+    "date": "2025-08-28T08:53:30.261Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 296,
+    "severity": "medium",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Inconsistent storage TTL handling",
+    "date": "2025-08-28T08:58:22.611Z",
+    "tags": [
+      "Storage",
+      "Rust",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 297,
+    "severity": "medium",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Lack of adversarial unit tests and integration tests",
+    "date": "2025-08-28T09:01:34.296Z",
+    "tags": [
+      "Testing",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 298,
+    "severity": "medium",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Backend could process duplicate Bridge events",
+    "date": "2025-08-28T09:08:19.188Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 299,
+    "severity": "medium",
+    "protocol": "Stellar Soroban integration with the Tricorn Bridge",
+    "report": "Soroban Source Code Audit - Tricorn Bridge",
+    "auditor": "Сoinspect",
+    "title": "Platform admin can force users to pay higher fees via front-running",
+    "date": "2025-08-28T09:10:28.334Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 305,
+    "severity": "critical",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Unauthorized Contract Upgrade Possible Due to Insuﬃcient Access Control",
+    "date": "2025-08-28T09:40:59.359Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 306,
+    "severity": "critical",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Incorrect Implementation of New Equilibrium Coverage Ratio Calculation",
+    "date": "2025-08-28T09:43:28.732Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 307,
+    "severity": "critical",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Incorrect reward calculation allows users to drain WOM balance",
+    "date": "2025-08-28T09:48:45.037Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 308,
+    "severity": "critical",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Missing authorization check in set_latest_price() function",
+    "date": "2025-08-28T09:50:45.262Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 309,
+    "severity": "high",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Token can be re-initialized",
+    "date": "2025-08-28T09:52:26.587Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 310,
+    "severity": "high",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Unauthorized Update of User Factors in veWOM Balance Changes",
+    "date": "2025-08-28T09:53:55.119Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 311,
+    "severity": "high",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Unbounded User Data in Instance Storage Leads to Denial of Service",
+    "date": "2025-08-28T09:58:21.096Z",
+    "tags": [
+      "Configuration",
+      "Documentation"
+    ]
+  },
+  {
+    "id": 312,
+    "severity": "medium",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Deposit functionality can be permanently broken for any new token",
+    "date": "2025-08-28T10:01:35.615Z",
+    "tags": [
+      "Documentation",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 313,
+    "severity": "medium",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Changes to reward_info are not saved in the data array",
+    "date": "2025-08-28T10:23:50.34Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 314,
+    "severity": "medium",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Incorrect Denominator in wdiv() Severity Medium Commit fbea044",
+    "date": "2025-08-28T10:27:05.799Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 315,
+    "severity": "medium",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Incorrect implementation of swap_to_credit_quote",
+    "date": "2025-08-28T10:30:09.773Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 316,
+    "severity": "medium",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Temporary storage usage for critical data in multi-step procedures",
+    "date": "2025-08-28T10:32:33.565Z",
+    "tags": [
+      "Documentation",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 317,
+    "severity": "medium",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Loss of unpaid rewards",
+    "date": "2025-08-28T10:35:31.331Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 318,
+    "severity": "medium",
+    "protocol": "Wombat-Exchange",
+    "report": "Auditing Report for Wombat-Exchange",
+    "auditor": "Veridise",
+    "title": "Incorrect haircut calculation due to scale factor misalignment",
+    "date": "2025-08-28T10:38:52.441Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 341,
+    "severity": "critical",
+    "protocol": "xycloans",
+    "report": "xycLoans Audit",
+    "auditor": "OtterSec",
+    "title": "Rounding Error",
+    "date": "2025-09-01T04:36:45.391Z",
+    "tags": [
+      "Rounding"
+    ]
+  },
+  {
+    "id": 358,
+    "severity": "critical",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library v0.3.0-rc.2 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "Royalty Logic Unusable for Typical NFT Market Values Due to u32 Constraint",
+    "date": "2025-09-14T10:20:10.3Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 359,
+    "severity": "high",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library v0.3.0-rc.2 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "#[has_role] Macro Offers Minimal Benefit and Introduces Authorization Risks",
+    "date": "2025-09-30T07:16:31.175Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 360,
+    "severity": "medium",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library v0.3.0-rc.2 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "Missing Checks on Spender in Fungible BlockList Extension",
+    "date": "2025-09-30T07:53:30.938Z",
+    "tags": [
+      "Access Control",
+      "Documentation"
+    ]
+  },
+  {
+    "id": 361,
+    "severity": "medium",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library v0.3.0-rc.2 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "Missing Functionality to Renounce Admin",
+    "date": "2025-09-30T07:57:55.788Z",
+    "tags": [
+      "Access Control",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 362,
+    "severity": "medium",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library v0.3.0-rc.2 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "ensure_if_admin_or_admin_role Panics When Admin Is Not Set and Ignores Role Admins",
+    "date": "2025-09-30T08:10:11.407Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 363,
+    "severity": "medium",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library v0.3.0-rc.2 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "Inconsistent Instance Storage TTL Extension",
+    "date": "2025-09-30T08:12:41.679Z",
+    "tags": [
+      "Configuration",
+      "Documentation"
+    ]
+  },
+  {
+    "id": 364,
+    "severity": "medium",
+    "protocol": "OpenZeppelin Stellar Contracts Library",
+    "report": "Stellar Contracts Library v0.3.0-rc.2 Audit",
+    "auditor": "OpenZeppelin",
+    "title": "Lack of FungibleBurnable Implementation on AllowList and BlockList Extensions",
+    "date": "2025-09-30T08:20:03.488Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 398,
+    "severity": "high",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "A reserve's d_supply is incorrectly updated and stored after flash loan execution",
+    "date": "2025-10-23T08:48:17.928Z",
+    "tags": [
+      "Testing",
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 399,
+    "severity": "high",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "User can steal other users’ emissions due to vulnerable claim implementation ",
+    "date": "2025-10-23T10:44:25.722Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 402,
+    "severity": "high",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": " Utilization ratio can exceed 100% due to missing validation in withdrawal functions",
+    "date": "2025-11-03T02:16:34.725Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 403,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Flash loans allow borrowing from frozen pools, bypassing security controls",
+    "date": "2025-11-03T02:46:28.248Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 404,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Invalid utilization ratio check, blocking users from submitting a flash loan",
+    "date": "2025-11-03T03:38:14.807Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 405,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "If a withdrawal executes after a bad debt auction gets created, it could cause the auction to be stuck and further bad debt auctions can't be created",
+    "date": "2025-11-03T03:55:19.003Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 406,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Users can create overpriced bad debt and interest auctions by providing duplicate reserves",
+    "date": "2025-11-03T04:19:13.657Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 407,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Missing update_rz_emis_data calls in draw and donate functions lead to incorrect emissions distribution",
+    "date": "2025-11-03T05:21:56.299Z",
+    "tags": [
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 408,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": " Pools outside of the reward zone can keep receiving Blend tokens",
+    "date": "2025-11-04T01:28:23.092Z",
+    "tags": [
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 409,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Pool's gulped emissions could be lost if a reserve has no supply",
+    "date": "2025-11-04T02:01:54.27Z",
+    "tags": [
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 410,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": " Removing a pool from the reward zone leads to the loss of ungulped emissions",
+    "date": "2025-11-04T02:21:56.318Z",
+    "tags": [
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 411,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "When code defaults on remaining liability, it does not delete remaining auction, which is problematic if the user has called fill with a % less than 100",
+    "date": "2025-11-04T03:01:57.366Z",
+    "tags": [
+      "Logic Bug",
+      "Storage",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 412,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Division before multiplication may cause division by zero DOS during low backstop supply",
+    "date": "2025-11-04T03:46:49.939Z",
+    "tags": [
+      "Logic Bug",
+      "Rounding",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 413,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": " Fee-vault can be made insolvent in case of defaults",
+    "date": "2025-11-04T04:07:17.203Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 414,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Malicious actors can repeatedly dilute emissions to a longer timeframe",
+    "date": "2025-11-04T04:25:31.666Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 415,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Missing reserve interest accrual prior to backstop take rate update leads to incorrect backstop_credit computation",
+    "date": "2025-11-04T04:46:58.743Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 416,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Attackers can maliciously inflate total_supply temporarily to exceed utilization rate limit and push the pool towards 100% util rate, potentially causing a loss of lender funds",
+    "date": "2025-11-04T05:02:57.144Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 418,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Removal of pool from reward zone does not allow gulping emissions which were already distributed in the past",
+    "date": "2025-11-04T07:08:53.056Z",
+    "tags": [
+      "Logic Bug",
+      "Rounding"
+    ]
+  },
+  {
+    "id": 419,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": "Bad debt can be permanently blocked from being moved to backstop",
+    "date": "2025-11-04T07:52:16.28Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control",
+      "Rounding"
+    ]
+  },
+  {
+    "id": 420,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Blend Smart Contract Security Assessment",
+    "auditor": "Code4rena",
+    "title": " Interest auctions enable inflation attacks on backstop vaults, allowing attackers to steal user deposits",
+    "date": "2025-11-04T08:07:38.975Z",
+    "tags": [
+      "Inflation",
+      "Rounding",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 431,
+    "severity": "high",
+    "protocol": "Blend Protocol V2",
+    "report": "Security Assessment DRAFT v3 Report Blend v2",
+    "auditor": "certora",
+    "title": "The protocol is vulnerable to sybil attacks due to the lack of restriction on position size",
+    "date": "2025-11-05T06:03:07.532Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 432,
+    "severity": "high",
+    "protocol": "Blend Protocol V2",
+    "report": "Security Assessment DRAFT v3 Report Blend v2",
+    "auditor": "certora",
+    "title": "Users can create nearly unfillable auctions",
+    "date": "2025-11-05T06:17:48.888Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 433,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Security Assessment DRAFT v3 Report Blend v2",
+    "auditor": "certora",
+    "title": "Missing MAX_POSITIONS check in the flash loan implementation",
+    "date": "2025-11-05T06:28:33.748Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 434,
+    "severity": "medium",
+    "protocol": "Blend Protocol V2",
+    "report": "Security Assessment DRAFT v3 Report Blend v2",
+    "auditor": "certora",
+    "title": "Users can use share inflation to bypass partial liquidation protection",
+    "date": "2025-11-05T06:40:03.807Z",
+    "tags": [
+      "Inflation",
+      "Logic Bug",
+      "Rounding"
+    ]
+  },
+  {
+    "id": 447,
+    "severity": "high",
+    "protocol": "Aquarius AMM",
+    "report": "Cantina Aquarius Competition Security Report",
+    "auditor": "Cantina",
+    "title": "Boost modifications apply retroactively to reward shares, allowing boosting of past timespans",
+    "date": "2025-11-06T03:28:41.262Z",
+    "tags": [
+      "Logic Bug",
+      "Rounding",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 448,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Cantina Aquarius Competition Security Report",
+    "auditor": "Cantina",
+    "title": "Reward distribution may be vulnerable to sandwich attacks",
+    "date": "2025-11-06T03:44:01.923Z",
+    "tags": [
+      "Logic Bug",
+      "Inflation",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 449,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Cantina Aquarius Competition Security Report",
+    "auditor": "Cantina",
+    "title": "Incorrect fee application in Uniswap V2-Inspired AMM Protocol",
+    "date": "2025-11-06T06:07:00.521Z",
+    "tags": [
+      "Logic Bug",
+      "Rounding"
+    ]
+  },
+  {
+    "id": 451,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Cantina Aquarius Competition Security Report",
+    "auditor": "Cantina",
+    "title": "Permanent Pool Lockout via Arithmetic Overflow in Reward Distribution Logic",
+    "date": "2025-11-06T08:01:55.4Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 452,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Cantina Aquarius Competition Security Report",
+    "auditor": "Cantina",
+    "title": "Stable pool rewards can get overinflated if the tokens have different decimals",
+    "date": "2025-11-06T08:38:16.819Z",
+    "tags": [
+      "Rounding",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 453,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Cantina Aquarius Competition Security Report",
+    "auditor": "Cantina",
+    "title": "Reward Emissions Accumulate Even When Pool Has No Liquidity, Causing Irrecoverable Token Lock",
+    "date": "2025-11-11T06:38:21.093Z",
+    "tags": [
+      "Logic Bug",
+      "Storage",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 454,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Cantina Aquarius Competition Security Report",
+    "auditor": "Cantina",
+    "title": "Stableswap pools can have price changes even when swaps are killed",
+    "date": "2025-11-11T06:46:06.117Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 455,
+    "severity": "medium",
+    "protocol": "Aquarius AMM",
+    "report": "Cantina Aquarius Competition Security Report",
+    "auditor": "Cantina",
+    "title": "Stableswap calculator fails due to 0 value swaps",
+    "date": "2025-11-13T01:34:33.212Z",
+    "tags": [
+      "Logic Bug",
+      "Rounding"
+    ]
+  },
+  {
+    "id": 456,
+    "severity": "medium",
+    "protocol": "Axelar Network",
+    "report": "Axelar Stellar Security Assessment",
+    "auditor": "OtterSec",
+    "title": "Lack of Authorization in Upgrade Process",
+    "date": "2025-11-13T01:51:54.597Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 457,
+    "severity": "medium",
+    "protocol": "Axelar Network",
+    "report": "Axelar Stellar Security Assessment",
+    "auditor": "OtterSec",
+    "title": "Inconsistency in Casting of Contract Invocation Result",
+    "date": "2025-11-13T02:04:26.228Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 461,
+    "severity": "critical",
+    "protocol": "Soroswap Aggregator",
+    "report": "Defindex",
+    "auditor": "OtterSec",
+    "title": "bRate Precision Manipulation to Gain Unfair Profit",
+    "date": "2025-11-13T03:07:04.163Z",
+    "tags": [
+      "Rounding",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 462,
+    "severity": "high",
+    "protocol": "Soroswap Aggregator",
+    "report": "Defindex",
+    "auditor": "OtterSec",
+    "title": "Rounding Discrepancies in Strategy Operations",
+    "date": "2025-11-13T03:17:09.82Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 463,
+    "severity": "high",
+    "protocol": "Soroswap Aggregator",
+    "report": "Defindex",
+    "auditor": "OtterSec",
+    "title": "Sandwich Attack Due to Lack of Slippage Tolerance",
+    "date": "2025-11-13T03:22:04.388Z",
+    "tags": [
+      "Logic Bug",
+      "Inflation",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 464,
+    "severity": "high",
+    "protocol": "Soroswap Aggregator",
+    "report": "Defindex",
+    "auditor": "OtterSec",
+    "title": "Share Inflation in Blend Strategy",
+    "date": "2025-11-13T03:37:10.982Z",
+    "tags": [
+      "Inflation",
+      "Rounding",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 465,
+    "severity": "medium",
+    "protocol": "Soroswap Aggregator",
+    "report": "Defindex",
+    "auditor": "OtterSec",
+    "title": "Risk of Underpayment via Round Down Division",
+    "date": "2025-11-13T03:49:06.373Z",
+    "tags": [
+      "Rounding",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 466,
+    "severity": "medium",
+    "protocol": "Soroswap Aggregator",
+    "report": "Defindex",
+    "auditor": "OtterSec",
+    "title": "Inconsistent Fee Locking",
+    "date": "2025-11-13T03:57:22.465Z",
+    "tags": [
+      "Logic Bug",
+      "Storage",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 478,
+    "severity": "medium",
+    "protocol": "StellarBroker",
+    "report": "Security Audit Report for StellarBroker",
+    "auditor": "Runtime Verification",
+    "title": "Swaps May Lead to the Accumulated Fees Drainage",
+    "date": "2025-11-17T03:30:44.947Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 483,
+    "severity": "critical",
+    "protocol": "Untangled",
+    "report": "Veridise Auditing Report for Untangled Finance",
+    "auditor": "Veridise",
+    "title": "Incorrect formula for shares amount calculation",
+    "date": "2025-11-17T04:18:19.066Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 484,
+    "severity": "critical",
+    "protocol": "Untangled",
+    "report": "Veridise Auditing Report for Untangled Finance",
+    "auditor": "Veridise",
+    "title": "Incorrect total supply computation due to mixed decimal precision",
+    "date": "2025-11-17T06:00:45.526Z",
+    "tags": [
+      "Rounding",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 485,
+    "severity": "high",
+    "protocol": "Untangled",
+    "report": "Veridise Auditing Report for Untangled Finance",
+    "auditor": "Veridise",
+    "title": "Wrong distributor account address used for shares calculation",
+    "date": "2025-11-17T06:15:19.277Z",
+    "tags": [
+      "Configuration",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 486,
+    "severity": "high",
+    "protocol": "Untangled",
+    "report": "Veridise Auditing Report for Untangled Finance",
+    "auditor": "Veridise",
+    "title": "Share price inflation attack",
+    "date": "2025-11-17T06:32:20.493Z",
+    "tags": [
+      "Rounding",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 487,
+    "severity": "high",
+    "protocol": "Untangled",
+    "report": "Veridise Auditing Report for Untangled Finance",
+    "auditor": "Veridise",
+    "title": "Canceling request from previous epoch may lead to denial-of-service",
+    "date": "2025-11-17T06:49:04.807Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 493,
+    "severity": "high",
+    "protocol": "Normal Finance",
+    "report": "Stellar AMM - Normal Finance",
+    "auditor": "Halborn",
+    "title": "Oracle registry argument swap triggers panic on price up-ticks",
+    "date": "2025-11-17T10:16:09.039Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 494,
+    "severity": "high",
+    "protocol": "Normal Finance",
+    "report": "Stellar AMM - Normal Finance",
+    "auditor": "Halborn",
+    "title": "Sanitize new price underflows on price drop, triggering protocol wide panic",
+    "date": "2025-11-17T13:03:50.49Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 495,
+    "severity": "high",
+    "protocol": "Normal Finance",
+    "report": "Stellar AMM - Normal Finance",
+    "auditor": "Halborn",
+    "title": "Nav underpricing via fixed share minting",
+    "date": "2025-11-17T13:12:59.178Z",
+    "tags": [
+      "Rounding",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 496,
+    "severity": "medium",
+    "protocol": "Normal Finance",
+    "report": "Stellar AMM - Normal Finance",
+    "auditor": "Halborn",
+    "title": "Poolrouter reward front-run enables zero-emission griefing",
+    "date": "2025-11-17T13:27:07.72Z",
+    "tags": [
+      "Configuration",
+      "Access Control",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 505,
+    "severity": "critical",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "Lack of access control in resolve function enables arbitrary token transfers",
+    "date": "2025-11-18T04:47:30.482Z",
+    "tags": [
+      "Documentation",
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 506,
+    "severity": "high",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "Bridge tokens can be minted to attacker due to mt_deposit_call() hash collision",
+    "date": "2025-11-18T05:12:55.625Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 507,
+    "severity": "high",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "Double spend attack due to missing nonce freshness check",
+    "date": "2025-11-18T05:20:16.579Z",
+    "tags": [
+      "Storage",
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 508,
+    "severity": "high",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "Griefing attack on user withdrawals due to missing access control checks",
+    "date": "2025-11-18T05:27:01.782Z",
+    "tags": [
+      "Storage",
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 509,
+    "severity": "high",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "Withdrawal receiver is unable to clean nonces for themselves",
+    "date": "2025-11-18T05:33:03.7Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 511,
+    "severity": "high",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "Empty withdrawal requests can be used to block specific users",
+    "date": "2025-11-18T06:13:39.594Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 517,
+    "severity": "high",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "SDK is missing nonce cleaning signature generation function",
+    "date": "2025-11-19T04:32:33.01Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 518,
+    "severity": "medium",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "Inaccurate criteria for signature generation can result in loss of funds",
+    "date": "2025-11-19T04:41:47.971Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 522,
+    "severity": "medium",
+    "protocol": "Hot Bridge",
+    "report": "Veridise Auditing Report for Hot Bridge",
+    "auditor": "Veridise",
+    "title": "Lack of domain separation between deposit and withdrawal messages allows invalidating arbitrary nonces",
+    "date": "2025-11-19T07:03:28.924Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control",
+      "Storage"
+    ]
+  },
+  {
+    "id": 529,
+    "severity": "medium",
+    "protocol": "Cables",
+    "report": "Security Assessment Report Cables Finance",
+    "auditor": "certora",
+    "title": "Front-running exposure through order cancellation",
+    "date": "2025-12-04T04:25:17.898Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 530,
+    "severity": "medium",
+    "protocol": "Cables",
+    "report": "Security Assessment Report Cables Finance",
+    "auditor": "certora",
+    "title": "Loss of funds when trading against malicious asset",
+    "date": "2025-12-04T04:33:59.143Z",
+    "tags": [
+      "Rounding",
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 531,
+    "severity": "medium",
+    "protocol": "Cables",
+    "report": "Security Assessment Report Cables Finance",
+    "auditor": "certora",
+    "title": "Centralization risk",
+    "date": "2025-12-04T04:39:58.452Z",
+    "tags": [
+      "Access Control",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 539,
+    "severity": "critical",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Missing list ID validation allows unauthorized registration changes",
+    "date": "2025-12-19T05:57:04.487Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 540,
+    "severity": "critical",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Unrestricted voting can lead to project votes stuffing",
+    "date": "2025-12-19T06:04:39.932Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 541,
+    "severity": "high",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Incorrect validation allows projects to apply even after voting has started",
+    "date": "2025-12-19T06:15:08.82Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 542,
+    "severity": "high",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Lack of validation for admin_only_registrations flag allows unauthorized registrations",
+    "date": "2025-12-19T06:22:23.748Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 543,
+    "severity": "high",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Premature payout nullification due to unenforced compliance period",
+    "date": "2025-12-19T06:31:15.484Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 544,
+    "severity": "high",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Unbounded growth of project payouts mapping leading to payout deletion",
+    "date": "2025-12-19T06:51:07.409Z",
+    "tags": [
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 545,
+    "severity": "high",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Storing all project registrations in one ledger entry causes storage exhaustion",
+    "date": "2025-12-19T07:44:49.445Z",
+    "tags": [
+      "Logic Bug",
+      "Storage"
+    ]
+  },
+  {
+    "id": 546,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Ownership change is not persisted to storage",
+    "date": "2025-12-19T07:49:29.424Z",
+    "tags": [
+      "Logic Bug",
+      "Storage",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 547,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Rounds' owners cannot blacklist users",
+    "date": "2025-12-19T07:56:57.138Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 548,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Challenges mechanism can be used for griefing attacks",
+    "date": "2025-12-19T08:12:27.06Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 549,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Function register_batch is vulnerable to griefing attacks",
+    "date": "2025-12-19T08:32:07.869Z",
+    "tags": [
+      "Storage",
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 550,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Collection of approved projects can be altered during voting",
+    "date": "2025-12-19T08:39:09.137Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 551,
+    "severity": "critical",
+    "protocol": "Scaffold Registry",
+    "report": "Scaffold Registry Audit Report",
+    "auditor": "Veridise",
+    "title": "Improper handling of latest WASM version lookup",
+    "date": "2025-12-23T06:51:31.141Z",
+    "tags": [
+      "Rust",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 552,
+    "severity": "high",
+    "protocol": "Scaffold Registry",
+    "report": "Scaffold Registry Audit Report",
+    "auditor": "Veridise",
+    "title": "Hash lookup without version parameter yields non-latest result",
+    "date": "2025-12-23T07:05:42.197Z",
+    "tags": [
+      "Logic Bug",
+      "Rust"
+    ]
+  },
+  {
+    "id": 553,
+    "severity": "medium",
+    "protocol": "Scaffold Registry",
+    "report": "Scaffold Registry Audit Report",
+    "auditor": "Veridise",
+    "title": "Storage items TTLs not updated in Registry contract",
+    "date": "2025-12-23T07:12:46.496Z",
+    "tags": [
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 554,
+    "severity": "medium",
+    "protocol": "Scaffold Registry",
+    "report": "Scaffold Registry Audit Report",
+    "auditor": "Veridise",
+    "title": "Duplicate wasm binary publication may pose security threats",
+    "date": "2025-12-23T07:18:02.351Z",
+    "tags": [
+      "Storage",
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 557,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Function deposit_to_round is vulnerable to grief attacks",
+    "date": "2025-12-23T08:17:30.27Z",
+    "tags": [
+      "Storage",
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 558,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Referrer fee deduction without recipient causes loss of funds",
+    "date": "2025-12-23T08:26:06.254Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 559,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Storage limitations in votedRoundIds mapping",
+    "date": "2025-12-24T02:40:13.475Z",
+    "tags": [
+      "Documentation",
+      "Logic Bug",
+      "Storage"
+    ]
+  },
+  {
+    "id": 560,
+    "severity": "medium",
+    "protocol": "GrantPicks",
+    "report": "Veridise Auditing Report for GrantPicks",
+    "auditor": "Veridise",
+    "title": "Admins can steal rounds’ funds",
+    "date": "2025-12-24T02:49:23.994Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 592,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Dispute resolver and platform can call with arbitrary trustless_work_address and redirect TW fees to another address",
+    "date": "2026-01-07T08:39:21.933Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 593,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Maximum relative amount of fees not checked at initialization time",
+    "date": "2026-01-08T07:17:24.06Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 594,
+    "severity": "medium",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Initialization possible with pre-approved milestones",
+    "date": "2026-01-08T07:27:43.143Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 595,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Bypass of the Escrow Initialization Validations",
+    "date": "2026-01-08T07:37:36.601Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 596,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Front-running attack by a malicious platform on fund_escrow with update_escrow",
+    "date": "2026-01-08T07:55:28.045Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 617,
+    "severity": "high",
+    "protocol": "EquitX",
+    "report": "EquitX - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "xAsset Token Transfers Can Exceed The Sender Balance",
+    "date": "2026-02-04T08:42:53.520527Z",
+    "tags": [
+      "Rust",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 618,
+    "severity": "medium",
+    "protocol": "EquitX",
+    "report": "EquitX - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "It Is Possible To Front-Run The Initialization Of The Orchestrator Contract",
+    "date": "2026-02-04T08:42:53.898963Z",
+    "tags": [
+      "Deployment",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 620,
+    "severity": "high",
+    "protocol": "EquitX",
+    "report": "EquitX - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": " Malicious Users Can Grow Their Balances By Transferring To Themselves",
+    "date": "2026-02-04T08:42:54.661978Z",
+    "tags": [
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 624,
+    "severity": "high",
+    "protocol": "EquitX",
+    "report": "EquitX - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "The Admin Can Arbitrarily Mint Tokens Supposed To Be Minted When Managing CDPs",
+    "date": "2026-02-04T08:42:56.048257Z",
+    "tags": [
+      "Access Control",
+      "Inflation",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 627,
+    "severity": "high",
+    "protocol": "EquitX",
+    "report": "EquitX - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Missing Logic for Utilizing the Protocol Revenue From Interest and Fee Payments",
+    "date": "2026-02-04T08:42:57.097026Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 628,
+    "severity": "medium",
+    "protocol": "EquitX",
+    "report": "EquitX - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Incorrect Handling of Interest During Liquidation",
+    "date": "2026-02-04T08:42:57.421991Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 633,
+    "severity": "medium",
+    "protocol": "EquitX",
+    "report": "EquitX - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "It Is Possible To Override Properties Of The Orchestrator Supposed To Be Immutable",
+    "date": "2026-02-06T07:38:52.115Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 634,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Smart Escrow uses signed integer type i128 without sign checks",
+    "date": "2026-02-06T08:22:20.312Z",
+    "tags": [
+      "Rust",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 636,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Exceeding Assets Will Be Permanently Locked in The Multi-Release Smart Escrows",
+    "date": "2026-02-06T08:36:02.256Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 637,
+    "severity": "medium",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Milestones can both be released and dispute-resolved in the multi-release smart escrows",
+    "date": "2026-02-06T08:42:43.292Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 638,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Exceeding Assets Will Be Permanently Locked in The Multi-Release Smart Escrows",
+    "date": "2026-02-19T06:32:56.382Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 652,
+    "severity": "critical",
+    "protocol": "Spiko",
+    "report": "Stellar Contracts - Spiko",
+    "auditor": "Halborn",
+    "title": "Redemption Execution Burns from user account instead of redemption contract",
+    "date": "2026-05-13T04:37:57.91Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 657,
+    "severity": "high",
+    "protocol": "CapyFi",
+    "report": "CapyFi Smart Contract Audit - Coinspect",
+    "auditor": "Coinspect",
+    "title": "Adversaries might drain the protocol as 1 caUXD will always be worth 1 USD",
+    "date": "2026-05-13T07:12:16.252388Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 676,
+    "severity": "medium",
+    "protocol": "Stellar Soroban Core",
+    "report": "Soroban Stellar Soroban Core V2.1 (Intended Behavior and Invalid Issues moved to the Appendix)",
+    "auditor": "Veridise",
+    "title": " Unchecked Arithmetic in Metered Map",
+    "date": "2026-05-14T08:00:35.943Z",
+    "tags": [
+      "Rust",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 684,
+    "severity": "medium",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Disputed Funds Don't Go Back to Funders",
+    "date": "2026-05-19T08:17:40.392Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 689,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "In-Memory Queue Storage Causing Data Loss and Scaling Issues",
+    "date": "2026-05-21T03:58:26.525Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 690,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Open CORS Policy Allowing Unauthorized Cross-Origin Requests",
+    "date": "2026-05-21T05:43:05.531Z",
+    "tags": [
+      "Configuration",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 691,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Missing Authentication Guards on Critical Endpoints",
+    "date": "2026-05-21T05:48:07.354Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 692,
+    "severity": "medium",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Authorization Bypass in Escrow Repository",
+    "date": "2026-05-21T05:53:16.892Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 694,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "HTTP Connections Allowed in Production Environment",
+    "date": "2026-05-21T06:01:42.794Z",
+    "tags": [
+      "Configuration"
+    ]
+  },
+  {
+    "id": 695,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Unsafe HTTP Methods for State-Changing Operations",
+    "date": "2026-05-21T06:07:30.285Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 699,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Missing Input Validation and Type Annotations",
+    "date": "2026-05-21T06:46:19.102Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 706,
+    "severity": "medium",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Singleton State Sharing in Transaction Builder",
+    "date": "2026-05-21T09:14:55.543Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 711,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Use of floating-point number type for critical values",
+    "date": "2026-05-21T09:41:06.764Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 712,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "API key does not meet security standards",
+    "date": "2026-05-21T09:45:12.349Z",
+    "tags": [
+      "Access Control",
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 715,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Login authentication procedure does not authenticate user",
+    "date": "2026-05-22T02:23:29.844Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 716,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "The backend relies on data in pendingWriteQueue and getTransaction instead of events and blockchain storage",
+    "date": "2026-05-22T02:30:16.374Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 717,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Missing validation whether user-submitted transactions were actually submitted to and processed by the blockchain",
+    "date": "2026-05-22T02:33:28.771Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 719,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "set-trustline endpoint uses a private key as an argument",
+    "date": "2026-05-22T02:38:00.015Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 721,
+    "severity": "high",
+    "protocol": "Smart Escrow Platform",
+    "report": "Trustless Work Smart Escrow Platform",
+    "auditor": "Runtime Verification",
+    "title": "Potentially never-ending loop querying the Stellar API",
+    "date": "2026-05-22T02:42:39.838Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 727,
+    "severity": "medium",
+    "protocol": "ROZO",
+    "report": "Smart Contract Code Review and Security Analysis Report for Rozo",
+    "auditor": "Hacken",
+    "title": "Fee-on-Transfer Tokens Can Break Intent Accounting",
+    "date": "2026-06-10T03:49:01.321566Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 735,
+    "severity": "high",
+    "protocol": "Reflector DAO Contract and Reflector Subscription Contract",
+    "report": "Reflector V3 Audit by Code 4rena (C4)",
+    "auditor": "Code4rena",
+    "title": "Missing admin authorization in set_invocation_costs_config() allows anyone to set invocation costs",
+    "date": "2026-06-10T09:59:19.938864Z",
+    "tags": [
+      "access control",
+      "configuration"
+    ]
+  },
+  {
+    "id": 736,
+    "severity": "medium",
+    "protocol": "Reflector DAO Contract and Reflector Subscription Contract",
+    "report": "Reflector V3 Audit by Code 4rena (C4)",
+    "auditor": "Code4rena",
+    "title": "Systematic overcharge in prices and x_prices: fee charged for requested records while return is capped at 20",
+    "date": "2026-06-10T09:59:19.938898Z",
+    "tags": [
+      "logic bug",
+      "configuration"
+    ]
+  },
+  {
+    "id": 737,
+    "severity": "medium",
+    "protocol": "Reflector DAO Contract and Reflector Subscription Contract",
+    "report": "Reflector V3 Audit by Code 4rena (C4)",
+    "auditor": "Code4rena",
+    "title": "Expiration vector length mismatch causes panic in extend_ttl() when assets are added with zero initial expiration period",
+    "date": "2026-06-10T09:59:19.938898Z",
+    "tags": [
+      "Logic Bug",
+      "Storage"
+    ]
+  },
+  {
+    "id": 738,
+    "severity": "medium",
+    "protocol": "Reflector DAO Contract and Reflector Subscription Contract",
+    "report": "Reflector V3 Audit by Code 4rena (C4)",
+    "auditor": "Code4rena",
+    "title": "load_prices function returns an incomplete list of prices when get_price_fn returns None",
+    "date": "2026-06-10T09:59:19.938898Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 739,
+    "severity": "medium",
+    "protocol": "Reflector DAO Contract and Reflector Subscription Contract",
+    "report": "Reflector V3 Audit by Code 4rena (C4)",
+    "auditor": "Code4rena",
+    "title": "twap() under-charges for multi-period queries due to hardcoded periods=1",
+    "date": "2026-06-10T09:59:19.938899Z",
+    "tags": [
+      "logic bug",
+      "configuration"
+    ]
+  },
+  {
+    "id": 740,
+    "severity": "medium",
+    "protocol": "Reflector DAO Contract and Reflector Subscription Contract",
+    "report": "Reflector V3 Audit by Code 4rena (C4)",
+    "auditor": "Code4rena",
+    "title": "x_last_price uses global timestamp incorrectly causing None on partial updates",
+    "date": "2026-06-10T09:59:19.938899Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 746,
+    "severity": "high",
+    "protocol": "Verseprop",
+    "report": "Verseprop Audit Report",
+    "auditor": "Veridise",
+    "title": "Lack of admin revocation mechanism creates governance risk",
+    "date": "2026-06-11T03:22:05.141579Z",
+    "tags": [
+      "access control",
+      "logic bug"
+    ]
+  },
+  {
+    "id": 747,
+    "severity": "medium",
+    "protocol": "Verseprop",
+    "report": "Verseprop Audit Report",
+    "auditor": "Veridise",
+    "title": "Clawback logic does not handle insufficient user balance gracefully",
+    "date": "2026-06-11T03:22:05.14158Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 748,
+    "severity": "medium",
+    "protocol": "Verseprop",
+    "report": "Verseprop Audit Report",
+    "auditor": "Veridise",
+    "title": "Clawback mechanism burns tokens instead of returning them to the Issuer",
+    "date": "2026-06-11T03:22:05.14158Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 749,
+    "severity": "medium",
+    "protocol": "Verseprop",
+    "report": "Verseprop Audit Report",
+    "auditor": "Veridise",
+    "title": "Negative clawback amount allows increasing user balance",
+    "date": "2026-06-11T03:22:05.14158Z",
+    "tags": [
+      "logic bug",
+      "inflation"
+    ]
+  },
+  {
+    "id": 770,
+    "severity": "high",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Malicious Delegated Users Can Fully Withdraw the Collateral Vault Balance",
+    "date": "2026-06-12T07:13:05.197989Z",
+    "tags": [
+      "access control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 772,
+    "severity": "medium",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "There Are No Protections Against Stale Oracle Prices In Lending Markets",
+    "date": "2026-06-12T07:13:05.197991Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 773,
+    "severity": "high",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Silent Handling Of Failures In Mathematical Operations With unwrap_or(0) Can Corrupt The Protocol State",
+    "date": "2026-06-12T07:13:05.197991Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 774,
+    "severity": "high",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Deallocation Incorrectly Increases TotalDelegated",
+    "date": "2026-06-12T07:13:05.198055Z",
+    "tags": [
+      "Logic Bug",
+      "Storage"
+    ]
+  },
+  {
+    "id": 775,
+    "severity": "high",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Lending Market Allows Withdrawing More Collateral Than Deposited",
+    "date": "2026-06-12T07:13:05.19806Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 777,
+    "severity": "high",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Lending Market withdraw_collateral Calculates Inverted Allocation Ratio",
+    "date": "2026-06-12T07:13:05.198062Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 778,
+    "severity": "high",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Precision Loss in Integer Division Leads To Misconfiguration And Collateral Drainage",
+    "date": "2026-06-12T07:13:05.198063Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 779,
+    "severity": "medium",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Possible Denial-of-Service Caused By Storage Limitations",
+    "date": "2026-06-12T07:13:05.198063Z",
+    "tags": [
+      "Storage"
+    ]
+  },
+  {
+    "id": 780,
+    "severity": "medium",
+    "protocol": "OctoLend",
+    "report": "OctoLend - Untangled - Security Audit Report",
+    "auditor": "Runtime Verification",
+    "title": "Incorrect Delegation Update in liquidate_allocation",
+    "date": "2026-06-12T07:13:05.198064Z",
+    "tags": [
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 788,
+    "severity": "medium",
+    "protocol": "Spectra Finance",
+    "report": "Spectra Bridge - Certora Report",
+    "auditor": "certora",
+    "title": "Stranded gas tokens inside the messenger",
+    "date": "2026-06-15T04:14:35.549588Z",
+    "tags": [
+      "storage",
+      "configuration"
+    ]
+  },
+  {
+    "id": 789,
+    "severity": "medium",
+    "protocol": "Spectra Finance",
+    "report": "Spectra Bridge - Certora Report",
+    "auditor": "certora",
+    "title": "Messenger protocol changing can leave stranded inbound messages",
+    "date": "2026-06-15T04:14:35.549589Z",
+    "tags": [
+      "Logic Bug",
+      "configuration"
+    ]
+  },
+  {
+    "id": 790,
+    "severity": "medium",
+    "protocol": "Spectra Finance",
+    "report": "Spectra Bridge - Certora Report",
+    "auditor": "certora",
+    "title": "Mutable bridge fees can cause users to pay higher fees than expected",
+    "date": "2026-06-15T04:14:35.549589Z",
+    "tags": [
+      "configuration"
+    ]
+  },
+  {
+    "id": 791,
+    "severity": "medium",
+    "protocol": "Spectra Finance",
+    "report": "Spectra Bridge - Certora Report",
+    "auditor": "certora",
+    "title": "Inconsistent rate limit handling between EVM and Soroban can permanently strand Inbound stellar messages",
+    "date": "2026-06-15T04:14:35.54959Z",
+    "tags": [
+      "configuration",
+      "logic bug"
+    ]
+  },
+  {
+    "id": 801,
+    "severity": "critical",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Share inflation via donation enables repeated value capture in new pools",
+    "date": "2026-06-17T03:39:54.853856Z",
+    "tags": [
+      "Inflation",
+      "Rounding",
+      "Logic bug"
+    ]
+  },
+  {
+    "id": 802,
+    "severity": "critical",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Distributed fees do not reduce available liquidity accounting",
+    "date": "2026-06-17T03:39:54.853857Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 803,
+    "severity": "critical",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Inconsistent asset value scaling across core protocol operations",
+    "date": "2026-06-17T03:39:54.853857Z",
+    "tags": [
+      "logic bug",
+      "configuration"
+    ]
+  },
+  {
+    "id": 804,
+    "severity": "critical",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Unrestricted external control of market operational state",
+    "date": "2026-06-17T03:39:54.853858Z",
+    "tags": [
+      "access control"
+    ]
+  },
+  {
+    "id": 805,
+    "severity": "critical",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Referrer fees charged but never distributed",
+    "date": "2026-06-17T03:39:54.853858Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 806,
+    "severity": "critical",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Liquidation repayments desynchronize pool liquidity accounting",
+    "date": "2026-06-17T03:39:54.853859Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 807,
+    "severity": "high",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Unauthorized fee draining from flash loan receivers",
+    "date": "2026-06-17T03:39:54.853859Z",
+    "tags": [
+      "access control"
+    ]
+  },
+  {
+    "id": 808,
+    "severity": "high",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Zero oracle price is accepted as valid and propagated to valuation logic",
+    "date": "2026-06-17T03:39:54.85386Z",
+    "tags": [
+      "logic bug",
+      "rounding"
+    ]
+  },
+  {
+    "id": 810,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Pool supply limit can be bypassed via donation",
+    "date": "2026-06-17T03:39:54.853863Z",
+    "tags": [
+      "configuration"
+    ]
+  },
+  {
+    "id": 811,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Global protocol state can be irreversibly erased by an administrative action",
+    "date": "2026-06-17T03:39:54.853864Z",
+    "tags": [
+      "access control",
+      "storage"
+    ]
+  },
+  {
+    "id": 812,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Liquidity fragmentation through multiple pools for the same asset",
+    "date": "2026-06-17T03:39:54.853864Z",
+    "tags": [
+      "configuration"
+    ]
+  },
+  {
+    "id": 813,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Multiply pair configuration allows identical underlying assets on both sides",
+    "date": "2026-06-17T03:39:54.853864Z",
+    "tags": [
+      "configuration",
+      "logic bug"
+    ]
+  },
+  {
+    "id": 814,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Reserved fee liquidity can be treated as withdrawable or lendable liquidity",
+    "date": "2026-06-17T03:39:54.853865Z",
+    "tags": [
+      "rust",
+      "storage"
+    ]
+  },
+  {
+    "id": 815,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Swap execution does not allow user defined minimum output protection",
+    "date": "2026-06-17T03:39:54.853865Z",
+    "tags": [
+      "logic bug",
+      "configuration"
+    ]
+  },
+  {
+    "id": 816,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Leveraged deposit can misaccount borrow and referrer fees",
+    "date": "2026-06-17T03:39:54.853871Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 817,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Repay fee can prevent full debt closure in leveraged withdrawal flow",
+    "date": "2026-06-17T03:39:54.853873Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 818,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Leveraged withdrawal can consume tokens already accounted as withdraw fees",
+    "date": "2026-06-17T03:39:54.853873Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 819,
+    "severity": "medium",
+    "protocol": "Alula",
+    "report": "Smart Contracts - Alula Finance",
+    "auditor": "Halborn",
+    "title": "Small collateral deposits can be forcibly removed through bad debt coverage",
+    "date": "2026-06-17T03:39:54.853873Z",
+    "tags": [
+      "logic bug"
+    ]
+  },
+  {
+    "id": 833,
+    "severity": "critical",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Operations can be disrupted via the withdrawal queue",
+    "date": "2026-06-24T06:33:01.471958Z",
+    "tags": [
+      "Logic Bug",
+      "Testing"
+    ]
+  },
+  {
+    "id": 834,
+    "severity": "high",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Linked list is saved into instance storage",
+    "date": "2026-06-24T06:33:01.471959Z",
+    "tags": [
+      "Storage"
+    ]
+  },
+  {
+    "id": 835,
+    "severity": "high",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Incorrect assumption about isolated pool shares balance",
+    "date": "2026-06-24T06:33:01.471959Z",
+    "tags": [
+      "Logic Bug",
+      "Storage"
+    ]
+  },
+  {
+    "id": 836,
+    "severity": "high",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Pause and unpause incorrect implementations",
+    "date": "2026-06-24T06:33:01.471959Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 837,
+    "severity": "high",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Stale WASM dependencies",
+    "date": "2026-06-24T06:33:01.47196Z",
+    "tags": [
+      "Deployment",
+      "Rust",
+      "Testing"
+    ]
+  },
+  {
+    "id": 838,
+    "severity": "medium",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Interest might accrue incorrectly",
+    "date": "2026-06-24T06:33:01.47196Z",
+    "tags": [
+      "Logic Bug",
+      "Testing"
+    ]
+  },
+  {
+    "id": 839,
+    "severity": "medium",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Borrow uses a stale value for total_deposits",
+    "date": "2026-06-24T06:33:01.471961Z",
+    "tags": [
+      "Logic Bug",
+      "Storage"
+    ]
+  },
+  {
+    "id": 840,
+    "severity": "medium",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Lack of validation for minted shares in Passive Pool",
+    "date": "2026-06-24T06:33:01.471961Z",
+    "tags": [
+      "Rounding",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 841,
+    "severity": "medium",
+    "protocol": "HiYield",
+    "report": "Lydia Labs: HiYield ",
+    "auditor": "Veridise",
+    "title": "Insufficient token decimal value check",
+    "date": "2026-06-24T06:33:01.471961Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration",
+      "Rust"
+    ]
+  },
+  {
+    "id": 885,
+    "severity": "medium",
+    "protocol": "Reflector DAO Contract and Reflector Subscription Contract",
+    "report": "Reflector V3 Audit by Code 4rena (C4)",
+    "auditor": "Code4rena",
+    "title": "load_prices function returns an incomplete list of prices",
+    "date": "2026-06-25T08:42:01.618Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 886,
+    "severity": "medium",
+    "protocol": "Reflector DAO Contract and Reflector Subscription Contract",
+    "report": "Reflector V3 Audit by Code 4rena (C4)",
+    "auditor": "Code4rena",
+    "title": "twap() under-charges for multi-period queries due to hardcoded periods=1",
+    "date": "2026-06-25T08:43:42.81Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 893,
+    "severity": "high",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Host MitM and insecure default target origin",
+    "date": "2026-07-03T06:42:26.723109Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 894,
+    "severity": "high",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Environment parameter tampering via URL override",
+    "date": "2026-07-03T06:42:26.723157Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 895,
+    "severity": "high",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Lack of Content Security Policy and frame-ancestor protection",
+    "date": "2026-07-03T06:42:26.723159Z",
+    "tags": [
+      "Access Control",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 896,
+    "severity": "high",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Potential arbitrary JavaScript injection",
+    "date": "2026-07-03T06:42:26.723162Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 897,
+    "severity": "high",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Potential authentication bypass with ACCESS_SECRET unset",
+    "date": "2026-07-03T06:42:26.723163Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 898,
+    "severity": "high",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Log injection & use of X-Forwarded-For",
+    "date": "2026-07-03T06:42:26.723163Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 899,
+    "severity": "high",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Excessive exposure of key shares",
+    "date": "2026-07-03T06:42:26.723164Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 900,
+    "severity": "medium",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Insecure storage of cryptographic keys in localStorage",
+    "date": "2026-07-03T06:42:26.723165Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 901,
+    "severity": "medium",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Hardcoded and weak secret",
+    "date": "2026-07-03T06:42:26.723165Z",
+    "tags": [
+      "Configuration",
+      "Access Control"
+    ]
+  },
+  {
+    "id": 902,
+    "severity": "medium",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Potential XSS and potential reverse-tabnabbing",
+    "date": "2026-07-03T06:42:26.723166Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 904,
+    "severity": "medium",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Lack of rate limiting for Crossmint ",
+    "date": "2026-07-03T06:42:26.723166Z",
+    "tags": [
+      "Configuration"
+    ]
+  },
+  {
+    "id": 905,
+    "severity": "medium",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Attestation response replay attack",
+    "date": "2026-07-03T06:42:26.723167Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 906,
+    "severity": "medium",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Potential timing attack on shared secret comparison",
+    "date": "2026-07-03T06:42:26.723167Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 907,
+    "severity": "medium",
+    "protocol": "Crossmint",
+    "report": "Non-Custodial Signer Solution - Crossmint",
+    "auditor": "Halborn",
+    "title": "Lack of message origin validation",
+    "date": "2026-07-03T06:42:26.723168Z",
+    "tags": [
+      "Access Control"
+    ]
+  },
+  {
+    "id": 920,
+    "severity": "medium",
+    "protocol": "Matrixdock gold xuam",
+    "report": "Matrixdock RWA Audit (Gold XAUm)",
+    "auditor": "Runtime Verification",
+    "title": "Missing Nonce-Consumption Check Allows Mint Request Replay",
+    "date": "2026-09-25T08:27:36.864Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 932,
+    "severity": "critical",
+    "protocol": "Centiiv",
+    "report": "Centiiv Audit Report",
+    "auditor": "Veridise",
+    "title": "User-controlled rate can be used to extract excess cash",
+    "date": "2026-09-28T04:33:41.927Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 933,
+    "severity": "high",
+    "protocol": "Centiiv",
+    "report": "Centiiv Audit Report",
+    "auditor": "Veridise",
+    "title": "Invalid settle_percent can break order accounting",
+    "date": "2026-09-28T04:34:54.539Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 934,
+    "severity": "high",
+    "protocol": "Centiiv",
+    "report": "Centiiv Audit Report",
+    "auditor": "Veridise",
+    "title": "Repeated settle calls overwrite pending settlement and break order accounting",
+    "date": "2026-09-28T04:35:40.666Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 935,
+    "severity": "medium",
+    "protocol": "Centiiv",
+    "report": "Centiiv Audit Report",
+    "auditor": "Veridise",
+    "title": "Partial settlement followed by refund can overcharge users",
+    "date": "2026-09-28T04:36:27.745Z",
+    "tags": [
+      "Rounding",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 936,
+    "severity": "medium",
+    "protocol": "Centiiv",
+    "report": "Centiiv Audit Report",
+    "auditor": "Veridise",
+    "title": "Negative refund fee can lock or inflate refund amount",
+    "date": "2026-09-28T04:37:00.385Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 943,
+    "severity": "medium",
+    "protocol": "SODAX",
+    "report": "SODAX Icon Foundation (Soroban) Smart Contract Audit Report",
+    "auditor": "Hashlock",
+    "title": "Setting zero threshold makes the bridge insecure",
+    "date": "2026-09-29T02:24:43.19Z",
+    "tags": [
+      "Access Control",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 944,
+    "severity": "medium",
+    "protocol": "SODAX",
+    "report": "SODAX Icon Foundation (Soroban) Smart Contract Audit Report",
+    "auditor": "Hashlock",
+    "title": "Asset Loss via Fee-on-Transfer Tokens in Cross-Chain Transfers",
+    "date": "2026-09-29T02:25:27.624Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 945,
+    "severity": "medium",
+    "protocol": "SODAX",
+    "report": "SODAX Icon Foundation (Soroban) Smart Contract Audit Report",
+    "auditor": "Hashlock",
+    "title": "Overestimation of Available Withdrawal Capacity Due To Asymmetric Balance Change",
+    "date": "2026-09-29T02:26:21.503Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1018,
+    "severity": "critical",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Missing TTL Bumps for Configuration Keys Bypasses Risk Checks and Bricks Liquidation",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1019,
+    "severity": "critical",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Accrual Logic Flaw Leading to Double-Counted Interest and Inflated Cash",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 1020,
+    "severity": "critical",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "withdraw_collateral Ignores Open Position Locks, Enabling Uncollateralized Debt",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Access Control",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1021,
+    "severity": "high",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Wrong Index Baseline Enables Retroactive Reward Claims by New Depositors",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 1022,
+    "severity": "high",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Unhandled Cross-Contract Panics in sum_positions_usd Permanently Lock Accounts",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Rust"
+    ]
+  },
+  {
+    "id": 1023,
+    "severity": "high",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Margin Position Lifecycle Bugs Enable Stuck Positions and Bad Debt",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Storage"
+    ]
+  },
+  {
+    "id": 1024,
+    "severity": "high",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Repayment Before Seize Validation Causes Liquidator Loss and Protocol Bad Debt",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Rounding"
+    ]
+  },
+  {
+    "id": 1025,
+    "severity": "high",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Stale Oracle Cache Enables Protocol-Wide Price Exploitation",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Storage",
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1026,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Post-Repay max_redeem_ptokens in SeizeContext Aborts Valid Liquidations",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1027,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Stale Cross-Market Borrow Balance Enables Undercollateralized Borrowing",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Storage",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1028,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Removed Markets Retain Phantom Collateral; 50% CF Default Enables Overborrowing",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1029,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Unbounded Entered Markets Enable Compute-Budget DoS on Liquidations",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 1030,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Hardcoded u32::MAX Allowance Expiration Causes approve() to Trap",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Rust"
+    ]
+  },
+  {
+    "id": 1031,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "LiquidationBonus Stored but Never Applied in Margin Liquidation",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Configuration"
+    ]
+  },
+  {
+    "id": 1032,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "ABI Mismatch Permanently Breaks All Margin Position Liquidations",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1033,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Stale Sub-Invocation Auth Entries Break Liquidations And Repayments",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Access Control",
+      "Storage"
+    ]
+  },
+  {
+    "id": 1034,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Insufficient Slippage and Deadline Controls Enable MEV Sandwich Attacks",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1035,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "TTL Expiry and Panicking External Calls Can Permanently Brick Users and the Vault",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Storage",
+      "Rust"
+    ]
+  },
+  {
+    "id": 1036,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Exchange Rate Inflation Via Direct Token Donation Dilutes Subsequent Deposits",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 1037,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Borrow Cap Uses Interest-Inflated TotalBorrowed, Eventually Disabling Borrowing",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Configuration",
+      "Logic Bug",
+      "Inflation"
+    ]
+  },
+  {
+    "id": 1038,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Timeless Fallback Price and Stale Cache Corrupt All Health Checks",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Storage",
+      "Configuration",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1039,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "get_health_factor Omits Collateral Factor, Overstating Position Safety",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1040,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "Account-Level Liquidity Gate Permanently Blocks Margin Position Liquidation",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1041,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "pToken Is Not SEP-41 Compliant, Breaking Integrations",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug",
+      "Documentation"
+    ]
+  },
+  {
+    "id": 1042,
+    "severity": "medium",
+    "protocol": "Peridot Finance Protocol",
+    "report": "Smart Contract Assessment - Peridot Protocol",
+    "auditor": "Halborn",
+    "title": "close_position Does Not Return Initial Collateral, Permanently Locking User Funds",
+    "date": "2026-10-01T01:40:24.443076Z",
+    "tags": [
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1085,
+    "severity": "medium",
+    "protocol": "Moonlight",
+    "report": "Moonlight core",
+    "auditor": "Runtime Verification",
+    "title": "hash_payload encoding is not injective",
+    "date": "2026-10-01T04:12:12.488Z",
+    "tags": [
+      "Logic Bug",
+      "Rust"
+    ]
+  },
+  {
+    "id": 1086,
+    "severity": "medium",
+    "protocol": "Moonlight",
+    "report": "Moonlight core",
+    "auditor": "Runtime Verification",
+    "title": "UTXO keys are never validated, value under a malformed key is locked permanently",
+    "date": "2026-10-01T04:13:26.889Z",
+    "tags": [
+      "Storage",
+      "Rust",
+      "Logic Bug"
+    ]
+  },
+  {
+    "id": 1087,
+    "severity": "medium",
+    "protocol": "Moonlight",
+    "report": "Moonlight core",
+    "auditor": "Runtime Verification",
+    "title": "Byte-identical signed effects merge into one execution",
+    "date": "2026-10-01T04:14:46.209Z",
+    "tags": [
+      "Logic Bug",
+      "Access Control"
+    ]
+  }
+]

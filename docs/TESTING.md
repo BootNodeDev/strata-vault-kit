@@ -52,6 +52,49 @@ cargo deny --locked check
 `deny.toml` lists the allowed licences and every ignored advisory with its
 reason.
 
+## Kit-spec invariants
+
+This table maps each invariant in
+[section 1 of the kit spec](./kit-spec.md#1-protocol-invariants--testable-properties)
+to the tests that check it. A test is named `file::test`, where the file is one
+the Tests column links; where two linked files share a name, the crate comes
+first, as in `claim_topics::changes::test`. "(property)" marks a property test:
+it checks a rule over random inputs. † marks the three property tests added
+before launch, for the oracle, the share token and the identity stack. Each one
+runs random sequences of calls to its contracts. It compares every outcome with
+a model of the rules, written in the test, and checks the invariants after
+every call. Each `cargo test` runs 64 sequences on the oracle, 24 on the share
+token and 16 on the identity stack. To run more, set `PROPTEST_CASES`; this
+runs each of the three 1,000 times:
+
+```sh
+PROPTEST_CASES=1000 cargo test --locked -p nav-oracle -p share-token -p identity-verifier properties
+```
+
+| Invariant | Tests | Key test names |
+| --- | --- | --- |
+| 1. Escrow stays, only free reserve moves: nothing goes to the custodian beyond the free reserve; while the vault holds less than it owes, it pays by class and refuses the rest by name | [`contracts/async-vault/src/test/treasury.rs`](../contracts/async-vault/src/test/treasury.rs), [`cancel.rs`](../contracts/async-vault/src/test/cancel.rs), [`multi_epoch.rs`](../contracts/async-vault/src/test/multi_epoch.rs), [`guards.rs`](../contracts/async-vault/src/test/guards.rs), [`clawback.rs`](../contracts/async-vault/src/test/clawback.rs), [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs) | `treasury::assets_owed_to_a_priced_redemption_cannot_be_deployed`, `cancel::refundable_escrow_is_not_free_reserve`, `multi_epoch::the_treasury_cannot_deploy_while_anything_is_uncovered`, `guards::within_free_reserve_refuses_more_than_the_free_reserve`, `clawback::nothing_goes_to_the_custodian_while_the_issuer_has_taken_the_escrow`, `clawback::a_cancellation_the_balance_cannot_cover_is_refused_by_name`, `clawback::cancellations_are_paid_in_the_order_they_come_while_the_balance_lasts`, `clawback::no_deposit_is_taken_while_the_balance_is_below_the_escrow`, `clawback::a_priced_redemption_waits_while_the_issuer_has_taken_the_escrow`, `clawback::a_refund_below_one_share_waits_while_the_issuer_has_taken_the_escrow`, `clawback::pricing_ignores_a_shortfall_and_mints_the_full_deposit`, `wind_down::uncovered_counts_what_the_rounds_owe` |
+| 2. Notice period respected | [`contracts/async-vault/src/test/notice.rs`](../contracts/async-vault/src/test/notice.rs), [`timing.rs`](../contracts/async-vault/src/test/timing.rs) | `notice::an_epoch_cannot_be_priced_inside_its_notice`, `notice::it_is_priced_once_the_notice_elapses`, `notice::a_later_notice_does_not_move_an_epoch_that_closed`, `notice::an_epoch_whose_notice_would_end_past_the_clock_stays_open`, `timing::standard_priceable_at_never_precedes_the_close` (property), `timing::standard_a_longer_notice_never_prices_sooner` (property), `timing::standard_check_accepts_exactly_when_both_rules_hold` (property) |
+| 3. Post-close valuation timing: an epoch is priced only by a report accepted at or after its close; the oracle stamps acceptance itself and stores the earlier of the reporter's expiry and acceptance plus `freshness_duration` | [`contracts/async-vault/src/test/oracle_pricing.rs`](../contracts/async-vault/src/test/oracle_pricing.rs), [`contracts/nav-oracle/src/test/oracle.rs`](../contracts/nav-oracle/src/test/oracle.rs), [`properties.rs`](../contracts/nav-oracle/src/test/properties.rs) | `oracle_pricing::an_epoch_is_not_priced_against_a_valuation_older_than_its_close`, `oracle_pricing::a_valuation_taken_in_the_closing_ledger_prices_the_epoch`, `oracle_pricing::a_valuation_that_lands_after_the_close_prices_the_epoch`, `oracle::attest_stamps_its_own_timestamp`, `oracle::a_reporter_expiry_past_the_window_is_cut_to_the_window`, `properties::every_accepted_report_meets_the_rules` † |
+| 4. Covered claims always pay: a vault pause, a stale or paused feed and a delisting stop no covered claim; a zero-asset claim returns or burns the shares, and only the verifier's answers 304 and 321 burn them; the kit's verifier answers `Unavailable` for a fault, for no required topic and for a required topic with no trusted issuer | [`contracts/async-vault/src/test/controls.rs`](../contracts/async-vault/src/test/controls.rs), [`oracle_pricing.rs`](../contracts/async-vault/src/test/oracle_pricing.rs), [`compliance.rs`](../contracts/async-vault/src/test/compliance.rs), [`settlement.rs`](../contracts/async-vault/src/test/settlement.rs), [`share_returns.rs`](../contracts/async-vault/src/test/share_returns.rs), [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs), [`contracts/identity-verifier/src/test/faults.rs`](../contracts/identity-verifier/src/test/faults.rs), [`properties.rs`](../contracts/identity-verifier/src/test/properties.rs) | `controls::a_paused_vault_still_pays_redemptions`, `oracle_pricing::a_priced_redemption_still_pays_while_the_nav_is_paused`, `oracle_pricing::a_priced_redemption_still_pays_once_the_feed_goes_stale`, `compliance::a_delisted_holder_can_still_claim_their_exit`, `compliance::a_verifier_that_stops_accepting_the_vault_still_pays_claims_and_cancellations`, `compliance::a_frozen_holder_is_paid_only_after_the_freeze_lifts`, `settlement::a_zero_asset_redemption_the_holder_cannot_take_back_burns_and_settles`, `share_returns::a_worthless_exit_the_compliance_rules_refuse_to_return_burns`, `share_returns::a_worthless_exit_burns_for_a_holder_with_no_identity`, `share_returns::a_worthless_exit_waits_while_the_verifier_cannot_answer`, `share_returns::a_worthless_exit_waits_while_the_verifier_fails_with_any_other_code`, `share_returns::a_worthless_exit_burns_like_a_refusal_when_the_compliance_rules_fail`, `wind_down::a_delisted_holders_worthless_redemption_burns_in_a_wind_down`, `faults::a_trapping_issuer_is_unavailable_not_304`, `faults::a_topic_with_no_trusted_issuer_is_unavailable`, `faults::no_required_topic_is_unavailable`, `properties::a_wallet_verifies_exactly_when_the_rule_says` † |
+| 5. A vault pause never traps an investor: deposits stop; redemption requests, claims and cancellations go on | [`contracts/async-vault/src/test/controls.rs`](../contracts/async-vault/src/test/controls.rs), [`cancel.rs`](../contracts/async-vault/src/test/cancel.rs) | `controls::a_paused_vault_takes_no_deposits`, `controls::a_paused_vault_still_takes_redeem_requests`, `controls::a_paused_vault_still_lets_investors_claim`, `controls::a_paused_vault_still_pays_redemptions`, `cancel::the_pause_never_blocks_a_cancellation`, `cancel::a_paused_vault_reopens_cancellation_of_an_epoch_it_could_price` |
+| 6. Single-step atomic cancellation, open exactly while the vault could not price the epoch; the oracle reads a report as valid only while it is stored, unexpired and in the band, and the NAV is not paused | [`contracts/async-vault/src/test/cancel.rs`](../contracts/async-vault/src/test/cancel.rs), [`oracle_swap.rs`](../contracts/async-vault/src/test/oracle_swap.rs), [`share_returns.rs`](../contracts/async-vault/src/test/share_returns.rs), [`compliance.rs`](../contracts/async-vault/src/test/compliance.rs), [`identity_stack.rs`](../contracts/async-vault/src/test/identity_stack.rs), [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs), [`contracts/nav-oracle/src/test/properties.rs`](../contracts/nav-oracle/src/test/properties.rs) | `cancel::an_open_epoch_cancels_with_a_healthy_feed`, `cancel::a_sealed_epoch_cannot_be_cancelled_while_it_can_be_priced`, `cancel::cancellation_reopens_when_the_price_that_closed_it_expires`, `cancel::a_sealed_epoch_cancels_while_the_nav_is_paused`, `cancel::a_sealed_epoch_cancels_once_the_feed_goes_stale`, `cancel::a_paused_vault_reopens_cancellation_of_an_epoch_it_could_price`, `cancel::a_priced_epoch_is_not_cancellable`, `oracle_swap::a_sealed_deposit_cancels_when_the_feed_traps`, `oracle_swap::both_sides_of_a_sealed_epoch_cancel_when_the_feed_prices_at_zero_or_less`, `share_returns::a_token_pause_stops_trading_but_not_a_share_return`, `share_returns::a_delisted_vault_still_returns_escrowed_shares`, `compliance::a_delisted_holder_cannot_cancel_redemption_back_to_shares`, `share_returns::a_return_the_compliance_rules_refuse_stays_escrowed`, `identity_stack::a_verifier_fault_keeps_a_redemption_in_escrow_until_it_is_paid`, `compliance::a_frozen_holder_is_paid_only_after_the_freeze_lifts`, `wind_down::an_escrowed_redemption_cancelled_in_a_wind_down_joins_the_payout`, `properties::every_accepted_report_meets_the_rules` † |
+| 7. Directional rounding and no value created; each side of an epoch releases its remainder once | [`contracts/async-vault/src/test/conversions.rs`](../contracts/async-vault/src/test/conversions.rs), [`settlement.rs`](../contracts/async-vault/src/test/settlement.rs), [`deposit.rs`](../contracts/async-vault/src/test/deposit.rs), [`cancel.rs`](../contracts/async-vault/src/test/cancel.rs), [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs), [`identity_stack.rs`](../contracts/async-vault/src/test/identity_stack.rs) | `conversions::conversion_arithmetic_holds_its_rounding_direction` (property), `conversions::deposit_and_redeem_round_trip_never_manufactures_assets` (property), `conversions::redeem_and_deposit_round_trip_never_manufactures_shares` (property), `conversions::deposit_floor_is_strictly_tight` (property), `settlement::a_settled_epoch_leaves_no_remainder_in_the_totals` (property), `settlement::each_remainder_leaves_once_whichever_side_settles_last`, `settlement::a_total_that_would_go_below_zero_fails_loudly`, `settlement::a_refused_mint_keeps_a_priced_deposit_epoch_open`, `identity_stack::a_verifier_fault_holds_a_priced_deposit_claim_open`, `deposit::a_deposit_below_one_share_is_refunded_at_claim`, `cancel::a_dust_refund_never_takes_committed_money`, `wind_down::a_zero_share_refund_is_refused_once_a_round_has_taken_the_reserve`, `settlement::a_zero_share_refund_is_paid_once_its_epochs_redemptions_settle` |
+| 8. Bounded governance timelocks, on the vault: delays within bounds and never below the notice; setup closes once, only when the wiring is complete; a change waits its eta, paused time does not count, nothing moves in a wind-down, one code change at a time, and the admin never renounces | [`contracts/async-vault/src/test/upgrade.rs`](../contracts/async-vault/src/test/upgrade.rs), [`governance.rs`](../contracts/async-vault/src/test/governance.rs), [`setup.rs`](../contracts/async-vault/src/test/setup.rs), [`sealing.rs`](../contracts/async-vault/src/test/sealing.rs), [`controls.rs`](../contracts/async-vault/src/test/controls.rs), [`guards.rs`](../contracts/async-vault/src/test/guards.rs), [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs), [`crates/strata-timelock/src/test/schedule.rs`](../crates/strata-timelock/src/test/schedule.rs) | `upgrade::a_delay_below_the_minimum_is_refused`, `upgrade::a_delay_above_the_maximum_is_refused`, `upgrade::a_delay_below_the_standing_notice_is_refused`, `upgrade::applying_a_delay_change_checks_the_notice_again`, `governance::a_wind_down_delay_below_the_minimum_cannot_be_proposed`, `guards::wind_down_delay_in_bounds_refuses_a_delay_outside_the_bounds`, `wind_down::the_delay_cannot_exceed_the_maximum`, `setup::every_wiring_step_is_checked_before_setup_finishes`, `setup::setup_never_finishes_twice`, `setup::setup_cannot_finish_while_a_hand_over_is_pending`, `governance::grants_and_manager_revokes_wait_for_the_timelock`, `governance::the_custodian_changes_through_the_timelock`, `governance::raising_the_notice_is_instant_and_lowering_waits`, `sealing::the_minimum_stays_between_one_and_thirty_days`, `sealing::after_setup_the_minimum_changes_only_through_the_timelock`, `upgrade::applying_before_the_eta_is_refused`, `governance::a_change_shorter_than_a_raised_notice_never_lands`, `upgrade::a_pause_freezes_the_upgrade_timelock_clock`, `upgrade::applying_while_paused_is_refused`, `governance::nothing_timelocked_moves_during_a_wind_down_a_manager_revoke_included`, `upgrade::a_second_code_change_while_one_stands_is_refused`, `controls::governance_cannot_renounce_itself_out_of_the_vault`, `schedule::the_eta_never_comes_before_proposal_plus_delay` (property) |
+| 8. On the share token: changes wait on the vault's clock, a wind-down lets only a `compliance` grant through, the last `compliance` holder cannot renounce, and a swap must fit the vault when proposed and when applied | [`contracts/share-token/src/test_governance.rs`](../contracts/share-token/src/test_governance.rs), [`test.rs`](../contracts/share-token/src/test.rs) | `test_governance::a_grant_lands_one_vault_delay_after_it_was_proposed`, `test_governance::a_vault_pause_moves_the_eta_and_holds_the_change`, `test_governance::nothing_is_proposed_or_applied_while_the_vault_winds_down`, `test_governance::a_compliance_grant_lands_through_the_timelock_during_a_wind_down`, `test::the_last_compliance_holder_cannot_renounce`, `test::the_admin_cannot_renounce_itself_out_of_the_token`, `test_governance::rules_that_stop_qualifying_are_never_installed`, `test_governance::a_verifier_that_stops_accepting_the_vault_is_never_installed` |
+| 8. On the oracle: only a shorter `freshness_duration` is instant after setup; the NAV pause and the clear stay instant; after a clear the next report waits the cooldown within the cleared price's caps and the governance delay otherwise | [`contracts/nav-oracle/src/test/governance.rs`](../contracts/nav-oracle/src/test/governance.rs), [`oracle.rs`](../contracts/nav-oracle/src/test/oracle.rs), [`properties.rs`](../contracts/nav-oracle/src/test/properties.rs) | `governance::only_a_shorter_freshness_window_is_instant`, `governance::a_loosened_config_lands_through_the_timelock`, `governance::a_vault_pause_moves_the_eta_and_holds_the_change`, `governance::the_nav_pause_and_clearing_stay_instant_after_setup`, `governance::a_jump_after_a_clear_waits_one_delay`, `governance::a_price_within_the_caps_waits_the_cooldown_after_a_clear`, `governance::a_clear_during_setup_does_not_make_the_first_report_wait`, `governance::a_vault_pause_does_not_stretch_the_wait_after_a_clear`, `oracle::the_oracle_admin_cannot_renounce_itself_away`, `properties::every_accepted_report_meets_the_rules` † |
+| 8. On the compliance contract and the identity contracts: changes wait on the vault's clock once each setup closes; a wind-down lets through only removing a module, a topic, a trusted issuer or a protocol address; delisting and lifting a veto stay instant | [`contracts/compliance/src/test/changes.rs`](../contracts/compliance/src/test/changes.rs), [`contracts/claim-topics/src/test/changes.rs`](../contracts/claim-topics/src/test/changes.rs), [`contracts/identity-verifier/src/test/changes.rs`](../contracts/identity-verifier/src/test/changes.rs), [`contracts/identity-registry/src/test/changes.rs`](../contracts/identity-registry/src/test/changes.rs), [`platform.rs`](../contracts/identity-registry/src/test/platform.rs) | `compliance::changes::after_setup_rule_changes_wait_for_the_timelock`, `compliance::changes::nothing_lands_while_the_vault_is_paused_or_winding_down`, `compliance::changes::removing_a_module_still_lands_through_the_timelock_during_a_wind_down`, `claim_topics::changes::setup_calls_act_at_once_then_need_the_timelock`, `identity_verifier::changes::setup_calls_act_at_once_then_need_the_timelock`, `identity_registry::changes::setup_calls_act_at_once_then_need_the_timelock`, `identity_verifier::changes::a_vault_pause_pushes_the_change_back`, `claim_topics::changes::a_wind_down_refuses_all_but_removals`, `identity_verifier::changes::a_wind_down_refuses_all_but_removals`, `identity_registry::changes::a_wind_down_refuses_every_change`, `compliance::changes::removing_a_module_in_a_wind_down_waits_while_the_vault_is_paused`, `claim_topics::changes::a_removal_in_a_wind_down_waits_while_the_vault_is_paused`, `identity_verifier::changes::a_removal_in_a_wind_down_waits_while_the_vault_is_paused`, `platform::delisting_and_lifting_act_at_once_during_a_wind_down` |
+| 9. Wind-down pro-rata solvency: the rounds never pay more than they credited, and the snapshot counts holders' shares only | [`contracts/async-vault/src/test/wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs), [`conversions.rs`](../contracts/async-vault/src/test/conversions.rs), [`delisted.rs`](../contracts/async-vault/src/test/delisted.rs), [`contracts/share-token/src/test_properties.rs`](../contracts/share-token/src/test_properties.rs) | `wind_down::the_payouts_never_exceed_what_the_rounds_credited`, `wind_down::multiple_rounds_with_floor_dust_remain_solvent_for_last_claimant`, `wind_down::owed_stays_below_the_holder_count_once_every_share_is_surrendered` (property), `conversions::wind_down_accumulator_never_pays_more_than_it_credits` (property), `wind_down::a_round_of_one_unit_at_the_lowest_price_still_credits_it`, `wind_down::at_the_lowest_price_holders_collect_the_reserve_less_a_unit_each`, `wind_down::an_active_wind_down_cannot_be_cancelled`, `wind_down::the_claimable_view_and_the_claim_fail_alike_at_the_overflow_edge`, `wind_down::a_round_claim_waits_rather_than_spend_deposit_escrow`, `wind_down::the_vault_cannot_claim_against_its_own_escrowed_shares`, `wind_down::a_proposed_wind_down_takes_no_new_deposit`, `wind_down::cancelling_the_proposal_reopens_deposits`, `delisted::a_credit_before_the_first_round_leaves_every_holder_their_share`, `wind_down::a_redemption_that_pays_nothing_returns_no_shares_in_a_wind_down`, `wind_down::shares_sent_to_the_vault_are_refused_so_the_snapshot_counts_holders_only`, `wind_down::a_later_round_needs_the_units_an_earlier_round_left_in_owed`, `wind_down::a_frozen_holder_is_paid_once_a_compliance_holder_granted_in_the_wind_down_lifts_the_freeze`, `test_properties::supply_and_freezes_hold_over_any_sequence` † |
+| 10. Compliance modules never stop an exit: a refusal is ignored on a move into the bound vault, a mint to it and every burn, and every other move still stops at a refusal; only the vault burns | [`contracts/compliance/src/test/exit_rule.rs`](../contracts/compliance/src/test/exit_rule.rs), [`contracts/async-vault/src/test/compliance.rs`](../contracts/async-vault/src/test/compliance.rs), [`share_returns.rs`](../contracts/async-vault/src/test/share_returns.rs), [`wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs), [`contracts/share-token/src/test_properties.rs`](../contracts/share-token/src/test_properties.rs) | `exit_rule::a_refusing_module_does_not_stop_a_move_into_the_vault`, `exit_rule::a_refusing_module_does_not_stop_a_mint_to_the_vault`, `exit_rule::a_refusing_module_does_not_stop_a_burn`, `exit_rule::a_counting_module_sees_moves_into_the_vault`, `exit_rule::a_refusing_module_still_stops_a_move_to_a_holder`, `exit_rule::a_refusing_module_still_stops_a_mint_to_a_holder`, `exit_rule::a_refusing_module_stops_every_move_before_a_vault_is_bound`, `compliance::a_module_refusing_burns_does_not_block_a_redemption_claim`, `compliance::a_module_refusing_mints_does_not_block_a_conversion_to_an_exit`, `share_returns::a_module_refusing_returns_still_blocks_a_cancellation`, `wind_down::a_module_refusing_burns_does_not_block_a_wind_down_claim`, `wind_down::a_module_still_comes_off_through_the_timelock_in_a_wind_down`, `test_properties::supply_and_freezes_hold_over_any_sequence` † (the clause "only the vault burns"; the test registers no module) |
+
+The kit spec states two more rules outside section 1, one for the share token
+and one for the identity stack. Their tests are below.
+
+| Rule | Tests | Key test names |
+| --- | --- | --- |
+| The share token ([transfer modes](./kit-spec.md#transfer-modes), [authorities](./kit-spec.md#authority-capabilities--anti-capabilities)): the supply equals the sum of the balances; no frozen amount exceeds its balance; a transfer between holders needs both listed and neither frozen, never moves frozen shares, and `transfer_from` refuses a frozen spender; only the vault, as sole `manager`, mints and burns | [`contracts/share-token/src/test.rs`](../contracts/share-token/src/test.rs), [`test_properties.rs`](../contracts/share-token/src/test_properties.rs), [`contracts/async-vault/src/test/compliance.rs`](../contracts/async-vault/src/test/compliance.rs) | `test::unauthorized_caller_cannot_mint`, `test::unauthorized_caller_cannot_burn`, `test::a_burn_lowers_the_supply_by_the_amount_burned`, `test::a_frozen_spender_cannot_spend_an_allowance`, `test::a_transfer_into_the_vault_is_refused`, `compliance::a_frozen_or_delisted_holder_cannot_transfer_shares`, `compliance::rules_with_no_modules_accept_any_pair_yet_the_token_still_checks_both_sides`, `test_properties::supply_and_freezes_hold_over_any_sequence` † |
+| The identity stack ([authorities](./kit-spec.md#authority-capabilities--anti-capabilities)): a wallet verifies exactly when it is registered, not vetoed, and holds for every required topic a valid claim (not expired, revoked or invalidated) from an issuer trusted for that topic, signed by a key that issuer allows; no wallet is linked while its claims fail, or under an identity it does not own, and a vetoed wallet is not linked again until the veto lifts | [`contracts/identity-verifier/src/test/verification.rs`](../contracts/identity-verifier/src/test/verification.rs), [`properties.rs`](../contracts/identity-verifier/src/test/properties.rs), [`contracts/identity-registry/src/test/onboarding.rs`](../contracts/identity-registry/src/test/onboarding.rs), [`platform.rs`](../contracts/identity-registry/src/test/platform.rs) | `verification::a_holder_with_valid_claims_for_every_topic_is_verified`, `verification::an_invalidated_claim_is_refused_with_304`, `onboarding::onboarding_reverts_when_the_verifier_refuses`, `onboarding::attach_needs_the_identity_owner`, `platform::compliance_cannot_list_a_wallet_under_another_wallets_identity`, `platform::removal_vetoes_and_a_vetoed_wallet_cannot_onboard_or_attach`, `properties::a_wallet_verifies_exactly_when_the_rule_says` † |
+
 ## Storage and TTL
 
 The contracts read and write through the shared helpers in
@@ -155,7 +198,7 @@ so time rules and TTL can be reached in one test.
 | The oracle's changes wait on the vault's clock the same way | [`contracts/nav-oracle/src/test/governance.rs`](../contracts/nav-oracle/src/test/governance.rs) | `a_loosened_config_lands_through_the_timelock`, `a_vault_pause_moves_the_eta_and_holds_the_change`, `nothing_is_proposed_or_applied_while_the_vault_winds_down`, `an_admin_hand_over_cannot_be_accepted_while_the_vault_winds_down` |
 | So do the identity contracts' changes once each one's setup is finished: a wind-down lets through only removing a topic or a trusted issuer (topics) and removing a protocol address (verifier), and refuses every registry change; delisting and lifting a veto act at once, during a wind-down too | [`contracts/claim-topics/src/test/changes.rs`](../contracts/claim-topics/src/test/changes.rs), [`contracts/identity-verifier/src/test/changes.rs`](../contracts/identity-verifier/src/test/changes.rs), [`contracts/identity-registry/src/test/changes.rs`](../contracts/identity-registry/src/test/changes.rs), [`contracts/identity-registry/src/test/platform.rs`](../contracts/identity-registry/src/test/platform.rs) | `setup_calls_act_at_once_then_need_the_timelock`, `a_vault_pause_pushes_the_change_back`, `a_wind_down_refuses_all_but_removals`, `a_wind_down_refuses_every_change`, `delisting_and_lifting_act_at_once_during_a_wind_down` |
 | So do the compliance contract's module, token-binding and admin changes, once its setup is finished, except removing a module: a wind-down still refuses the rest but lets that one land after the normal delay | [`contracts/compliance/src/test/changes.rs`](../contracts/compliance/src/test/changes.rs) | `after_setup_rule_changes_wait_for_the_timelock`, `a_proposed_binding_lands_after_the_delay`, `a_vault_pause_pushes_the_change_back`, `nothing_lands_while_the_vault_is_paused_or_winding_down`, `removing_a_module_still_lands_through_the_timelock_during_a_wind_down`, `an_admin_hand_over_cannot_be_accepted_while_the_vault_winds_down` |
-| The vault's own changes wait on its clock: a raised notice blocks a shorter change, a pause holds one, a wind-down refuses them, and a wind-down waits at least seven days | [`contracts/async-vault/src/test/governance.rs`](../contracts/async-vault/src/test/governance.rs), [`contracts/async-vault/src/test/wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs) | `a_change_shorter_than_a_raised_notice_never_lands`, `a_pending_role_change_lands_after_a_pause`, `nothing_timelocked_moves_during_a_wind_down_a_manager_revoke_included`, `governance_proposes_and_anyone_activates_after_the_delay`, `an_unset_delay_still_waits_the_minimum`, `an_admin_hand_over_cannot_be_accepted_during_a_wind_down` |
+| The vault's own changes wait on its clock: a raised notice blocks a shorter change, a pause holds one, a wind-down refuses them, and a wind-down waits at least seven days | [`contracts/async-vault/src/test/governance.rs`](../contracts/async-vault/src/test/governance.rs), [`contracts/async-vault/src/test/wind_down.rs`](../contracts/async-vault/src/test/wind_down.rs) | `a_change_shorter_than_a_raised_notice_never_lands`, `a_pending_role_change_lands_after_a_pause`, `nothing_timelocked_moves_during_a_wind_down_a_manager_revoke_included`, `governance_proposes_and_anyone_activates_after_the_delay`, `governance_sets_the_delay_within_the_maximum`, `wind_down.rs::a_delay_below_the_minimum_is_refused`, `an_admin_hand_over_cannot_be_accepted_during_a_wind_down` |
 | Timing rules hold for any clock values (property tests) | [`contracts/async-vault/src/test/timing.rs`](../contracts/async-vault/src/test/timing.rs) | `standard_priceable_at_never_precedes_the_close`, `a_notice_that_would_overflow_has_no_end` |
 
 ## Events
@@ -261,3 +304,140 @@ credits is paid or still owed, and the vault holds what it owes
 (`the_payouts_never_exceed_what_the_rounds_credited`,
 `multiple_rounds_with_floor_dust_remain_solvent_for_last_claimant`). The
 testnet run is spread over seven days in the Tranche 2 release.
+
+## Configuration matrix
+
+CI runs the end-to-end scenarios on the local network under three named
+configurations, defined in
+[`scripts/harness/lib/configuration.ts`](../scripts/harness/lib/configuration.ts).
+`HARNESS_CONFIGURATION` picks one for the deploy and the scenarios. The harness
+refuses any but `default` off the local network, so a testnet or mainnet deploy
+always uses the default settings.
+
+| Configuration | Transfers    | Deposit cap     | Notice | Minimum epoch duration | Compliance module     |
+| ------------- | ------------ | --------------- | ------ | ---------------------- | --------------------- |
+| `default`     | open         | none            | 10 s   | 1 day                  | none                  |
+| `capped`      | open         | 500 asset units | 10 s   | 1 day                  | failing, on two hooks |
+| `paused`      | token paused | none            | 0 s    | unset                  | failing, on two hooks |
+
+CI runs `capped` and `paused` in the `configurations` job, each with the happy
+path and the wind-down scenario. It runs `default` in the `network` job (the
+happy path, SEP-40, the app against the deployment, the guards, the wind-down
+and the hand-over) and, for `test:queue` after a seed, in the
+`configurations` job. The other scenarios stay under `default`:
+
+- `test:guards` expects a minimum epoch duration and a notice above zero.
+- `test:sep40` reads the feed, which none of the settings the configurations
+  change reaches.
+- `test:queue` needs the seed, whose deposits pass the `capped` cap, and its
+  moves are the happy path's, which runs under every configuration.
+- `test:handover` checks its set against the default settings, the only ones
+  a mainnet deploy uses.
+
+The deploy writes the configuration's name into the deployment record
+(`configuration` in `deployed.local.json`). A scenario reads it from there and
+refuses a record made under another configuration than `HARNESS_CONFIGURATION`
+names. `test:guards`, `test:queue` and the seed refuse any record but a
+`default` one, and `test:handover`, which deploys its own set, any
+`HARNESS_CONFIGURATION` but `default`.
+
+Each entry of the `configurations` job starts its own local network, deploys,
+and runs its scenarios. The happy path and the wind-down scenario first check
+that the chain shows the configuration: the notice, the minimum epoch
+duration, the cap, the token pause and the modules on each hook. A scenario
+reads each value from the configuration; none is loosened to pass.
+
+What the kit offers in each dimension, and what covers it:
+
+- **Transfer mode.** The kit has no transfer-mode setting (kit spec
+  [Transfer Modes](./kit-spec.md#transfer-modes)). A transfer between holders
+  is allowed when both pass the identity verifier, or stopped by the share
+  token's pause, which governance sets at once. `paused` pauses the token after
+  the deploy. The happy path sends one share base unit from one holder to
+  another: it moves under `default`, the failing module stops it under
+  `capped`, and the pause refuses it with `EnforcedPause` under `paused`. Under
+  all three, deposits, deposit claims, redemption requests and redemption
+  claims go through. Under the pause, a frozen holder's transfer is refused by
+  the pause, which the token checks first.
+- **Deposit cap.** `set_deposit_cap` caps deposited capital: the asset the
+  vault holds plus `net_deployed()`, less `committed()`. Under `capped` the
+  happy path asks for one base unit more than the room left and is refused
+  with `DepositCapExceeded`, then asks for exactly the room left, which is
+  taken, and cancels it before it subscribes within the cap.
+- **Notice.** From 0 to 30 days, and never above the upgrade delay. The local
+  network's default is 10 seconds, twice the oracle cooldown. `paused` sets 0,
+  so an epoch is priced as soon as a report lands after its close: under it,
+  each scenario fails if the notice holds its first pricing attempt after the
+  report. A notice of days is not run: the local network's clock would have
+  to wait it out.
+- **Minimum epoch duration.** Unset, or 1 to 30 days. Every network deploys
+  the 1-day floor; `paused` leaves it unset. The happy path checks that an
+  account with no role cannot seal the open epoch: `MinEpochDurationNotElapsed`
+  with the minimum set, `Unauthorized` without. That anyone may seal once the
+  minimum has run is not run end to end, since it takes a day of ledger time;
+  the Rust tests cover it.
+- **Compliance modules.** The kit's compliance contract registers no module,
+  and the kit ships no module contract: a working module needs a contract
+  written for it, which this matrix does not build. What the matrix runs
+  without new code is the exit rule. `capped` and `paused` register the set's
+  claim topics contract as a module on the `Transferred` and `Destroyed`
+  hooks. It has no module interface, so every call to it fails
+  (`Error(WasmVm, MissingValue)`). Redemption requests, which move shares into
+  the vault, and redemption and wind-down claims, which burn, go through it; a
+  transfer between holders fails. It is not on the `Created` hook: a mint to a
+  holder would fail too, and no holder could ever hold a share.
+- **Wind-down.** The wind-down scenario deploys a set of its own, under the
+  same configuration, from a vault built without the seven-day minimum, and
+  runs under all three configurations. In a wind-down a cancelled redemption
+  is always surrendered: the vault burns the escrowed shares and credits them
+  to the holder, so neither the pause nor the failing module holds it. The
+  scenario checks that the holder's shares do not come back and that what
+  they are owed rises by those shares' part of the rounds.
+
+Three configurations cover the pairs of values that act on the same move:
+open transfers with and without a failing module, and the pause with one (the
+token checks the pause before any module runs); each restriction with a
+wind-down; and a notice of 0 with no minimum epoch duration. The deposit cap
+acts only on deposit requests, which no other dimension changes, so it needs
+no pair. The full product of these values is not run.
+
+To run an entry on a local network, set the same configuration for the deploy
+and for each scenario. Under `default`, run `npm run seed` right after the
+deploy, then `test:queue`.
+
+```sh
+HARNESS_CONFIGURATION=capped npm run deploy -w scripts/harness
+HARNESS_CONFIGURATION=capped npm run test:happy-path -w scripts/harness
+HARNESS_CONFIGURATION=capped npm run test:wind-down -w scripts/harness
+```
+
+Measured on a laptop against the pinned quickstart image, the deploy and the
+scenarios of each entry take about 3 to 5 minutes:
+
+| Configuration | Deploy   | Scenarios                               | Total  |
+| ------------- | -------- | --------------------------------------- | ------ |
+| `default`     | 74–98 s  | seed 42–51 s, `test:queue` 44–49 s      | ~3 min |
+| `capped`      | 75–119 s | happy path 82–97 s, wind-down 103–107 s | ~5 min |
+| `paused`      | 75–88 s  | happy path 58–65 s, wind-down 88–98 s   | ~4 min |
+
+CI adds its own set-up to each entry: installing the packages, building the
+contracts and starting the network.
+
+## The app against a deployment
+
+`e2e/tests/` checks that the app shell renders. `e2e/live/` runs only when
+`E2E_DEPLOYMENT` names a harness deployment record and the app is built
+against that deployment's contracts. It reads the chain through the generated
+clients, then checks that the investor page shows the same: the share price
+and its attestation note, the withdrawable, committed and uncovered figures,
+the economic supply and the net deployed, the authorities the vault names,
+and the contract ids. It requires a valid report, since the app shows no price
+both for an expired report and for a failed read. CI runs it in the `network`
+job after `test:sep40`, which leaves a valid report, once the CLI's aliases
+point at the harness's set. The tests are grouped under the configuration the
+record names.
+
+Nothing that needs a wallet is covered. The app has no test signer, and the
+console's surfaces, its health flags and epochs, and the investor's requests
+and position show only once a wallet connects. No test signs a transaction
+through the app.

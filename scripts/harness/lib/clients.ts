@@ -12,6 +12,12 @@ import { Client as ShareTokenClient } from "../../../app-lib/clients/share_token
 import { type Accounts } from "./accounts.js"
 import { assetBalance } from "./balances.js"
 import {
+	CONFIGURATIONS,
+	recordedConfiguration,
+	type Configuration,
+	type ConfigurationName,
+} from "./configuration.js"
+import {
 	loadDeployment,
 	publicKeysOf,
 	REPO_ROOT,
@@ -25,16 +31,20 @@ import { withAccountRetry } from "./rpc.js"
 export interface Connected {
 	net: Network
 	deployment: Deployment
+	// The one the deployment record names.
+	configuration: Configuration
 	keys: Accounts
 	server: rpc.Server
 	asset: Asset
 }
 
 /** Connects a command that signs with test accounts, which mainnet does not have. */
-export function connect(command: string): Connected {
+export function connect(command: string, needs?: ConfigurationName): Connected {
 	const net = network()
 	assertNotMainnet(net, command)
-	return connectOn(net)
+	const c = connectOn(net)
+	recordedConfiguration(c.deployment, net.name, process.env, command, needs)
+	return c
 }
 
 export function connectOn(net: Network): Connected {
@@ -52,6 +62,7 @@ export function connectTo(
 	return {
 		net,
 		deployment,
+		configuration: CONFIGURATIONS[deployment.configuration ?? "default"],
 		keys,
 		server: withAccountRetry(
 			new rpc.Server(net.rpcUrl, { allowHttp: net.name === "local" }),

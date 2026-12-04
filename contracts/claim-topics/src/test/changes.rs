@@ -396,6 +396,32 @@ fn a_wind_down_refuses_all_but_removals() {
 }
 
 #[test]
+fn a_removal_in_a_wind_down_waits_while_the_vault_is_paused() {
+    let f = bound();
+    let issuer = f.kit_issuer();
+    f.topics.add_claim_topic(&KYC, &f.admin);
+    f.topics
+        .add_trusted_issuer(&issuer, &topics(&f.e, &[KYC]), &f.admin);
+    f.topics.finish_setup();
+    f.wind_down();
+    let id = f.propose(&TopicsChange::RemoveTrustedIssuer(issuer));
+    f.e.ledger().set_timestamp(10_000 + MIN_DELAY);
+
+    let mut paused = running();
+    paused.winding_down = true;
+    paused.paused = true;
+    f.clock.set(&paused);
+    refused(
+        f.topics.try_apply_change(&id),
+        ClaimTopicsContractError::VaultPaused,
+    );
+
+    f.wind_down();
+    f.topics.apply_change(&id);
+    assert_eq!(f.topics.get_trusted_issuers().len(), 0);
+}
+
+#[test]
 fn nothing_lands_while_the_vault_is_paused() {
     let f = bound();
     f.topics.add_claim_topic(&KYC, &f.admin);

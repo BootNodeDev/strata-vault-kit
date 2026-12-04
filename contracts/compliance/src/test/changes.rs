@@ -412,6 +412,48 @@ fn removing_a_module_still_lands_through_the_timelock_during_a_wind_down() {
 }
 
 #[test]
+fn removing_a_module_in_a_wind_down_waits_while_the_vault_is_paused() {
+    let f = finished();
+    let module = Address::generate(&f.e);
+    f.land(&ComplianceChange::AddModule(
+        ComplianceHook::Transferred,
+        module.clone(),
+    ));
+    let mut winding = running();
+    winding.winding_down = true;
+    f.clock.set(&winding);
+    let id = f.propose(&ComplianceChange::RemoveModule(
+        ComplianceHook::Transferred,
+        module.clone(),
+    ));
+    f.e.ledger().with_mut(|l| l.timestamp += MIN_DELAY);
+
+    let mut paused = winding.clone();
+    paused.paused = true;
+    f.clock.set(&paused);
+    refused(
+        f.rules.try_apply_change(&id),
+        ComplianceContractError::VaultPaused,
+    );
+    assert!(f
+        .rules
+        .is_module_registered(&ComplianceHook::Transferred, &module));
+
+    let mut resumed = winding;
+    resumed.paused_secs = 3 * DAY_DURATION;
+    f.clock.set(&resumed);
+    refused(
+        f.rules.try_apply_change(&id),
+        ComplianceContractError::ChangeNotReady,
+    );
+    f.e.ledger().with_mut(|l| l.timestamp += 3 * DAY_DURATION);
+    f.rules.apply_change(&id);
+    assert!(!f
+        .rules
+        .is_module_registered(&ComplianceHook::Transferred, &module));
+}
+
+#[test]
 fn a_vault_pause_pushes_the_change_back() {
     let f = finished();
     let id = f.propose(&ComplianceChange::BindToken(Address::generate(&f.e)));

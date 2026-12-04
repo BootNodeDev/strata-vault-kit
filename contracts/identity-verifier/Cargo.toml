@@ -25,3 +25,4 @@ claim-topics = { path = "../claim-topics" }
 identity-registry = { path = "../identity-registry" }
 investor-identity = { path = "../investor-identity" }
 ed25519-dalek = "=2.2.0"
+proptest = "=1.11.0"

@@ -15,11 +15,13 @@ import { describe, expect, it } from "vitest"
 import { stellarAssetGenerator } from "./asset-client.js"
 import {
 	deployArgs,
+	deployUploadedArgs,
 	ensureAssetContract,
 	lastWasmHash,
 	pinClientSdk,
 	rootSdkVersion,
 	uploadArgs,
+	uploadExpected,
 	writeClientSources,
 	type Rpc,
 } from "./cli.js"
@@ -42,6 +44,48 @@ describe("deployArgs", () => {
 			"--vault",
 			"C1",
 		])
+	})
+})
+
+describe("deployUploadedArgs", () => {
+	it("creates the contract from code already on the network, by its hash", () => {
+		expect(deployUploadedArgs("ab".repeat(32), net, { vault: "C1" })).toEqual([
+			"contract",
+			"deploy",
+			"--wasm-hash",
+			"ab".repeat(32),
+			"--rpc-url",
+			net.rpcUrl,
+			"--network-passphrase",
+			net.passphrase,
+			"--",
+			"--vault",
+			"C1",
+		])
+	})
+})
+
+describe("uploadExpected", () => {
+	it("returns the hash the network got when it is the one checked", async () => {
+		await expect(
+			uploadExpected(
+				() => Promise.resolve("ab".repeat(32)),
+				"share_token",
+				"ab".repeat(32),
+			),
+		).resolves.toBe("ab".repeat(32))
+	})
+
+	it("stops, naming the file, when the network got other code than the one checked", async () => {
+		await expect(
+			uploadExpected(
+				() => Promise.resolve("cd".repeat(32)),
+				"share_token",
+				"ab".repeat(32),
+			),
+		).rejects.toThrow(
+			`share_token: the network got Wasm ${"cd".repeat(32)}, but the deploy checked ${"ab".repeat(32)}`,
+		)
 	})
 })
 

@@ -149,6 +149,8 @@ Deploying the Strata Vault Kit involves nine contracts configured via `environme
 
 ### Deploy-Time Parameters (`constructor_args`)
 
+Each authority below is an account: one key on the kit's local and testnet deploys, an address the owner supplies on mainnet. It is meant to be a native Stellar multisig, which is the implementer's step.
+
 | Contract | Parameter | Type / Units | Meaning & Constraints | Where Set |
 |---|---|---|---|---|
 | **`compliance`** | `admin` | `Address` | Administrator of modules and token bindings (Governance; `finish_setup` checks it) | `compliance.constructor_args` |
@@ -164,15 +166,15 @@ Deploying the Strata Vault Kit involves nine contracts configured via `environme
 | **`investor_identity`** | `owner` | `Address` | The investor's wallet. The registry passes it when it deploys an identity; the scaffold deploys one only to upload the Wasm and generate the client | `investor_identity.constructor_args` |
 | **`share_token`** | `name` | `String` | Human-readable token name (e.g. `"Strata Vault USDC"`) | `share_token.constructor_args` |
 | **`share_token`** | `symbol` | `String` | Token ticker symbol (e.g. `"bvUSDC"`) | `share_token.constructor_args` |
-| **`share_token`** | `admin` | `Address` | Token administrative multisig (Governance) | `share_token.constructor_args` |
-| **`share_token`** | `compliance_authority` | `Address` | Compliance multisig; receives the `compliance` role for freezes, plus legal transfers and recovery with governance's co-signature. The vault's `manager` role is granted after deploy | `share_token.constructor_args` |
+| **`share_token`** | `admin` | `Address` | Token administrative account (Governance) | `share_token.constructor_args` |
+| **`share_token`** | `compliance_authority` | `Address` | Compliance account; receives the `compliance` role for freezes, plus legal transfers and recovery with governance's co-signature. The vault's `manager` role is granted after deploy | `share_token.constructor_args` |
 | **`share_token`** | `compliance` | `Address` | Address of deployed `compliance` contract | `share_token.constructor_args` |
 | **`share_token`** | `identity_verifier` | `Address` | Address of deployed `identity_verifier` contract | `share_token.constructor_args` |
-| **`nav_oracle`** | `admin` | `Address` | Oracle admin multisig (Governance) | `nav_oracle.constructor_args` |
-| **`nav_oracle`** | `attester` | `Address` | Authorized reporter multisig for NAV attestations | `nav_oracle.constructor_args` |
-| **`nav_oracle`** | `guardian` | `Address` | Guardian multisig authorized to pause the NAV | `nav_oracle.constructor_args` |
+| **`nav_oracle`** | `admin` | `Address` | Oracle admin account (Governance) | `nav_oracle.constructor_args` |
+| **`nav_oracle`** | `attester` | `Address` | Authorized reporter account for NAV attestations | `nav_oracle.constructor_args` |
+| **`nav_oracle`** | `guardian` | `Address` | Guardian account authorized to pause the NAV | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `config.freshness_duration` | `u64` (seconds) | Validity window of an attestation before it is stale; from 1 s to 35 days (`MAX_FRESHNESS_SECS`) | `nav_oracle.constructor_args` |
-| **`nav_oracle`** | `config.cooldown_secs` | `u64` (seconds) | Minimum time between consecutive attestations. At least 1 s (`MIN_COOLDOWN_SECS`), so at most one report per ledger. At most `freshness_duration`, so a new report can always replace the last one before the freshness window ends | `nav_oracle.constructor_args` |
+| **`nav_oracle`** | `config.cooldown_secs` | `u64` (seconds) | Minimum time between consecutive attestations. At least 1 s (`MIN_COOLDOWN_SECS`), so at most one report per ledger. At most `freshness_duration`, so a new report can always replace the last one before the freshness window ends. The 1 s floor is all the contract enforces, and it suits tests only: each cooldown lets one more capped move land, so a deployment sets `cooldown_secs` no shorter than the time its guardian or governance needs to notice a bad report and pause the NAV | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `config.max_up_bps` | `u32` (basis points) | Largest upward move per attestation, 1 to 10,000 | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `config.max_down_bps` | `u32` (basis points) | Largest downward move per attestation, 1 to 10,000; 10,000 lets a loss of any size land at once | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `config.min_answer` | `i128` (14 decimals) | Absolute floor price per share, at least `MIN_ANSWER` ($`10^{8}`$, a millionth of an asset unit per share). An oracle upgraded in place with a stored `min_answer` below the floor keeps it; even its instant `set_config` (a shorter freshness window) is refused until a timelocked `Config` change raises it to the floor | `nav_oracle.constructor_args` |
@@ -180,11 +182,11 @@ Deploying the Strata Vault Kit involves nine contracts configured via `environme
 | **`async_vault`** | `asset` | `Address` | Settlement asset SAC contract address (e.g. USDC). Must have the share token's 7 decimals: `finish_setup` refuses with `SetupIncomplete` otherwise (`health().decimals_match`). Every classic Stellar asset has 7; a Soroban token with other decimals needs a fork of the share token | `async_vault.constructor_args` |
 | **`async_vault`** | `share_token` | `Address` | Deployed share token contract address | `async_vault.constructor_args` |
 | **`async_vault`** | `oracle` | `Address` | Deployed NAV oracle contract address | `async_vault.constructor_args` |
-| **`async_vault`** | `roles.governance` | `Address` | Governance multisig authority | `async_vault.constructor_args` |
-| **`async_vault`** | `roles.treasury` | `Address` | Treasury multisig authority | `async_vault.constructor_args` |
-| **`async_vault`** | `roles.guardian` | `Address` | Guardian multisig authority | `async_vault.constructor_args` |
+| **`async_vault`** | `roles.governance` | `Address` | Governance authority account | `async_vault.constructor_args` |
+| **`async_vault`** | `roles.treasury` | `Address` | Treasury authority account | `async_vault.constructor_args` |
+| **`async_vault`** | `roles.guardian` | `Address` | Guardian authority account | `async_vault.constructor_args` |
 | **`async_vault`** | `roles.manager` | `Address` | Account that gets the vault's `manager` role (closes epochs); a role, not one of the five authorities | `async_vault.constructor_args` |
-| **`async_vault`** | `roles.compliance` | `Address` | Compliance multisig authority | `async_vault.constructor_args` |
+| **`async_vault`** | `roles.compliance` | `Address` | Compliance authority account | `async_vault.constructor_args` |
 | **`async_vault`** | `roles.attester` | `Address` | Attestation authority. Not read: nothing checks that it matches the oracle's attester | `async_vault.constructor_args` |
 | **`sep40_feed`** | `vault` | `Address` | The vault this feed quotes. Must answer `VaultView` (`asset`, `share_token`, `oracle`, `wind_down`, `governance`) and `timelock_clock`, or the constructor refuses it (`NotAVault`). The feed has no admin parameter: its upgrades are signed by the vault's current `governance()` | `sep40_feed.constructor_args` |
 
@@ -264,11 +266,11 @@ If the network makes ledgers faster, each ledger-counted figure lasts less on th
 
 ## 3. Role & Authority Matrix
 
-Strata distributes control across five native Stellar multisig authorities, two `manager` roles and permissionless public entrypoints. Every privileged function needs exactly one of these authorities or roles, except the share token's `legal_transfer` and `recover_balance`, which need compliance and governance in the same call. Each call asks each account it needs for one signature. An admin entrypoint the kit defines takes no caller argument: the stored admin signs it. Two contracts answer to no authority: a claim issuer to the KYC provider that owns it, and an investor identity to the investor's wallet.
+Strata distributes control across five authorities (native Stellar accounts, one key each on the kit's local and testnet deploys and addresses the owner supplies on mainnet; turning each into a multisig is the implementer's step), two `manager` roles and permissionless public entrypoints. Every privileged function needs exactly one of these authorities or roles, except the share token's `legal_transfer` and `recover_balance`, which need compliance and governance in the same call. Each call asks each account it needs for one signature. An admin entrypoint the kit defines takes no caller argument: the stored admin signs it. Two contracts answer to no authority: a claim issuer to the KYC provider that owns it, and an investor identity to the investor's wallet.
 
 ### Authority Capabilities & Anti-Capabilities
 
-| Authority | Quorum / Profile | Authorized Capabilities | Anti-Capabilities (What It Cannot Do) |
+| Authority | Intended quorum / Profile | Authorized Capabilities | Anti-Capabilities (What It Cannot Do) |
 |---|---|---|---|
 | **Governance** | High-quorum deliberative multisig | Set parameters (`notice`, `custodian`, `deposit_cap`, `wind_down_delay`, `min_epoch_duration`), propose/apply upgrades, propose/cancel wind-down, unpause the vault, pause/unpause the share token, transfer admin, finish each contract's one-time setup, co-sign compliance's `legal_transfer` as the share token's admin. Co-signing `recover_balance` always fails with the kit's identity stack: the verifier's `recovery_target` is `None`, and the registry refuses `recover_identity` (`RecoveryNotOffered`). After setup, these wait for the timelock: role grants, revoking the manager, admin hand-over, the custodian, lowering the notice or the wind-down delay, the minimum epoch duration in either direction, upgrades, the token's compliance and verifier swaps, the compliance contract's module and token-binding changes, the identity contracts' changes (required topics, trusted issuers, issuer and identity code, protocol addresses, the contracts each one reads, the registry's compliance authority), and oracle config changes other than a shorter freshness window. Revoking the treasury or the guardian stays instant, because taking a power away moves no value. | **Cannot pause the vault directly**; cannot move funds; cannot initiate custodian transfers; cannot attest prices; cannot bypass timelocks. |
 | **Guardian** | Low-threshold fast-reaction multisig | `pause` (vault); `pause_nav` (oracle emergency price freeze). | **Cannot unpause**; cannot move funds; cannot block redemption requests; cannot block payable claims or cancellations. |
@@ -442,7 +444,7 @@ fourth to add the SEP-40 feed:
 
 1. **Phase 1: Contract Deployment**
    - Upload the claim issuer and investor identity Wasms, then deploy `compliance`, `claim_topics` (with the issuer's Wasm hash), `identity_registry` (with the identity's Wasm hash), `identity_verifier` (with the registry and the topics contract), one `claim_issuer` per KYC provider (owned by the provider), `share_token`, `nav_oracle`, and `async_vault` with constructor arguments matching `environments.toml`. Deploy each issuer straight from the uploaded Wasm, not through an executable reference: the topics contract checks an issuer's code only when it is added.
-   - The harness deploy script (`scripts/harness/deploy.ts`) gives each authority one key. It does not create multisig accounts or check the deposit asset's auth flags yet; see the design doc's [§8.10](./strata-product-and-architecture.md#810-deployment).
+   - The harness deploy script (`scripts/harness/deploy.ts`) gives each authority one key on the local network and testnet. On mainnet it holds only two setup keys, a deployer and a setup governance key; every other role is an address the owner supplies in `scripts/harness/mainnet.json`, and the deploy refuses one that is a setup key. A mainnet deploy reads the deposit asset issuer's auth flags and reports them, refusing on no flag, and leaves every setup open: the hand-over (`npm run handover`) moves governance to the owner, checks that no setup key keeps a role, and the owner closes each setup. The kit creates no multisig account; turning each authority into one is the implementer's step. See the design doc's [§8.10](./strata-product-and-architecture.md#810-deployment).
 2. **Phase 2: Post-Deployment Role Wiring**
    - Call `ShareToken::grant_role(vault_address, "manager", governance)` to authorize lazy share minting and burning.
    - Call `ShareToken::grant_role(backup, "compliance", governance)` for a second compliance account kept cold, before the token's `finish_setup`. Required: lifting a freeze needs a `compliance` holder, and after setup a new one waits one timelock delay.
@@ -463,9 +465,18 @@ fourth to add the SEP-40 feed:
 
 ## 5. Storage Lifetime (TTL) Policy
 
-Soroban archives a ledger entry when its time to live (TTL) runs out. An
-archived entry cannot be read until it is restored, so a contract whose
-instance is archived refuses every call.
+Soroban archives a persistent entry, a contract instance or a Wasm when its
+time to live (TTL) runs out. Archiving loses nothing: the entry keeps its
+value, and a transaction that includes the restore brings it back and pays for
+the restore. Simulation adds the restore to a transaction that touches the
+entry (see **Restoring**).
+Only a temporary entry is gone when its TTL runs out, and from then on it
+reads as absent. The kit's own code stores nothing in temporary storage. Two
+OpenZeppelin entries it uses are temporary on purpose: a share-token allowance
+(`approve`) and an offer of a contract's admin role (`transfer_admin_role`).
+Each lasts until the `live_until_ledger` its caller set, and after that reads
+as no allowance or no offer. An archived entry therefore costs a restore fee
+and needs a client that sends the restore; it never loses state.
 
 The kit runs the same code on every network. Each persistent entry, the
 contract instance included, has a target lifetime and a threshold one day
@@ -605,8 +616,10 @@ out: 30 days after its last renewal (90 for a role), and on mainnet never
 sooner than 120 days after it was created. Run
 `STELLAR_ACCOUNT=<funded account> npm run extend -w scripts/harness` after
 every deploy and before a long quiet period. It restores, when archived, and
-extends by 30 days three kinds of entry only: each contract instance, the Wasm
-it runs, and each pending timelock change. Other entries, such as balances and
+extends four kinds of entry only, by default by 30 days on the local network
+and testnet and by 120 days on mainnet (`--days <n>` sets another length):
+each contract instance, the Wasm it runs, the investor identity Wasm, and each
+pending timelock change. Other entries, such as balances and
 roles, are restored by the call that needs them (see **Restoring**). It reads
 the contracts in `environments.toml [staging.contracts]`; `--env <name>` picks
 another environment, and `--config <record>` reads a deployment record instead.

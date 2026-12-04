@@ -83,8 +83,8 @@ function formatArgs(args: ConstructorArgs): string[] {
 
 // No "--" separator for a constructor that takes no arguments: the CLI
 // refuses an empty one.
-export function deployArgs(
-	wasm: string,
+function deployFrom(
+	code: ["--wasm" | "--wasm-hash", string],
 	net: Rpc,
 	constructorArgs: ConstructorArgs,
 ): string[] {
@@ -92,12 +92,23 @@ export function deployArgs(
 	return [
 		"contract",
 		"deploy",
-		"--wasm",
-		wasm,
+		...code,
 		...rpcArgs(net),
 		...(formatted.length > 0 ? ["--", ...formatted] : []),
 	]
 }
+
+export const deployArgs = (
+	wasm: string,
+	net: Rpc,
+	constructorArgs: ConstructorArgs,
+): string[] => deployFrom(["--wasm", wasm], net, constructorArgs)
+
+export const deployUploadedArgs = (
+	wasmHash: string,
+	net: Rpc,
+	constructorArgs: ConstructorArgs,
+): string[] => deployFrom(["--wasm-hash", wasmHash], net, constructorArgs)
 
 export async function deployContract(
 	net: Network,
@@ -110,6 +121,34 @@ export async function deployContract(
 		withSource(source),
 	)
 	return lastContractId(out)
+}
+
+export async function deployUploaded(
+	net: Network,
+	wasmHash: string,
+	source: Keypair,
+	constructorArgs: ConstructorArgs,
+): Promise<string> {
+	const out = await stellar(
+		deployUploadedArgs(wasmHash, net, constructorArgs),
+		withSource(source),
+	)
+	return lastContractId(out)
+}
+
+// The network's hash must be the one the deploy checked and records.
+export async function uploadExpected(
+	upload: () => Promise<string>,
+	name: string,
+	expected: string,
+): Promise<string> {
+	const hash = await upload()
+	if (hash !== expected) {
+		throw new Error(
+			`${name}: the network got Wasm ${hash}, but the deploy checked ${expected}. The file changed during the deploy, so nothing was created from it; rebuild and deploy again.`,
+		)
+	}
+	return hash
 }
 
 export const uploadArgs = (wasm: string, net: Rpc): string[] => [

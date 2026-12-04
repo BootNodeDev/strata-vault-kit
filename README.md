@@ -31,6 +31,14 @@ than its pending deposits, and once a wind-down is proposed.
   the protocol does, why it is asynchronous, and how the pieces fit together.
 - [Kit specification](./docs/kit-spec.md) — invariants, deploy-time
   parameters, and complete role matrix.
+- [Configuration guide](./docs/CONFIGURATION.md) — what an operator decides
+  before the deploy, during setup and after it, and what each choice changes.
+- [Integration quickstart](./docs/INTEGRATION_QUICKSTART.md) — from a fresh
+  clone to your own vault on testnet, a contract that reads its share price
+  through SEP-40, and the share token's SEP-1 file.
+- [Deployment runbook](./docs/DEPLOYMENT_RUNBOOK.md) — deploying to testnet
+  and to mainnet, handing a mainnet deployment over to its owner, and keeping
+  it running.
 - [Testing](./docs/TESTING.md) — which tests cover storage and TTL, auth,
   ledger time, events and calls between contracts.
 - [Threat model](./docs/THREAT_MODEL.md) — what can go wrong with the oracle,
@@ -50,7 +58,18 @@ than its pending deposits, and once a wind-down is proposed.
 
 ## Status
 
-Pre-release, testnet only. Nothing here is audited or production-ready.
+Pre-release, testnet only. Nothing here is production-ready.
+
+- The final contract set includes the identity stack: the identity registry,
+  claim topics, claim issuer, investor identity and identity verifier
+  contracts.
+- The kit creates no multisig account. Its local and testnet deploys give
+  each authority one key; on mainnet every role is an address the owner
+  supplies. Turning each into a native Stellar multisig account is each
+  implementer's step before they rely on a deployment.
+- The contracts were reviewed with self-service security tools and a manual
+  triage, not an independent audit. See the
+  [security scan](./docs/SECURITY_SCAN.md).
 
 ## Contracts and onboarding
 
@@ -133,27 +152,31 @@ above.
 
 The notice-period queue on testnet, against the contract IDs above, run by the
 harness scenario [`redemption-queue.test.ts`](./scripts/harness/redemption-queue.test.ts)
-on 2026-11-02. Repeat it on a seeded deployment:
+on 2026-12-01. Those contracts are the record of that run, not a place to
+repeat it: each run redeems shares from holder-2 that the seed does not
+replace. To repeat it on a deployment of your own (the
+[integration quickstart](./docs/INTEGRATION_QUICKSTART.md) deploys one), seed
+it once, then run the scenario:
 
 ```sh
-HARNESS_NETWORK=testnet npm run seed                            # once: holders hold shares
+HARNESS_NETWORK=testnet npm run seed                            # once, on a new deployment
 HARNESS_NETWORK=testnet npm run test:queue -w scripts/harness   # prints `tx <label> <hash>`
 ```
 
 The treasury deploys the free reserve first, so the redemption that follows is
-larger than the cash left in the vault. All steps are in epoch 3.
+larger than the cash left in the vault. All steps are in epoch 5.
 
 | Step | Account | Entrypoint | Transaction |
 | --- | --- | --- | --- |
-| Deploy the free reserve to the custodian (5,499 USDC) | treasury | `deploy_to_custodian` | [`93f5fad4…3c59`](https://stellar.expert/explorer/testnet/tx/93f5fad45b33751197ee31de6062a70dbff058d69a98fc176aa8f193a5c93c59) |
-| Request a redemption (10 shares) | holder-2 | `request_redeem` | [`3c507d84…ee38`](https://stellar.expert/explorer/testnet/tx/3c507d84b1b5bc40d1fd4fc231731f28ccef7aaaaa126a3ec07e16a9315aee38) |
-| Cancel it before the epoch closes | holder-2 | `cancel_redeem` | [`bd35fdcd…15c6`](https://stellar.expert/explorer/testnet/tx/bd35fdcd76cae0938b753926c1b2094a660c49b0199cbccab4479678ef6d15c6) |
-| Request again (1,001 shares) | holder-2 | `request_redeem` | [`0b72ab37…4681`](https://stellar.expert/explorer/testnet/tx/0b72ab37c7057aae3fe5466d4dc906a14bf54db20a900535d7a3be24066e4681) |
-| Seal the epoch | manager | `close_epoch` | [`d1f52849…7ec3`](https://stellar.expert/explorer/testnet/tx/d1f528498e377777bf3dc941c137dbaf6653cc0ff4821b9563fffa7797a77ec3) |
-| Attest the NAV | attester | `attest` | [`14daff3d…3543`](https://stellar.expert/explorer/testnet/tx/14daff3d640ebb5b84ca71cc2ba9326b43a57d3f50855adb70bf657b710e3543) |
-| Price the epoch | any account | `fulfill_epoch` | [`2f3b4564…9902`](https://stellar.expert/explorer/testnet/tx/2f3b4564afd92014d0db369a707e9f82eb0d16cd107e7c41a0b1afea9c689902) |
-| Return the capital | custodian | `fund` | [`074cc4be…24fd`](https://stellar.expert/explorer/testnet/tx/074cc4be2972a3ff27f3ea6ea332fa3a97da04bd460ef39eaf8c12abb71924fd) |
-| Claim the cash (1,001 USDC) | holder-2 | `claim_redeem` | [`8d169333…0eee`](https://stellar.expert/explorer/testnet/tx/8d169333d36a929616df933d64aa67b8e075a886d07b40d007b0d8696a180eee) |
+| Deploy the free reserve to the custodian (5,500 USDC) | treasury | `deploy_to_custodian` | [`7781d498…26d0`](https://stellar.expert/explorer/testnet/tx/7781d4983c3a0114f7b3d7023d8f09a588688a505c67bc42806886816c3c26d0) |
+| Request a redemption (10 shares) | holder-2 | `request_redeem` | [`45c2b1b8…f8c4`](https://stellar.expert/explorer/testnet/tx/45c2b1b8d5f368d06ffae44614049cde14639f2a0071cbf49480e99f2f0cf8c4) |
+| Cancel it before the epoch closes | holder-2 | `cancel_redeem` | [`5e0dcba4…0481`](https://stellar.expert/explorer/testnet/tx/5e0dcba4f58c7eb3ff9a3493af517be03bb37bde9cd75d78104d136d4cf20481) |
+| Request again (1,001 shares) | holder-2 | `request_redeem` | [`9403013b…c936`](https://stellar.expert/explorer/testnet/tx/9403013b2185a9a17b800ce08f6cc99093453b8456df9ce149913cefabacc936) |
+| Seal the epoch | manager | `close_epoch` | [`9f0e2f57…bc10`](https://stellar.expert/explorer/testnet/tx/9f0e2f57ca591741a7b18c5b595aba17b46f1a97403ec9053a287a22b965bc10) |
+| Attest the NAV | attester | `attest` | [`d297b5d3…3619`](https://stellar.expert/explorer/testnet/tx/d297b5d35d4f7287596dba8d88ef597530cecf53717726101fbdb4cb5a6f3619) |
+| Price the epoch | any account | `fulfill_epoch` | [`f554454b…9394`](https://stellar.expert/explorer/testnet/tx/f554454b36bcc40b43a8655a12544a9d73b20a55c614a97784099a9cf5659394) |
+| Return the capital | custodian | `fund` | [`7895d36c…314c`](https://stellar.expert/explorer/testnet/tx/7895d36ce5cb68955f4d1c0c143b4459ca5060298bef7d01c1ada03f9895314c) |
+| Claim the cash (1,001 USDC) | holder-2 | `claim_redeem` | [`2dec27ea…bec0`](https://stellar.expert/explorer/testnet/tx/2dec27ea9f760d2a667ff8d7e16950a3a15e0c156c738a21ee08b4ce3458bec0) |
 
 Once the epoch is priced the vault owes 1,001 USDC more against 1,000 USDC of
 liquid reserve, so `uncovered()` is above zero. The claim at that point is
@@ -176,12 +199,12 @@ HARNESS_NETWORK=testnet npm run test:sep40 -w scripts/harness
 
 | Step | Contract | Transaction |
 | --- | --- | --- |
-| Deploy the consumer | `sep40_consumer` `CDKCYZ6IHE2I6KAGATCQPTOYX7GUTTCYRLK26HOQ2JVHEHGXNVA27DOJ` | [`5142b57e…4505`](https://stellar.expert/explorer/testnet/tx/5142b57e6f09a07dcf7d07b09aa41818c85e9b8460165067dddc0071057a4505) |
-| Attest a fresh NAV | `nav_oracle` | [`3478b5b3…2bf2`](https://stellar.expert/explorer/testnet/tx/3478b5b3a2abf4b7435832e13aca2cc2f40c0aa2228f2a4e8cf5218ecf752bf2) |
-| Call `record_price` against the feed | `sep40_consumer` | [`eb0fd738…fba7`](https://stellar.expert/explorer/testnet/tx/eb0fd738e9ffa10f736946c7fb8c51f18a7595ab941214aa9f3c8a9c4beffba7) |
+| Deploy the consumer | `sep40_consumer` `CBAJIHMI3E565H5C2V74JLYGQ6PUAT342P6XAE27VCXONQQVQNUG63U2` | [`775e73fa…6d8e`](https://stellar.expert/explorer/testnet/tx/775e73faba9a17f9c107beba6496abcc24ad6c3f76f108eb13d5406142556d8e) |
+| Attest a fresh NAV | `nav_oracle` | [`63a5e7d6…81ad`](https://stellar.expert/explorer/testnet/tx/63a5e7d6520805031230c835756e0c072028aa4c03acaf7067508d86892681ad) |
+| Call `record_price` against the feed | `sep40_consumer` | [`9f963059…a541`](https://stellar.expert/explorer/testnet/tx/9f9630595cfd306c174756b93e15266f952b43da5ebe53622afa6ead4566a541) |
 
-The call recorded a price of 1.00100000000000 (100100000000000 at 14
-decimals) on 2026-11-11. The mainnet run is tracked in #433.
+The call recorded a price of 2.00000000000000 (200000000000000 at 14
+decimals) on 2026-12-01. The mainnet run is tracked in #433.
 
 ## Vault figures
 
@@ -581,8 +604,11 @@ Every contract extends its own storage when it is called, but a deployment
 nobody calls archives after 30 days. Keep the contracts callable with:
 
 ```sh
-STELLAR_ACCOUNT=<identity or secret> npm run extend -w scripts/harness
+STELLAR_ACCOUNT=<identity name> npm run extend -w scripts/harness
 ```
+
+Give `STELLAR_ACCOUNT` the name of a stellar CLI identity, never a secret key.
+The [harness README](./scripts/harness/README.md) says why, and how to add one.
 
 It reads the testnet contracts from `environments.toml` and covers four kinds
 of entry: each contract instance, the Wasm it runs, the Wasm the identity

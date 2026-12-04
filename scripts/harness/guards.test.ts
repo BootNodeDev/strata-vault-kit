@@ -24,7 +24,7 @@ import {
 } from "./lib/oracle.js"
 import { expectRefused } from "./lib/refused.js"
 
-const c: Connected = connect("test:guards")
+const c: Connected = connect("test:guards", "default")
 const holders = [
 	c.keys["holder-1"],
 	c.keys["holder-2"],

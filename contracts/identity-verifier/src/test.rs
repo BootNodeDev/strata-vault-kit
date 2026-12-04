@@ -3,6 +3,7 @@ extern crate std;
 mod changes;
 mod faults;
 mod guards;
+mod properties;
 mod protocol;
 mod readiness;
 mod ttl;

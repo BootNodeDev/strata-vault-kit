@@ -23,6 +23,7 @@ strata-bindings = { path = "../../crates/strata-bindings" }
 soroban-sdk = { workspace = true, features = ["testutils"] }
 compliance = { path = "../compliance" }
 allowlist-verifier = { path = "../../crates/allowlist-verifier" }
+proptest = "=1.11.0"
 
 [features]
 # Builds a stand-in for a later token version, used only by the upgrade tests.
