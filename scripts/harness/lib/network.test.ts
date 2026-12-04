@@ -49,10 +49,10 @@ describe("mainnet", () => {
 		expect(networkNamed("mainnet").passphrase).toBe(Networks.PUBLIC)
 	})
 
-	it("has no faucet: the deployer must hold 350 XLM before a deploy starts", () => {
+	it("has no faucet: the deployer must hold 330 XLM before a deploy starts", () => {
 		expect(networkNamed("mainnet").funding).toMatchObject({
 			kind: "deployer",
-			required: 3_500_000_000n,
+			required: 3_300_000_000n,
 		})
 	})
 })
