@@ -50,7 +50,18 @@ than its pending deposits, and once a wind-down is proposed.
 
 ## Status
 
-Pre-release, testnet only. Nothing here is audited or production-ready.
+Pre-release, testnet only. Nothing here is production-ready.
+
+- The final contract set includes the identity stack: the identity registry,
+  claim topics, claim issuer, investor identity and identity verifier
+  contracts.
+- The kit creates no multisig account. Its local and testnet deploys give
+  each authority one key; on mainnet every role is an address the owner
+  supplies. Turning each into a native Stellar multisig account is each
+  implementer's step before they rely on a deployment.
+- The contracts were reviewed with self-service security tools and a manual
+  triage, not an independent audit. See the
+  [security scan](./docs/SECURITY_SCAN.md).
 
 ## Contracts and onboarding
 

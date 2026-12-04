@@ -404,7 +404,9 @@ fn build<'a>(
 
     let issuer = Address::generate(&e);
     let sac = e.register_stellar_asset_contract_v2(issuer);
-    // A balance can be clawed back only if the flag was set when it was created.
+    // A balance copies the clawback flag when created; deauthorizing one needs a revocable issuer.
+    sac.issuer()
+        .set_flag(soroban_sdk::testutils::IssuerFlags::RevocableFlag);
     sac.issuer()
         .set_flag(soroban_sdk::testutils::IssuerFlags::ClawbackEnabledFlag);
     let asset = sac.address();

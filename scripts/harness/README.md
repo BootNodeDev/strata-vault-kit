@@ -73,6 +73,16 @@ know, so a mistyped `--dry-run` never runs for real. The seed, `keys`, `sep1`,
 is picked, so the mainnet commands and `extend` first check that the RPC serves
 that network.
 
+`HARNESS_CONFIGURATION` picks a named configuration of the local settings:
+`default` (the one used when it is unset), `capped` or `paused`
+([`lib/configuration.ts`](./lib/configuration.ts)). The deploy records it as
+`configuration` in `deployed.<network>.json`, and a scenario refuses a record
+made under another configuration than `HARNESS_CONFIGURATION` names, so set the
+same value for the deploy and the scenarios that run on it. `test:guards`,
+`test:queue` and `npm run seed` refuse any record but a `default` one.
+Testnet and mainnet refuse any but `default`. [docs/TESTING.md](../../docs/TESTING.md#configuration-matrix) says
+what each one changes and which scenarios CI runs under it.
+
 Each attestation carries the SHA-256 of `docs/evidence/sample-valuation.md` and
 a URL to it: the copy on `main`, or `PROOF_URI` when set.
 
@@ -104,7 +114,18 @@ right after `npm run deploy`. What each one expects:
 `npm run seed` gives holder-2. The seed subscribes the holders only while
 epoch 1 is open, so run `npm run seed` right after `npm run deploy`, then
 `test:queue`. The seed leaves requests in the open epoch on purpose, and
-`test:queue` seals and prices that epoch before it starts.
+`test:queue` seals and prices that epoch before it starts. CI runs `deploy`,
+`seed` and `test:queue` on a local network of their own, in the
+`configurations` job.
+
+CI runs these under the `default` configuration only:
+
+- `test:guards` expects a minimum epoch duration and a notice above zero.
+- `test:sep40` reads the feed, which no configured setting reaches.
+- `test:queue` needs the seed, whose deposits pass the `capped` cap; its moves
+  are the happy path's, which runs under every configuration.
+- `test:handover` checks its own set against the default settings, the only
+  ones a mainnet deploy uses.
 
 A run that stops partway can leave the NAV paused or an epoch sealed but not
 priced. Deploy again before the next run.

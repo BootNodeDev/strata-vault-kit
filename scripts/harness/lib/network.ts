@@ -1,6 +1,7 @@
 import { Networks, type rpc } from "@stellar/stellar-sdk"
 
 import { PRICE_SCALE } from "./amounts.js"
+import { configurationFrom, withConfiguration } from "./configuration.js"
 
 export type NetworkName = "local" | "testnet" | "mainnet"
 
@@ -178,7 +179,8 @@ export function networkFrom(
 			`unknown HARNESS_NETWORK ${wanted}; expected ${Object.keys(NETWORKS).join(" or ")}`,
 		)
 	}
-	return NETWORKS[wanted as NetworkName]
+	const net = NETWORKS[wanted as NetworkName]
+	return withConfiguration(net, configurationFrom(net.name, env))
 }
 
 const TEST_ACCOUNTS_ONLY =

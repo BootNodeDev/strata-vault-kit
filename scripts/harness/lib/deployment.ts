@@ -18,6 +18,7 @@ import {
 	type Accounts,
 	type SetAccounts,
 } from "./accounts.js"
+import { type ConfigurationName } from "./configuration.js"
 import { environmentOf, networkNamed, type NetworkName } from "./network.js"
 
 export const CONTRACT_NAMES = [
@@ -63,6 +64,8 @@ export type WasmBuild =
 
 export interface Deployment {
 	network: NetworkName
+	// Absent from records written before configurations existed, which used the default.
+	configuration?: ConfigurationName
 	deployedAt: string
 	commit: string
 	uncommittedChanges: boolean

@@ -25,6 +25,7 @@ import {
 	type Accounts,
 	type SetAccounts,
 } from "./lib/accounts.js"
+import { units } from "./lib/amounts.js"
 import { DEPLOY_ARGUMENTS, refuseUnknownArguments } from "./lib/arguments.js"
 import { returnToIssuer } from "./lib/balances.js"
 import { KYC_TOPIC } from "./lib/claims.js"
@@ -38,6 +39,11 @@ import {
 	wasmGenerator,
 	type ConstructorArgs,
 } from "./lib/cli.js"
+import {
+	configurationOf,
+	FAILING_MODULE_HOOKS,
+	type Configuration,
+} from "./lib/configuration.js"
 import {
 	clearIncomplete,
 	publicKeysOf,
@@ -353,6 +359,7 @@ async function grantAndVerify(
 	contracts: Record<ContractName, string>,
 	server: rpc.Server,
 	handsOver: boolean,
+	config: Configuration,
 ): Promise<void> {
 	const governance = accounts.governance
 	const caller = governance.publicKey()
@@ -413,6 +420,22 @@ async function grantAndVerify(
 		throw new Error("the share token was not bound to the compliance contract")
 	console.log("share_token bound to compliance")
 
+	// The claim topics contract has no module interface, so every hook call to it fails.
+	if (config.failingModule) {
+		for (const tag of FAILING_MODULE_HOOKS) {
+			await (
+				await compliance.add_module_to({
+					hook: { tag, values: undefined },
+					module: contracts.claim_topics,
+					operator: caller,
+				})
+			).signAndSend()
+		}
+		console.log(
+			`claim_topics registered as a failing compliance module on ${FAILING_MODULE_HOOKS.join(" and ")}`,
+		)
+	}
+
 	// Binding the token is instant only during setup, so the compliance
 	// contract's setup closes after it.
 	await (await compliance.bind_vault({ vault })).signAndSend()
@@ -447,6 +470,7 @@ async function finishVaultSetup(
 	contracts: Record<ContractName, string>,
 	server: rpc.Server,
 	handsOver: boolean,
+	config: Configuration,
 ): Promise<void> {
 	const governance = accounts.governance
 	const { Client: AsyncVault } = (await import(
@@ -469,18 +493,39 @@ async function finishVaultSetup(
 
 	// Set while setup is open, so a silent manager never leaves only they able
 	// to seal an epoch: afterwards this changes only through the timelock.
-	const minEpochDurationSecs = BigInt(net.vault.min_epoch_duration_secs)
-	await (
-		await vault.set_min_epoch_duration({ secs: minEpochDurationSecs })
-	).signAndSend()
-	const minEpochDuration = (await vault.min_epoch_duration()).result
-	if (minEpochDuration !== minEpochDurationSecs)
-		throw new Error(
-			`vault minimum epoch duration is ${minEpochDuration}, expected ${minEpochDurationSecs}`,
+	if (config.minEpochDuration) {
+		const minEpochDurationSecs = BigInt(net.vault.min_epoch_duration_secs)
+		await (
+			await vault.set_min_epoch_duration({ secs: minEpochDurationSecs })
+		).signAndSend()
+		const minEpochDuration = (await vault.min_epoch_duration()).result
+		if (minEpochDuration !== minEpochDurationSecs)
+			throw new Error(
+				`vault minimum epoch duration is ${minEpochDuration}, expected ${minEpochDurationSecs}`,
+			)
+		console.log(
+			`vault minimum epoch duration set to ${minEpochDurationSecs} seconds`,
 		)
-	console.log(
-		`vault minimum epoch duration set to ${minEpochDurationSecs} seconds`,
+	} else {
+		console.log(
+			"vault minimum epoch duration left unset: only the manager seals an epoch",
+		)
+	}
+
+	const { Client: ShareToken } = (await import(
+		clientEntry("share_token")
+	)) as typeof ShareTokenModule
+	const token = new ShareToken(
+		clientOptions(net, contracts.share_token, governance, server),
 	)
+	if (config.depositCap !== undefined) {
+		const decimals = (await token.decimals()).result
+		const cap = units(config.depositCap, decimals)
+		await (await vault.set_deposit_cap({ cap })).signAndSend()
+		if ((await vault.deposit_cap()).result !== cap)
+			throw new Error(`vault deposit cap is not ${cap}`)
+		console.log(`vault deposit cap set to ${config.depositCap} asset units`)
+	}
 
 	if (handsOver) {
 		console.log(
@@ -498,6 +543,13 @@ async function finishVaultSetup(
 	const broken = WIRING_FLAGS.filter((flag) => !health[flag])
 	if (health.setup_open || broken.length > 0)
 		throw new Error(`the vault is not wired: ${broken.join(", ")}`)
+
+	if (config.transfers === "paused") {
+		await (await token.pause({ caller: governance.publicKey() })).signAndSend()
+		if (!(await token.paused()).result)
+			throw new Error("the share token did not pause")
+		console.log("share_token paused: transfers between holders stop")
+	}
 }
 
 // The feed carries no state of its own, so following the vault means naming
@@ -607,6 +659,7 @@ async function freshSet(
 
 	return {
 		network: net.name,
+		configuration: configurationOf(net).name,
 		deployedAt: new Date().toISOString(),
 		...provenance,
 		feedCommit: provenance.commit,
@@ -644,8 +697,23 @@ export async function deployThrowaway(
 	)
 	const start = await startWithTestAsset(net, keys, server)
 	const deployment = await freshSet(net, wasms, provenance, keys, start, server)
-	await grantAndVerify(net, keys, deployment.contracts, server, handsOver)
-	await finishVaultSetup(net, keys, deployment.contracts, server, handsOver)
+	const config = configurationOf(net)
+	await grantAndVerify(
+		net,
+		keys,
+		deployment.contracts,
+		server,
+		handsOver,
+		config,
+	)
+	await finishVaultSetup(
+		net,
+		keys,
+		deployment.contracts,
+		server,
+		handsOver,
+		config,
+	)
 	await verifyFeed(net, keys.outsider, deployment, server)
 	return { deployment, keys }
 }
@@ -715,8 +783,23 @@ async function deploySet(
 	console.log("clients generated")
 
 	const handsOver = ownerTakesOver(net)
-	await grantAndVerify(net, accounts, record.contracts, server, handsOver)
-	await finishVaultSetup(net, accounts, record.contracts, server, handsOver)
+	const config = configurationOf(net)
+	await grantAndVerify(
+		net,
+		accounts,
+		record.contracts,
+		server,
+		handsOver,
+		config,
+	)
+	await finishVaultSetup(
+		net,
+		accounts,
+		record.contracts,
+		server,
+		handsOver,
+		config,
+	)
 	await verifyFeed(net, reader, record, server)
 
 	const kept = saveDeployment(record)
@@ -750,6 +833,9 @@ async function main(): Promise<void> {
 	console.log(
 		`${dryRun ? "describing a deploy" : "deploying"} to ${net.name} (${net.rpcUrl})`,
 	)
+	const config = configurationOf(net)
+	if (config.name !== "default")
+		console.log(`configuration ${config.name}: ${JSON.stringify(config)}`)
 	const wasms = Object.fromEntries(
 		WASM_NAMES.map((name) => [name, wasmOf(name)]),
 	) as Record<WasmName, string>
