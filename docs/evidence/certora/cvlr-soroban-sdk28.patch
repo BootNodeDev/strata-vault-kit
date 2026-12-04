@@ -1,0 +1,13 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 1aec021..a53cba6 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -38,7 +38,7 @@ quote = "1"
+ syn = "2"
+ macrotest = "1"
+ trybuild = "1"
+-soroban-sdk = "26.1.0"
++soroban-sdk = "=28.0.0"
+ 
+ cvlr-asserts = { git = "https://github.com/Certora/cvlr", branch = "0.6.1-soroban-changes" }
+ cvlr-nondet = {  git = "https://github.com/Certora/cvlr", branch = "0.6.1-soroban-changes", default-features = false }

@@ -1,0 +1,1960 @@
+diff --git a/contracts/nav-oracle/Cargo.toml b/contracts/nav-oracle/Cargo.toml
+index dad14d2..7089c9d 100644
+--- a/contracts/nav-oracle/Cargo.toml
++++ b/contracts/nav-oracle/Cargo.toml
+@@ -17,6 +17,11 @@ stellar-macros = { workspace = true }
+ strata-bindings = { path = "../../crates/strata-bindings" }
+ strata-timelock = { path = "../../crates/strata-timelock" }
+ stellar-contract-utils = { workspace = true }
++cvlr-asserts = { git = "https://github.com/Certora/cvlr", rev = "33c144bb4e6a8bd27d78bdefe0413f10f8744f2f", default-features = false, optional = true }
++cvlr-log = { git = "https://github.com/Certora/cvlr", rev = "33c144bb4e6a8bd27d78bdefe0413f10f8744f2f", default-features = false, optional = true }
++cvlr-nondet = { git = "https://github.com/Certora/cvlr", rev = "33c144bb4e6a8bd27d78bdefe0413f10f8744f2f", default-features = false, optional = true }
++cvlr-soroban = { path = "../../certora/vendor/cvlr-soroban/cvlr-soroban", optional = true }
++cvlr-soroban-derive = { path = "../../certora/vendor/cvlr-soroban/cvlr-soroban-derive", optional = true }
+ 
+ [dev-dependencies]
+ soroban-sdk = { workspace = true, features = ["testutils"] }
+@@ -27,3 +32,5 @@ proptest = "=1.11.0"
+ upgrade_probe = []
+ # Runs the test that upgrades the built oracle to its probe build. Build both first.
+ upgrade_wasm = []
++# Compiles the Certora Sunbeam rules into the Wasm.
++certora = ["dep:cvlr-asserts", "dep:cvlr-log", "dep:cvlr-nondet", "dep:cvlr-soroban", "dep:cvlr-soroban-derive"]
+diff --git a/contracts/nav-oracle/confs/issue435-satisfy.conf b/contracts/nav-oracle/confs/issue435-satisfy.conf
+new file mode 100644
+index 0000000..ffa2b7c
+--- /dev/null
++++ b/contracts/nav-oracle/confs/issue435-satisfy.conf
+@@ -0,0 +1,24 @@
++{
++    "msg": "Issue 435 witnesses",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_can_store_report_expiring_inside_cooldown",
++        "stale_in_cooldown_state_reachable",
++        "stale_after_cooldown_accepts_valid_attest"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/pr518-clear-state.conf b/contracts/nav-oracle/confs/pr518-clear-state.conf
+new file mode 100644
+index 0000000..ad3c261
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-clear-state.conf
+@@ -0,0 +1,22 @@
++{
++    "msg": "PR518 issue 497 stateful",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_after_clear_waits_from_clear",
++        "attest_after_clear_can_succeed"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+\ No newline at end of file
+diff --git a/contracts/nav-oracle/confs/pr518-deviation-long.conf b/contracts/nav-oracle/confs/pr518-deviation-long.conf
+new file mode 100644
+index 0000000..bc670cd
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-deviation-long.conf
+@@ -0,0 +1,24 @@
++{
++    "msg": "PR518 deviation cap longer timeout, bool storage probes",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "deviation_guard_enforces_cap",
++        "probe_paused_reads",
++        "probe_unpaused_reads"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "1800",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 60",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+\ No newline at end of file
+diff --git a/contracts/nav-oracle/confs/pr518-deviation-sign.conf b/contracts/nav-oracle/confs/pr518-deviation-sign.conf
+new file mode 100644
+index 0000000..126fe5e
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-deviation-sign.conf
+@@ -0,0 +1,25 @@
++{
++    "msg": "PR518 deviation cap: positive last price, non-positive last price",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "deviation_guard_enforces_cap_positive_last_summarized",
++        "deviation_guard_summarized_admits",
++        "caps_nonpositive_last_pins_price",
++        "caps_nonpositive_last_pins_price_summarized",
++        "caps_nonpositive_last_admits_same_price"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+\ No newline at end of file
+diff --git a/contracts/nav-oracle/confs/pr518-deviation-split.conf b/contracts/nav-oracle/confs/pr518-deviation-split.conf
+new file mode 100644
+index 0000000..2355d90
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-deviation-split.conf
+@@ -0,0 +1,35 @@
++{
++    "msg": "PR518 deviation cap: within_caps direct, split by direction, division summary",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "caps_rise_banded",
++        "caps_rise_banded_admits",
++        "caps_fall_banded",
++        "caps_fall_banded_admits",
++        "caps_rise_banded_summarized",
++        "caps_rise_banded_summarized_admits",
++        "caps_fall_banded_summarized",
++        "caps_fall_banded_summarized_admits",
++        "caps_any_summarized",
++        "caps_any_summarized_admits",
++        "deviation_guard_enforces_cap_summarized",
++        "deviation_guard_summarized_admits",
++        "per_bps_matches_division",
++        "per_bps_matches_division_banded",
++        "per_bps_division_reachable"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/pr518-deviation-summary.conf b/contracts/nav-oracle/confs/pr518-deviation-summary.conf
+new file mode 100644
+index 0000000..0af389b
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-deviation-summary.conf
+@@ -0,0 +1,29 @@
++{
++    "msg": "PR518 deviation cap: division summary without wrapping, any last price",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "deviation_guard_enforces_cap_summarized",
++        "deviation_guard_summarized_admits",
++        "deviation_guard_enforces_cap_any_last_summarized",
++        "deviation_guard_any_last_summarized_admits",
++        "caps_any_summarized",
++        "caps_any_summarized_admits",
++        "per_bps_matches_division",
++        "per_bps_matches_division_banded",
++        "per_bps_division_reachable"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+\ No newline at end of file
+diff --git a/contracts/nav-oracle/confs/pr518-guards-rerun.conf b/contracts/nav-oracle/confs/pr518-guards-rerun.conf
+new file mode 100644
+index 0000000..084f6bd
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-guards-rerun.conf
+@@ -0,0 +1,29 @@
++{
++    "msg": "PR518 guards rerun: clear waits with setup mocked, deviation",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "clear_wait_within_caps_waits_cooldown",
++        "clear_wait_beyond_caps_waits_delay",
++        "clear_wait_always_waits_cooldown",
++        "clear_wait_never_same_second",
++        "clear_wait_within_caps_can_pass",
++        "clear_wait_beyond_caps_can_pass",
++        "clear_wait_can_pass",
++        "deviation_guard_enforces_cap_any_last",
++        "deviation_guard_enforces_cap"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+\ No newline at end of file
+diff --git a/contracts/nav-oracle/confs/pr518-guards.conf b/contracts/nav-oracle/confs/pr518-guards.conf
+new file mode 100644
+index 0000000..5689a9a
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-guards.conf
+@@ -0,0 +1,43 @@
++{
++    "msg": "PR518 guards: pure asserts and witnesses, issue 435 and 497",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "deviation_guard_enforces_cap",
++        "deviation_guard_enforces_cap_any_last",
++        "band_guard_enforces_band",
++        "config_guard_admits_only_valid",
++        "cooldown_guard_enforces_wait",
++        "expiry_guard_covers_cooldown",
++        "fresh_report_never_stale_in_cooldown",
++        "instant_config_change_keeps_report_outliving_cooldown",
++        "clear_wait_within_caps_waits_cooldown",
++        "clear_wait_beyond_caps_waits_delay",
++        "clear_wait_always_waits_cooldown",
++        "clear_wait_never_same_second",
++        "deviation_guard_admits_a_move",
++        "deviation_guard_any_last_admits_a_move",
++        "band_guard_admits_a_price",
++        "config_guard_admits_a_config",
++        "cooldown_guard_admits_after_wait",
++        "expiry_guard_admits_an_expiry",
++        "fresh_report_can_go_stale",
++        "timelocked_config_change_can_reopen_stale_in_cooldown",
++        "clear_wait_within_caps_can_pass",
++        "clear_wait_beyond_caps_can_pass",
++        "clear_wait_can_pass"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/pr518-issue435-state.conf b/contracts/nav-oracle/confs/pr518-issue435-state.conf
+new file mode 100644
+index 0000000..7f92e01
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-issue435-state.conf
+@@ -0,0 +1,25 @@
++{
++    "msg": "PR518 issue 435 stateful",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "stale_in_cooldown_state_reachable",
++        "stale_after_cooldown_state_reachable",
++        "attest_stored_report_outlives_cooldown",
++        "attest_can_store_report_expiring_inside_cooldown",
++        "stale_after_cooldown_accepts_valid_attest"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/pr518-probes.conf b/contracts/nav-oracle/confs/pr518-probes.conf
+new file mode 100644
+index 0000000..63c0bae
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-probes.conf
+@@ -0,0 +1,25 @@
++{
++    "msg": "PR518 storage reachability probes",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "probe_valid_config_reads",
++        "probe_latest_reads",
++        "probe_cleared_reads",
++        "probe_signed_attester",
++        "probe_unpaused_valid_attester"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+\ No newline at end of file
+diff --git a/contracts/nav-oracle/confs/pr518-state.conf b/contracts/nav-oracle/confs/pr518-state.conf
+new file mode 100644
+index 0000000..5a25d50
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pr518-state.conf
+@@ -0,0 +1,30 @@
++{
++    "msg": "PR518 stateful 435 and 497, plus 497 diagnostics",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "clear_wait_cooldown_when_delay_covers_it",
++        "clear_wait_jump_lands_before_capped_move",
++        "stale_in_cooldown_state_reachable",
++        "stale_after_cooldown_state_reachable",
++        "attest_stored_report_outlives_cooldown",
++        "attest_can_store_report_expiring_inside_cooldown",
++        "stale_after_cooldown_accepts_valid_attest",
++        "attest_after_clear_waits_from_clear",
++        "attest_after_clear_can_succeed",
++        "attest_can_succeed"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+\ No newline at end of file
+diff --git a/contracts/nav-oracle/confs/pure-band-guard-enforces-band.conf b/contracts/nav-oracle/confs/pure-band-guard-enforces-band.conf
+new file mode 100644
+index 0000000..3796546
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pure-band-guard-enforces-band.conf
+@@ -0,0 +1,20 @@
++{
++    "msg": "P1 guard: a passing price is in band",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "band_guard_enforces_band"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/pure-config-guard-admits-only-valid.conf b/contracts/nav-oracle/confs/pure-config-guard-admits-only-valid.conf
+new file mode 100644
+index 0000000..ee3ae44
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pure-config-guard-admits-only-valid.conf
+@@ -0,0 +1,20 @@
++{
++    "msg": "set_config guard: only valid configs pass",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "config_guard_admits_only_valid"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/pure-cooldown-guard-enforces-wait.conf b/contracts/nav-oracle/confs/pure-cooldown-guard-enforces-wait.conf
+new file mode 100644
+index 0000000..d7a41a2
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pure-cooldown-guard-enforces-wait.conf
+@@ -0,0 +1,20 @@
++{
++    "msg": "cooldown guard: passes only after the cooldown",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "cooldown_guard_enforces_wait"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/pure-deviation-guard-enforces-cap.conf b/contracts/nav-oracle/confs/pure-deviation-guard-enforces-cap.conf
+new file mode 100644
+index 0000000..e5d0f0b
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pure-deviation-guard-enforces-cap.conf
+@@ -0,0 +1,20 @@
++{
++    "msg": "P1 guard: a passing move is within the bps cap",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "deviation_guard_enforces_cap"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/pure-satisfy.conf b/contracts/nav-oracle/confs/pure-satisfy.conf
+new file mode 100644
+index 0000000..b0fd42b
+--- /dev/null
++++ b/contracts/nav-oracle/confs/pure-satisfy.conf
+@@ -0,0 +1,24 @@
++{
++    "msg": "Pure guard witnesses",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "deviation_guard_admits_a_move",
++        "band_guard_admits_a_price",
++        "config_guard_admits_a_config",
++        "cooldown_guard_admits_after_wait"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "1",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "600",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 5",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-attest-expiry-within-freshness.conf b/contracts/nav-oracle/confs/state-attest-expiry-within-freshness.conf
+new file mode 100644
+index 0000000..a3e71a8
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-attest-expiry-within-freshness.conf
+@@ -0,0 +1,21 @@
++{
++    "msg": "P2: stored expiry within freshness bounds",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_expiry_within_freshness"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-attest-requires-signed-attester.conf b/contracts/nav-oracle/confs/state-attest-requires-signed-attester.conf
+new file mode 100644
+index 0000000..956c76e
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-attest-requires-signed-attester.conf
+@@ -0,0 +1,21 @@
++{
++    "msg": "P3b: attest needs a signed attester",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_requires_signed_attester"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-attest-reverts-when-paused-reverts.conf b/contracts/nav-oracle/confs/state-attest-reverts-when-paused-reverts.conf
+new file mode 100644
+index 0000000..5ada38b
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-attest-reverts-when-paused-reverts.conf
+@@ -0,0 +1,21 @@
++{
++    "msg": "P3a: attest reverts while paused",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_reverts_when_paused"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "none",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-attest-stores-in-band.conf b/contracts/nav-oracle/confs/state-attest-stores-in-band.conf
+new file mode 100644
+index 0000000..3d2d4ec
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-attest-stores-in-band.conf
+@@ -0,0 +1,21 @@
++{
++    "msg": "P1: stored price is in band",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_stores_in_band"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-attest-stores-within-cap.conf b/contracts/nav-oracle/confs/state-attest-stores-within-cap.conf
+new file mode 100644
+index 0000000..0103290
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-attest-stores-within-cap.conf
+@@ -0,0 +1,21 @@
++{
++    "msg": "P1: stored price within the move cap of the previous",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_stores_within_cap"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-clear-latest-requires-pause-reverts.conf b/contracts/nav-oracle/confs/state-clear-latest-requires-pause-reverts.conf
+new file mode 100644
+index 0000000..28346ae
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-clear-latest-requires-pause-reverts.conf
+@@ -0,0 +1,21 @@
++{
++    "msg": "clear_latest reverts unless paused",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "clear_latest_requires_pause"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "none",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-reachability.conf b/contracts/nav-oracle/confs/state-reachability.conf
+new file mode 100644
+index 0000000..8c152fb
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-reachability.conf
+@@ -0,0 +1,22 @@
++{
++    "msg": "Step 2: attest is reachable",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_can_succeed"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-satisfy.conf b/contracts/nav-oracle/confs/state-satisfy.conf
+new file mode 100644
+index 0000000..bf3134e
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-satisfy.conf
+@@ -0,0 +1,26 @@
++{
++    "msg": "Stateful witnesses",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "attest_can_move_from_previous",
++        "attest_can_cap_expiry",
++        "attest_paused_signed_call_reachable",
++        "set_config_can_succeed",
++        "clear_latest_can_succeed"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20",
++        "-dontStopAtFirstSplitTimeout true"
++    ]
++}
+diff --git a/contracts/nav-oracle/confs/state-set-config-stores-valid-config.conf b/contracts/nav-oracle/confs/state-set-config-stores-valid-config.conf
+new file mode 100644
+index 0000000..5ab8e99
+--- /dev/null
++++ b/contracts/nav-oracle/confs/state-set-config-stores-valid-config.conf
+@@ -0,0 +1,21 @@
++{
++    "msg": "set_config stores only a valid config",
++    "files": [
++        "target/certora/wasm32v1-none/release/nav_oracle.wasm"
++    ],
++    "rule": [
++        "set_config_stores_valid_config"
++    ],
++    "optimistic_loop": false,
++    "loop_iter": "32",
++    "rule_sanity": "advanced",
++    "multi_assert_check": false,
++    "independent_satisfy": true,
++    "smt_timeout": "900",
++    "global_timeout": "7200",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ]
++}
+diff --git a/contracts/nav-oracle/src/certora_specs/admin_rules.rs b/contracts/nav-oracle/src/certora_specs/admin_rules.rs
+new file mode 100644
+index 0000000..96ab908
+--- /dev/null
++++ b/contracts/nav-oracle/src/certora_specs/admin_rules.rs
+@@ -0,0 +1,34 @@
++use cvlr_asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_soroban_derive::rule;
++use soroban_sdk::Env;
++
++use crate::certora_specs::{config_is_valid, nondet_config};
++use crate::state::{get_config, get_latest, nav_paused};
++use crate::NavOracleContract;
++
++#[rule]
++fn set_config_stores_valid_config(e: Env) {
++    NavOracleContract::set_config(&e, nondet_config());
++    cvlr_assert!(config_is_valid(&get_config(&e)));
++}
++
++#[rule]
++fn set_config_can_succeed(e: Env) {
++    let cfg = nondet_config();
++    let cooldown = cfg.cooldown_secs;
++    NavOracleContract::set_config(&e, cfg);
++    cvlr_satisfy!(get_config(&e).cooldown_secs == cooldown);
++}
++
++#[rule]
++fn clear_latest_requires_pause(e: Env) {
++    cvlr_assume!(!nav_paused(&e));
++    NavOracleContract::clear_latest(&e);
++    cvlr_assert!(false);
++}
++
++#[rule]
++fn clear_latest_can_succeed(e: Env) {
++    NavOracleContract::clear_latest(&e);
++    cvlr_satisfy!(get_latest(&e).is_none());
++}
+diff --git a/contracts/nav-oracle/src/certora_specs/attest_rules.rs b/contracts/nav-oracle/src/certora_specs/attest_rules.rs
+new file mode 100644
+index 0000000..c535374
+--- /dev/null
++++ b/contracts/nav-oracle/src/certora_specs/attest_rules.rs
+@@ -0,0 +1,94 @@
++use cvlr_asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_soroban::{is_auth, nondet_address};
++use cvlr_soroban_derive::rule;
++use soroban_sdk::Env;
++
++use crate::certora_specs::{
++    config_is_valid, in_band, is_attester, nondet_input, signed_attester, within_cap,
++};
++use crate::state::{get_config, get_latest, nav_paused};
++use crate::{NavOracleContract, MIN_ANSWER};
++
++#[rule]
++fn attest_stores_in_band(e: Env) {
++    let cfg = get_config(&e);
++    NavOracleContract::attest(&e, nondet_input(), nondet_address());
++    let stored = get_latest(&e).unwrap();
++    cvlr_assert!(in_band(&cfg, stored.nav_per_share));
++}
++
++#[rule]
++fn attest_stores_within_cap(e: Env) {
++    let cfg = get_config(&e);
++    let prev = get_latest(&e);
++    cvlr_assume!(prev.as_ref().is_some_and(|p| p.nav_per_share >= MIN_ANSWER));
++    NavOracleContract::attest(&e, nondet_input(), nondet_address());
++    let stored = get_latest(&e).unwrap();
++    cvlr_assert!(within_cap(
++        &cfg,
++        prev.unwrap().nav_per_share,
++        stored.nav_per_share
++    ));
++}
++
++#[rule]
++fn attest_expiry_within_freshness(e: Env) {
++    let cfg = get_config(&e);
++    cvlr_assume!(config_is_valid(&cfg));
++    let now = e.ledger().timestamp();
++    NavOracleContract::attest(&e, nondet_input(), nondet_address());
++    let stored = get_latest(&e).unwrap();
++    cvlr_assert!(stored.accepted_at == now);
++    cvlr_assert!(stored.expires_at > now);
++    cvlr_assert!(stored.expires_at <= now.saturating_add(cfg.freshness_duration));
++}
++
++#[rule]
++fn attest_requires_signed_attester(e: Env) {
++    let caller = nondet_address();
++    let authorized = is_attester(&e, &caller) && is_auth(caller.clone());
++    NavOracleContract::attest(&e, nondet_input(), caller);
++    cvlr_assert!(authorized);
++}
++
++#[rule]
++fn attest_can_succeed(e: Env) {
++    cvlr_assume!(config_is_valid(&get_config(&e)));
++    NavOracleContract::attest(&e, nondet_input(), signed_attester(&e));
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn attest_can_move_from_previous(e: Env) {
++    cvlr_assume!(config_is_valid(&get_config(&e)));
++    let prev = get_latest(&e);
++    cvlr_assume!(prev.is_some());
++    NavOracleContract::attest(&e, nondet_input(), signed_attester(&e));
++    let stored = get_latest(&e).unwrap();
++    cvlr_satisfy!(stored.nav_per_share != prev.unwrap().nav_per_share);
++}
++
++#[rule]
++fn attest_can_cap_expiry(e: Env) {
++    cvlr_assume!(config_is_valid(&get_config(&e)));
++    let input = nondet_input();
++    let asked = input.expires_at;
++    NavOracleContract::attest(&e, input, signed_attester(&e));
++    cvlr_satisfy!(get_latest(&e).unwrap().expires_at < asked);
++}
++
++#[rule]
++fn attest_reverts_when_paused(e: Env) {
++    cvlr_assume!(nav_paused(&e));
++    NavOracleContract::attest(&e, nondet_input(), nondet_address());
++    cvlr_assert!(false);
++}
++
++#[rule]
++fn attest_paused_signed_call_reachable(e: Env) {
++    cvlr_assume!(nav_paused(&e));
++    cvlr_assume!(config_is_valid(&get_config(&e)));
++    let _caller = signed_attester(&e);
++    let _input = nondet_input();
++    cvlr_satisfy!(true);
++}
+diff --git a/contracts/nav-oracle/src/certora_specs/clear_rules.rs b/contracts/nav-oracle/src/certora_specs/clear_rules.rs
+new file mode 100644
+index 0000000..0f3e2db
+--- /dev/null
++++ b/contracts/nav-oracle/src/certora_specs/clear_rules.rs
+@@ -0,0 +1,154 @@
++use cvlr_asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_log::clog;
++use cvlr_soroban_derive::rule;
++use soroban_sdk::Env;
++
++use crate::certora_specs::{
++    close_setup, config_is_valid, nondet_cleared, nondet_config, nondet_delay, nondet_i128_full,
++    nondet_input, signed_attester, within_cap, within_cap_any,
++};
++use crate::guards;
++use crate::state::{get_cleared, get_config, get_latest, ClearedReport, OracleConfig};
++use crate::{NavOracleContract, MAX_ANSWER, MIN_ANSWER};
++
++/// A valid config, a clear after setup, a delay from the vault, and a price
++/// the first report after the clear asks for.
++fn after_clear() -> (OracleConfig, ClearedReport, u64, i128) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    close_setup();
++    let delay = nondet_delay();
++    (cfg, nondet_cleared(), delay, nondet_i128_full())
++}
++
++fn priced_in_band(cleared: &ClearedReport) -> Option<i128> {
++    cleared
++        .nav_per_share
++        .filter(|p| *p >= MIN_ANSWER && *p <= MAX_ANSWER)
++}
++
++#[rule]
++fn clear_wait_within_caps_waits_cooldown(e: Env) {
++    let (cfg, cleared, _, nav) = after_clear();
++    let last = priced_in_band(&cleared);
++    cvlr_assume!(last.is_some_and(|p| within_cap(&cfg, p, nav)));
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    let now = e.ledger().timestamp();
++    cvlr_assert!(now >= cleared.cleared_at.saturating_add(cfg.cooldown_secs));
++}
++
++#[rule]
++fn clear_wait_within_caps_can_pass(e: Env) {
++    let (cfg, cleared, _, nav) = after_clear();
++    let last = priced_in_band(&cleared);
++    cvlr_assume!(last.is_some_and(|p| within_cap(&cfg, p, nav)));
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    cvlr_satisfy!(last != Some(nav));
++}
++
++#[rule]
++fn clear_wait_beyond_caps_waits_delay(e: Env) {
++    let (cfg, cleared, delay, nav) = after_clear();
++    cvlr_assume!(!cleared
++        .nav_per_share
++        .is_some_and(|p| within_cap_any(&cfg, p, nav)));
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    let now = e.ledger().timestamp();
++    cvlr_assert!(now >= cleared.cleared_at.saturating_add(delay));
++}
++
++#[rule]
++fn clear_wait_beyond_caps_can_pass(e: Env) {
++    let (cfg, cleared, _, nav) = after_clear();
++    cvlr_assume!(!cleared
++        .nav_per_share
++        .is_some_and(|p| within_cap_any(&cfg, p, nav)));
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    cvlr_satisfy!(cleared.nav_per_share.is_some());
++}
++
++/// One report per cooldown, across a clear.
++#[rule]
++fn clear_wait_always_waits_cooldown(e: Env) {
++    let (cfg, cleared, _, nav) = after_clear();
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    let now = e.ledger().timestamp();
++    clog!(
++        now,
++        cleared.cleared_at,
++        cleared.nav_per_share,
++        cfg.cooldown_secs,
++        nav
++    );
++    clog!(
++        cfg.max_up_bps,
++        cfg.max_down_bps,
++        crate::certora_specs::mocked_delay()
++    );
++    cvlr_assert!(now >= cleared.cleared_at.saturating_add(cfg.cooldown_secs));
++}
++
++/// The violation above needs a delay shorter than the cooldown.
++#[rule]
++fn clear_wait_cooldown_when_delay_covers_it(e: Env) {
++    let (cfg, cleared, delay, nav) = after_clear();
++    cvlr_assume!(delay >= cfg.cooldown_secs);
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    let now = e.ledger().timestamp();
++    cvlr_assert!(now >= cleared.cleared_at.saturating_add(cfg.cooldown_secs));
++}
++
++/// A jump beyond the caps lands before a capped move could.
++#[rule]
++fn clear_wait_jump_lands_before_capped_move(e: Env) {
++    let (cfg, cleared, _, nav) = after_clear();
++    let last = priced_in_band(&cleared);
++    cvlr_assume!(last.is_some_and(|p| !within_cap_any(&cfg, p, nav)));
++    cvlr_assume!(cleared.cleared_at < u64::MAX / 2);
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    let now = e.ledger().timestamp();
++    cvlr_satisfy!(now < cleared.cleared_at.saturating_add(cfg.cooldown_secs));
++}
++
++/// The clear and the next report never share a ledger.
++#[rule]
++fn clear_wait_never_same_second(e: Env) {
++    let (cfg, cleared, _, nav) = after_clear();
++    cvlr_assume!(cleared.cleared_at < u64::MAX);
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    cvlr_assert!(e.ledger().timestamp() > cleared.cleared_at);
++}
++
++#[rule]
++fn clear_wait_can_pass(e: Env) {
++    let (cfg, cleared, _, nav) = after_clear();
++    guards::jump_after_clear_allowed(&e, &cfg, &cleared, nav);
++    cvlr_satisfy!(e.ledger().timestamp() > cleared.cleared_at);
++}
++
++/// The full attest after a clear: it waits the cooldown or the delay from the
++/// clear, whichever the cleared price calls for.
++#[rule]
++fn attest_after_clear_waits_from_clear(e: Env) {
++    let cfg = get_config(&e);
++    cvlr_assume!(config_is_valid(&cfg));
++    close_setup();
++    cvlr_assume!(get_latest(&e).is_none());
++    let cleared = get_cleared(&e).unwrap();
++    let delay = nondet_delay();
++    NavOracleContract::attest(&e, nondet_input(), signed_attester(&e));
++    let wait = cfg.cooldown_secs.min(delay);
++    cvlr_assert!(e.ledger().timestamp() >= cleared.cleared_at.saturating_add(wait));
++}
++
++#[rule]
++fn attest_after_clear_can_succeed(e: Env) {
++    let cfg = get_config(&e);
++    cvlr_assume!(config_is_valid(&cfg));
++    close_setup();
++    cvlr_assume!(get_latest(&e).is_none());
++    let cleared = get_cleared(&e).unwrap();
++    let _ = nondet_delay();
++    NavOracleContract::attest(&e, nondet_input(), signed_attester(&e));
++    cvlr_satisfy!(e.ledger().timestamp() > cleared.cleared_at);
++}
+diff --git a/contracts/nav-oracle/src/certora_specs/deviation_rules.rs b/contracts/nav-oracle/src/certora_specs/deviation_rules.rs
+new file mode 100644
+index 0000000..5f00e5b
+--- /dev/null
++++ b/contracts/nav-oracle/src/certora_specs/deviation_rules.rs
+@@ -0,0 +1,248 @@
++use cvlr_asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_nondet::nondet;
++use cvlr_soroban_derive::rule;
++use soroban_sdk::Env;
++
++use crate::certora_specs::{
++    config_is_valid, is_per_bps, nondet_config, nondet_i128_full, nondet_report, summarize_per_bps,
++    within_cap, within_cap_any,
++};
++use crate::guards;
++use crate::state::OracleConfig;
++use crate::{BPS_DENOM, MAX_ANSWER, MIN_ANSWER};
++
++/// `within_caps` reads only the two bps fields.
++fn nondet_caps_config() -> OracleConfig {
++    let cfg = OracleConfig {
++        freshness_duration: 1,
++        cooldown_secs: 1,
++        max_up_bps: nondet(),
++        max_down_bps: nondet(),
++        min_answer: MIN_ANSWER,
++        max_answer: MAX_ANSWER,
++    };
++    cvlr_assume!(cfg.max_up_bps > 0 && cfg.max_up_bps as i128 <= BPS_DENOM);
++    cvlr_assume!(cfg.max_down_bps > 0 && cfg.max_down_bps as i128 <= BPS_DENOM);
++    cfg
++}
++
++/// What `valid_config` and `nav_in_band` leave possible for any price.
++fn in_global_band(nav: i128) -> bool {
++    (MIN_ANSWER..=MAX_ANSWER).contains(&nav)
++}
++
++fn banded_rise() -> (OracleConfig, i128, i128) {
++    let cfg = nondet_caps_config();
++    let last = nondet_i128_full();
++    let nav = nondet_i128_full();
++    cvlr_assume!(in_global_band(last) && in_global_band(nav) && nav >= last);
++    (cfg, last, nav)
++}
++
++fn banded_fall() -> (OracleConfig, i128, i128) {
++    let cfg = nondet_caps_config();
++    let last = nondet_i128_full();
++    let nav = nondet_i128_full();
++    cvlr_assume!(in_global_band(last) && in_global_band(nav) && nav < last);
++    (cfg, last, nav)
++}
++
++/// No overflow inside the band: both sides stay below 2^81.
++fn rise_capped(cfg: &OracleConfig, last: i128, nav: i128) -> bool {
++    (nav - last).wrapping_mul(BPS_DENOM) <= last.wrapping_mul(cfg.max_up_bps as i128)
++}
++
++fn fall_capped(cfg: &OracleConfig, last: i128, nav: i128) -> bool {
++    (last - nav).wrapping_mul(BPS_DENOM) <= last.wrapping_mul(cfg.max_down_bps as i128)
++}
++
++#[rule]
++fn caps_rise_banded(_e: Env) {
++    let (cfg, last, nav) = banded_rise();
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_assert!(rise_capped(&cfg, last, nav));
++}
++
++#[rule]
++fn caps_rise_banded_admits(_e: Env) {
++    let (cfg, last, nav) = banded_rise();
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_satisfy!(nav > last);
++}
++
++#[rule]
++fn caps_fall_banded(_e: Env) {
++    let (cfg, last, nav) = banded_fall();
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_assert!(fall_capped(&cfg, last, nav));
++}
++
++#[rule]
++fn caps_fall_banded_admits(_e: Env) {
++    let (cfg, last, nav) = banded_fall();
++    cvlr_satisfy!(guards::within_caps_for_rules(&cfg, last, nav));
++}
++
++#[rule]
++fn caps_rise_banded_summarized(_e: Env) {
++    summarize_per_bps();
++    let (cfg, last, nav) = banded_rise();
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_assert!(rise_capped(&cfg, last, nav));
++}
++
++#[rule]
++fn caps_rise_banded_summarized_admits(_e: Env) {
++    summarize_per_bps();
++    let (cfg, last, nav) = banded_rise();
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_satisfy!(nav > last);
++}
++
++#[rule]
++fn caps_fall_banded_summarized(_e: Env) {
++    summarize_per_bps();
++    let (cfg, last, nav) = banded_fall();
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_assert!(fall_capped(&cfg, last, nav));
++}
++
++#[rule]
++fn caps_fall_banded_summarized_admits(_e: Env) {
++    summarize_per_bps();
++    let (cfg, last, nav) = banded_fall();
++    cvlr_satisfy!(guards::within_caps_for_rules(&cfg, last, nav));
++}
++
++/// No band: any last price, any new price, any valid bps.
++#[rule]
++fn caps_any_summarized(_e: Env) {
++    summarize_per_bps();
++    let cfg = nondet_caps_config();
++    let last = nondet_i128_full();
++    let nav = nondet_i128_full();
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_assert!(within_cap_any(&cfg, last, nav));
++}
++
++#[rule]
++fn caps_any_summarized_admits(_e: Env) {
++    summarize_per_bps();
++    let cfg = nondet_caps_config();
++    let last = nondet_i128_full();
++    let nav = nondet_i128_full();
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_satisfy!(nav < last);
++}
++
++/// The original rule's shape, through `within_deviation`, with the summary.
++#[rule]
++fn deviation_guard_enforces_cap_summarized(e: Env) {
++    summarize_per_bps();
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    cvlr_assume!(last.nav_per_share >= MIN_ANSWER);
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    cvlr_assert!(within_cap(&cfg, last.nav_per_share, nav));
++}
++
++#[rule]
++fn deviation_guard_summarized_admits(e: Env) {
++    summarize_per_bps();
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    cvlr_assume!(last.nav_per_share >= MIN_ANSWER);
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    cvlr_satisfy!(nav > last.nav_per_share);
++}
++
++/// The summary is sound: the real division meets its bounds.
++#[rule]
++fn per_bps_matches_division(_e: Env) {
++    let scaled = nondet_i128_full();
++    cvlr_assert!(is_per_bps(scaled, scaled / BPS_DENOM));
++}
++
++/// The same lemma on the products the band allows: 0 to MAX_ANSWER * BPS_DENOM.
++#[rule]
++fn per_bps_matches_division_banded(_e: Env) {
++    let scaled = nondet_i128_full();
++    cvlr_assume!(scaled >= 0 && scaled <= MAX_ANSWER * BPS_DENOM);
++    cvlr_assert!(is_per_bps(scaled, scaled / BPS_DENOM));
++}
++
++#[rule]
++fn per_bps_division_reachable(_e: Env) {
++    let scaled = nondet_i128_full();
++    cvlr_satisfy!(scaled < 0 && scaled / BPS_DENOM < -1);
++}
++
++/// The original rule with no assumption on the last price.
++#[rule]
++fn deviation_guard_enforces_cap_any_last_summarized(e: Env) {
++    summarize_per_bps();
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    cvlr_assert!(within_cap_any(&cfg, last.nav_per_share, nav));
++}
++
++#[rule]
++fn deviation_guard_any_last_summarized_admits(e: Env) {
++    summarize_per_bps();
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    cvlr_satisfy!(nav < last.nav_per_share);
++}
++
++/// Any positive last price, below MIN_ANSWER included.
++#[rule]
++fn deviation_guard_enforces_cap_positive_last_summarized(e: Env) {
++    summarize_per_bps();
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    cvlr_assume!(last.nav_per_share > 0);
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    cvlr_assert!(within_cap(&cfg, last.nav_per_share, nav));
++}
++
++/// A non-positive last price allows no move.
++#[rule]
++fn caps_nonpositive_last_pins_price(_e: Env) {
++    let cfg = nondet_caps_config();
++    let last = nondet_i128_full();
++    let nav = nondet_i128_full();
++    cvlr_assume!(last <= 0);
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_assert!(nav == last);
++}
++
++#[rule]
++fn caps_nonpositive_last_pins_price_summarized(_e: Env) {
++    summarize_per_bps();
++    let cfg = nondet_caps_config();
++    let last = nondet_i128_full();
++    let nav = nondet_i128_full();
++    cvlr_assume!(last <= 0);
++    cvlr_assume!(guards::within_caps_for_rules(&cfg, last, nav));
++    cvlr_assert!(nav == last);
++}
++
++#[rule]
++fn caps_nonpositive_last_admits_same_price(_e: Env) {
++    let cfg = nondet_caps_config();
++    let last = nondet_i128_full();
++    cvlr_assume!(last < 0);
++    cvlr_satisfy!(guards::within_caps_for_rules(&cfg, last, last));
++}
+diff --git a/contracts/nav-oracle/src/certora_specs/issue435_rules.rs b/contracts/nav-oracle/src/certora_specs/issue435_rules.rs
+new file mode 100644
+index 0000000..86b8cc7
+--- /dev/null
++++ b/contracts/nav-oracle/src/certora_specs/issue435_rules.rs
+@@ -0,0 +1,134 @@
++use cvlr_asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_nondet::nondet;
++use cvlr_soroban_derive::rule;
++use soroban_sdk::{Address, Env};
++
++use crate::certora_specs::{
++    config_is_valid, input_passes_guards, nondet_config, nondet_input, report_is_consistent,
++    report_outlives_cooldown, signed_attester,
++};
++use crate::governance::shortens_freshness_only;
++use crate::guards;
++use crate::state::{get_config, get_latest, nav_paused, NavInput, NavReport};
++use crate::NavOracleContract;
++
++/// The fix: attest stores no report expiring inside its own cooldown.
++#[rule]
++fn attest_stored_report_outlives_cooldown(e: Env) {
++    let cfg = get_config(&e);
++    cvlr_assume!(config_is_valid(&cfg));
++    let now = e.ledger().timestamp();
++    let input = nondet_input();
++    let asked = input.expires_at;
++    NavOracleContract::attest(&e, input, signed_attester(&e));
++    let stored = asked.min(now.saturating_add(cfg.freshness_duration));
++    cvlr_assert!(stored >= now.saturating_add(cfg.cooldown_secs));
++}
++
++/// The first run's witness, now expected unreachable.
++#[rule]
++fn attest_can_store_report_expiring_inside_cooldown(e: Env) {
++    let cfg = get_config(&e);
++    cvlr_assume!(config_is_valid(&cfg));
++    let now = e.ledger().timestamp();
++    let input = nondet_input();
++    let asked = input.expires_at;
++    NavOracleContract::attest(&e, input, signed_attester(&e));
++    let stored = asked.min(now.saturating_add(cfg.freshness_duration));
++    cvlr_satisfy!(stored < now.saturating_add(cfg.cooldown_secs));
++}
++
++/// The guards attest runs on the expiry, composed: once a report built from a
++/// passing input goes stale, its cooldown has ended.
++#[rule]
++fn fresh_report_never_stale_in_cooldown(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let expires_at: u64 = nondet();
++    guards::expires_in_future(&e, expires_at);
++    guards::expires_covers_cooldown(&e, &cfg, expires_at);
++    let accepted_at = e.ledger().timestamp();
++    let stored = expires_at.min(accepted_at.saturating_add(cfg.freshness_duration));
++    let later: u64 = nondet();
++    cvlr_assume!(later > stored);
++    cvlr_assert!(later >= accepted_at.saturating_add(cfg.cooldown_secs));
++}
++
++#[rule]
++fn fresh_report_can_go_stale(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let expires_at: u64 = nondet();
++    guards::expires_in_future(&e, expires_at);
++    guards::expires_covers_cooldown(&e, &cfg, expires_at);
++    let accepted_at = e.ledger().timestamp();
++    let stored = expires_at.min(accepted_at.saturating_add(cfg.freshness_duration));
++    let later: u64 = nondet();
++    cvlr_satisfy!(later > stored && stored < accepted_at.saturating_add(cfg.freshness_duration));
++}
++
++/// The one config change that lands at once keeps the fix.
++#[rule]
++fn instant_config_change_keeps_report_outliving_cooldown(_e: Env) {
++    let old = nondet_config();
++    let new = nondet_config();
++    cvlr_assume!(config_is_valid(&old) && config_is_valid(&new));
++    cvlr_assume!(shortens_freshness_only(&old, &new));
++    let r = crate::certora_specs::nondet_report();
++    cvlr_assume!(report_outlives_cooldown(&old, &r));
++    cvlr_assert!(report_outlives_cooldown(&new, &r));
++}
++
++/// A timelocked change that raises the cooldown can still leave a stored
++/// report stale inside the new cooldown.
++#[rule]
++fn timelocked_config_change_can_reopen_stale_in_cooldown(_e: Env) {
++    let old = nondet_config();
++    let new = nondet_config();
++    cvlr_assume!(config_is_valid(&old) && config_is_valid(&new));
++    let r = crate::certora_specs::nondet_report();
++    cvlr_assume!(r.expires_at > r.accepted_at);
++    cvlr_assume!(report_outlives_cooldown(&old, &r));
++    let now: u64 = nondet();
++    cvlr_assume!(now > r.expires_at);
++    cvlr_satisfy!(now < r.accepted_at.saturating_add(new.cooldown_secs));
++}
++
++/// A report attest could have stored, now expired, and a fresh input that
++/// passes every guard but the cooldown.
++fn stale_report_and_valid_input(e: &Env, in_cooldown: bool) -> (NavInput, Address) {
++    let cfg = get_config(e);
++    cvlr_assume!(config_is_valid(&cfg));
++    cvlr_assume!(!nav_paused(e));
++    let now = e.ledger().timestamp();
++    let last: NavReport = get_latest(e).unwrap();
++    cvlr_assume!(report_is_consistent(&cfg, &last, now));
++    cvlr_assume!(report_outlives_cooldown(&cfg, &last));
++    cvlr_assume!(now > last.expires_at);
++    let cooldown_ends = last.accepted_at.saturating_add(cfg.cooldown_secs);
++    cvlr_assume!((now < cooldown_ends) == in_cooldown);
++    let input = nondet_input();
++    cvlr_assume!(input_passes_guards(e, &cfg, &last, &input));
++    (input, signed_attester(e))
++}
++
++/// The first run's #435 witness, under what attest now guarantees: expected
++/// unreachable.
++#[rule]
++fn stale_in_cooldown_state_reachable(e: Env) {
++    let _ = stale_report_and_valid_input(&e, true);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn stale_after_cooldown_state_reachable(e: Env) {
++    let _ = stale_report_and_valid_input(&e, false);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn stale_after_cooldown_accepts_valid_attest(e: Env) {
++    let (input, caller) = stale_report_and_valid_input(&e, false);
++    NavOracleContract::attest(&e, input, caller);
++    cvlr_satisfy!(true);
++}
+diff --git a/contracts/nav-oracle/src/certora_specs/mod.rs b/contracts/nav-oracle/src/certora_specs/mod.rs
+new file mode 100644
+index 0000000..04fb6aa
+--- /dev/null
++++ b/contracts/nav-oracle/src/certora_specs/mod.rs
+@@ -0,0 +1,200 @@
++mod admin_rules;
++mod attest_rules;
++mod clear_rules;
++mod deviation_rules;
++mod issue435_rules;
++mod probe_rules;
++mod pure_rules;
++
++use cvlr_nondet::nondet;
++use cvlr_soroban::{is_auth, nondet_address, nondet_bytesn, nondet_string};
++use soroban_sdk::{Address, Env};
++use stellar_access::access_control;
++
++use crate::state::{ClearedReport, NavInput, NavReport, OracleConfig, ATTESTER_ROLE};
++use crate::{
++    BPS_DENOM, MAX_ANSWER, MAX_FRESHNESS_SECS, MAX_PROOF_URI_LEN, MIN_ANSWER, MIN_COOLDOWN_SECS,
++};
++
++fn nondet_i128_full() -> i128 {
++    let hi: u64 = nondet();
++    let lo: u64 = nondet();
++    (((hi as u128) << 64) | lo as u128) as i128
++}
++
++fn nondet_config() -> OracleConfig {
++    OracleConfig {
++        freshness_duration: nondet(),
++        cooldown_secs: nondet(),
++        max_up_bps: nondet(),
++        max_down_bps: nondet(),
++        min_answer: nondet_i128_full(),
++        max_answer: nondet_i128_full(),
++    }
++}
++
++fn nondet_input() -> NavInput {
++    NavInput {
++        nav_per_share: nondet_i128_full(),
++        expires_at: nondet(),
++        proof_hash: nondet_bytesn(),
++        proof_uri: nondet_string(),
++    }
++}
++
++fn nondet_report() -> NavReport {
++    NavReport {
++        nav_per_share: nondet_i128_full(),
++        expires_at: nondet(),
++        accepted_at: nondet(),
++        proof_hash: nondet_bytesn(),
++        proof_uri: nondet_string(),
++    }
++}
++
++fn config_is_valid(cfg: &OracleConfig) -> bool {
++    cfg.freshness_duration != 0
++        && cfg.freshness_duration <= MAX_FRESHNESS_SECS
++        && cfg.cooldown_secs >= MIN_COOLDOWN_SECS
++        && cfg.cooldown_secs <= cfg.freshness_duration
++        && cfg.min_answer >= MIN_ANSWER
++        && cfg.max_answer >= cfg.min_answer
++        && cfg.max_answer <= MAX_ANSWER
++        && cfg.max_up_bps > 0
++        && cfg.max_up_bps as i128 <= BPS_DENOM
++        && cfg.max_down_bps > 0
++        && cfg.max_down_bps as i128 <= BPS_DENOM
++}
++
++fn in_band(cfg: &OracleConfig, nav: i128) -> bool {
++    nav >= cfg.min_answer && nav <= cfg.max_answer
++}
++
++/// The cap stated without division: the move times 10,000 is at most the last
++/// price times the allowed bps.
++fn within_cap(cfg: &OracleConfig, last: i128, next: i128) -> bool {
++    let bps = if next >= last {
++        cfg.max_up_bps
++    } else {
++        cfg.max_down_bps
++    };
++    (next - last).abs() * BPS_DENOM <= last * bps as i128
++}
++
++/// What attest itself guarantees about a report it stored.
++fn report_is_consistent(cfg: &OracleConfig, r: &NavReport, now: u64) -> bool {
++    r.accepted_at <= now
++        && r.expires_at > r.accepted_at
++        && r.expires_at <= r.accepted_at.saturating_add(cfg.freshness_duration)
++        && in_band(cfg, r.nav_per_share)
++}
++
++fn is_attester(e: &Env, a: &Address) -> bool {
++    access_control::has_role(e, a, &ATTESTER_ROLE).is_some()
++}
++
++fn signed_attester(e: &Env) -> Address {
++    let caller = nondet_address();
++    cvlr_asserts::cvlr_assume!(is_attester(e, &caller) && is_auth(caller.clone()));
++    caller
++}
++
++fn input_passes_guards(e: &Env, cfg: &OracleConfig, last: &NavReport, input: &NavInput) -> bool {
++    in_band(cfg, input.nav_per_share)
++        && within_cap(cfg, last.nav_per_share, input.nav_per_share)
++        && input.expires_at > e.ledger().timestamp()
++        && input.proof_hash.to_array() != [0; 32]
++        && input.proof_uri.len() <= MAX_PROOF_URI_LEN
++}
++
++static mut MOCKED_DELAY: u64 = 0;
++
++/// What the vault's clock answers for the governance delay: a nondet value in
++/// the timelock's bounds, fixed for the rest of the rule.
++fn nondet_delay() -> u64 {
++    let delay: u64 = nondet();
++    cvlr_asserts::cvlr_assume!(strata_timelock::delay::in_bounds(delay));
++    unsafe { MOCKED_DELAY = delay };
++    delay
++}
++
++static mut MOCKED_SETUP_OPEN: bool = true;
++
++/// Setup has closed, for the guards that read it.
++fn close_setup() {
++    unsafe { MOCKED_SETUP_OPEN = false };
++}
++
++pub(crate) fn mocked_setup_open() -> bool {
++    unsafe { MOCKED_SETUP_OPEN }
++}
++
++pub(crate) fn mocked_delay() -> u64 {
++    unsafe { MOCKED_DELAY }
++}
++
++/// The cap without overflow for any last price: a non-positive last price
++/// allows no move.
++fn within_cap_any(cfg: &OracleConfig, last: i128, next: i128) -> bool {
++    let bps = if next >= last {
++        cfg.max_up_bps
++    } else {
++        cfg.max_down_bps
++    } as u128;
++    let room = if last > 0 {
++        (last as u128).saturating_mul(bps)
++    } else {
++        0
++    };
++    next.abs_diff(last).saturating_mul(BPS_DENOM as u128) <= room
++}
++
++/// Attest stores no report that goes stale before its own cooldown ends.
++fn report_outlives_cooldown(cfg: &OracleConfig, r: &NavReport) -> bool {
++    r.expires_at >= r.accepted_at.saturating_add(cfg.cooldown_secs)
++}
++
++fn nondet_cleared() -> ClearedReport {
++    let has_price: bool = nondet();
++    ClearedReport {
++        nav_per_share: if has_price {
++            Some(nondet_i128_full())
++        } else {
++            None
++        },
++        cleared_at: nondet(),
++    }
++}
++
++static mut SUMMARIZE_PER_BPS: bool = false;
++
++/// Replaces the i128 division in `within_caps` with its defining bounds, so the
++/// solver skips the software divide. `per_bps_matches_division` proves the bounds.
++fn summarize_per_bps() {
++    unsafe { SUMMARIZE_PER_BPS = true };
++}
++
++/// Rust's truncating division by `BPS_DENOM`: the remainder has the sign of
++/// the dividend and is smaller than the divisor. Written without wrapping, as
++/// the prover models a wrapped i128 product loosely.
++fn is_per_bps(scaled: i128, q: i128) -> bool {
++    if q < i128::MIN / BPS_DENOM || q > i128::MAX / BPS_DENOM {
++        return false;
++    }
++    let base = q * BPS_DENOM;
++    if scaled >= 0 {
++        base <= scaled && scaled - BPS_DENOM < base
++    } else {
++        scaled <= base && base < scaled + BPS_DENOM
++    }
++}
++
++pub(crate) fn per_bps(scaled: i128) -> i128 {
++    if unsafe { SUMMARIZE_PER_BPS } {
++        let q = nondet_i128_full();
++        cvlr_asserts::cvlr_assume!(is_per_bps(scaled, q));
++        q
++    } else {
++        scaled / BPS_DENOM
++    }
++}
+diff --git a/contracts/nav-oracle/src/certora_specs/probe_rules.rs b/contracts/nav-oracle/src/certora_specs/probe_rules.rs
+new file mode 100644
+index 0000000..9020055
+--- /dev/null
++++ b/contracts/nav-oracle/src/certora_specs/probe_rules.rs
+@@ -0,0 +1,45 @@
++use cvlr_asserts::{cvlr_assume, cvlr_satisfy};
++use cvlr_soroban_derive::rule;
++use soroban_sdk::Env;
++
++use crate::certora_specs::{config_is_valid, signed_attester};
++use crate::state::{get_cleared, get_config, get_latest, nav_paused};
++
++#[rule]
++fn probe_valid_config_reads(e: Env) {
++    cvlr_satisfy!(config_is_valid(&get_config(&e)));
++}
++
++#[rule]
++fn probe_latest_reads(e: Env) {
++    cvlr_satisfy!(get_latest(&e).is_some());
++}
++
++#[rule]
++fn probe_cleared_reads(e: Env) {
++    cvlr_satisfy!(get_cleared(&e).is_some());
++}
++
++#[rule]
++fn probe_signed_attester(e: Env) {
++    let _ = signed_attester(&e);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn probe_unpaused_valid_attester(e: Env) {
++    cvlr_assume!(!nav_paused(&e));
++    cvlr_assume!(config_is_valid(&get_config(&e)));
++    let _ = signed_attester(&e);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn probe_paused_reads(e: Env) {
++    cvlr_satisfy!(nav_paused(&e));
++}
++
++#[rule]
++fn probe_unpaused_reads(e: Env) {
++    cvlr_satisfy!(!nav_paused(&e));
++}
+diff --git a/contracts/nav-oracle/src/certora_specs/pure_rules.rs b/contracts/nav-oracle/src/certora_specs/pure_rules.rs
+new file mode 100644
+index 0000000..560ac1f
+--- /dev/null
++++ b/contracts/nav-oracle/src/certora_specs/pure_rules.rs
+@@ -0,0 +1,129 @@
++use cvlr_asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_log::clog;
++use cvlr_nondet::nondet;
++use cvlr_soroban_derive::rule;
++use soroban_sdk::Env;
++
++use crate::certora_specs::{
++    config_is_valid, in_band, nondet_config, nondet_i128_full, nondet_report, within_cap,
++    within_cap_any,
++};
++use crate::guards;
++use crate::MIN_ANSWER;
++
++#[rule]
++fn deviation_guard_enforces_cap(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    cvlr_assume!(last.nav_per_share >= MIN_ANSWER);
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    cvlr_assert!(within_cap(&cfg, last.nav_per_share, nav));
++}
++
++#[rule]
++fn deviation_guard_admits_a_move(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    cvlr_assume!(last.nav_per_share >= MIN_ANSWER);
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    cvlr_satisfy!(nav < last.nav_per_share);
++}
++
++#[rule]
++fn band_guard_enforces_band(e: Env) {
++    let cfg = nondet_config();
++    let nav = nondet_i128_full();
++    guards::nav_in_band(&e, &cfg, nav);
++    cvlr_assert!(in_band(&cfg, nav));
++}
++
++#[rule]
++fn band_guard_admits_a_price(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let nav = nondet_i128_full();
++    guards::nav_in_band(&e, &cfg, nav);
++    cvlr_satisfy!(nav > cfg.min_answer);
++}
++
++#[rule]
++fn config_guard_admits_only_valid(e: Env) {
++    let cfg = nondet_config();
++    guards::valid_config(&e, &cfg);
++    cvlr_assert!(config_is_valid(&cfg));
++}
++
++#[rule]
++fn config_guard_admits_a_config(e: Env) {
++    let cfg = nondet_config();
++    guards::valid_config(&e, &cfg);
++    cvlr_satisfy!(cfg.cooldown_secs < cfg.freshness_duration);
++}
++
++#[rule]
++fn cooldown_guard_enforces_wait(e: Env) {
++    let cfg = nondet_config();
++    let last = nondet_report();
++    guards::cooldown_elapsed(&e, &cfg, &last);
++    let now: u64 = e.ledger().timestamp();
++    cvlr_assert!(now >= last.accepted_at.saturating_add(cfg.cooldown_secs));
++}
++
++#[rule]
++fn cooldown_guard_admits_after_wait(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    guards::cooldown_elapsed(&e, &cfg, &last);
++    cvlr_satisfy!(last.accepted_at < e.ledger().timestamp());
++}
++
++/// The checked rewrite: no assumption on the last price at all.
++#[rule]
++fn deviation_guard_enforces_cap_any_last(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    clog!(last.nav_per_share, nav, cfg.max_up_bps, cfg.max_down_bps);
++    cvlr_assert!(within_cap_any(&cfg, last.nav_per_share, nav));
++}
++
++#[rule]
++fn deviation_guard_any_last_admits_a_move(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let last = nondet_report();
++    let nav = nondet_i128_full();
++    guards::within_deviation(&e, &cfg, &last, nav);
++    cvlr_satisfy!(nav > last.nav_per_share);
++}
++
++#[rule]
++fn expiry_guard_covers_cooldown(e: Env) {
++    let cfg = nondet_config();
++    let expires_at: u64 = nondet();
++    guards::expires_covers_cooldown(&e, &cfg, expires_at);
++    let now = e.ledger().timestamp();
++    let stored = expires_at.min(now.saturating_add(cfg.freshness_duration));
++    cvlr_assert!(stored >= now.saturating_add(cfg.cooldown_secs));
++}
++
++#[rule]
++fn expiry_guard_admits_an_expiry(e: Env) {
++    let cfg = nondet_config();
++    cvlr_assume!(config_is_valid(&cfg));
++    let expires_at: u64 = nondet();
++    guards::expires_covers_cooldown(&e, &cfg, expires_at);
++    cvlr_satisfy!(
++        expires_at
++            < e.ledger()
++                .timestamp()
++                .saturating_add(cfg.freshness_duration)
++    );
++}
+diff --git a/contracts/nav-oracle/src/governance.rs b/contracts/nav-oracle/src/governance.rs
+index 0261265..5d7368e 100644
+--- a/contracts/nav-oracle/src/governance.rs
++++ b/contracts/nav-oracle/src/governance.rs
+@@ -78,10 +78,17 @@ fn vault_clock(e: &Env) -> Clock {
+ }
+ 
+ /// Seconds a change proposed now waits, from the vault's clock.
++#[cfg(not(feature = "certora"))]
+ pub(crate) fn delay(e: &Env) -> u64 {
+     vault_clock(e).delay
+ }
+ 
++/// The prover does not model the vault call; the rule picks the delay.
++#[cfg(feature = "certora")]
++pub(crate) fn delay(_e: &Env) -> u64 {
++    crate::certora_specs::mocked_delay()
++}
++
+ pub(crate) fn bind_vault(e: &Env, vault: &Address) {
+     setup::bind_source(e, vault).unwrap_or_else(|r| refuse(e, r));
+     VaultBound {
+diff --git a/contracts/nav-oracle/src/guards.rs b/contracts/nav-oracle/src/guards.rs
+index 260e1a5..0d6108e 100644
+--- a/contracts/nav-oracle/src/guards.rs
++++ b/contracts/nav-oracle/src/guards.rs
+@@ -166,7 +166,7 @@ pub(crate) fn jump_after_clear_allowed(
+     cleared: &ClearedReport,
+     nav_per_share: i128,
+ ) {
+-    if setup::is_open(e) {
++    if setup_is_open(e) {
+         return;
+     }
+     let now = e.ledger().timestamp();
+@@ -182,6 +182,17 @@ pub(crate) fn jump_after_clear_allowed(
+     }
+ }
+ 
++#[cfg(not(feature = "certora"))]
++fn setup_is_open(e: &Env) -> bool {
++    setup::is_open(e)
++}
++
++/// The prover reads an instance bool imprecisely; the rule picks the value.
++#[cfg(feature = "certora")]
++fn setup_is_open(_e: &Env) -> bool {
++    crate::certora_specs::mocked_setup_open()
++}
++
+ /// Checked arithmetic: a price read from an earlier report shape never passed
+ /// this version's band.
+ fn within_caps(cfg: &OracleConfig, last: i128, nav_per_share: i128) -> bool {
+@@ -191,6 +202,17 @@ fn within_caps(cfg: &OracleConfig, last: i128, nav_per_share: i128) -> bool {
+         cfg.max_down_bps
+     };
+     last.checked_mul(bps as i128)
+-        .and_then(|scaled| u128::try_from(scaled / BPS_DENOM).ok())
++        .and_then(|scaled| {
++            #[cfg(not(feature = "certora"))]
++            let per_bps = scaled / BPS_DENOM;
++            #[cfg(feature = "certora")]
++            let per_bps = crate::certora_specs::per_bps(scaled);
++            u128::try_from(per_bps).ok()
++        })
+         .is_some_and(|bound| nav_per_share.abs_diff(last) <= bound)
+ }
++
++#[cfg(feature = "certora")]
++pub(crate) fn within_caps_for_rules(cfg: &OracleConfig, last: i128, nav_per_share: i128) -> bool {
++    within_caps(cfg, last, nav_per_share)
++}
+diff --git a/contracts/nav-oracle/src/lib.rs b/contracts/nav-oracle/src/lib.rs
+index a70e43e..12b6839 100644
+--- a/contracts/nav-oracle/src/lib.rs
++++ b/contracts/nav-oracle/src/lib.rs
+@@ -851,5 +851,8 @@ impl NavOracleContract {
+     }
+ }
+ 
++#[cfg(feature = "certora")]
++mod certora_specs;
++
+ #[cfg(test)]
+ mod test;
