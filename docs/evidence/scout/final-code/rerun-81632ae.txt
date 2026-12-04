@@ -1,0 +1,25 @@
+Scout re-run on commit 81632ae
+==============================
+
+Date (UTC): 2026-12-03, 14:29Z to 14:31Z. Exit code 0 for both passes.
+
+Tool: cargo-scout-audit 0.3.17, installed locally with `cargo install
+cargo-scout-audit --locked --version 0.3.17` (arm64 macOS), detector
+toolchain nightly-2025-09-18. Same version as the run in command.txt, which
+used the Docker image.
+
+Code: commit 81632ae1b6790ef5bc5ec9e9bfda3a6d5ef8a133, copied as in
+command.txt (rsync without target, node_modules and .git; test_snapshots
+removed) and checked against `git archive` of the commit.
+
+dylint workaround: a local rust-clippy clone with a `master` branch, used
+through `url.<clone>.insteadOf=https://github.com/rust-lang/rust-clippy`
+instead of the git hook.
+
+Command, from the copy's root:
+
+  SCOUT_OFFLINE=1 cargo scout-audit --output-format json --output-path report.json
+  SCOUT_OFFLINE=1 cargo scout-audit --output-format md --output-path report.md
+
+Result: 41 findings, the same detectors, files, lines and columns as
+scout-report.json in this folder. None gone, none new.
