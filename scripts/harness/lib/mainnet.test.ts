@@ -219,7 +219,7 @@ describe("startMainnet", () => {
 		for (const name of ROLE_NAMES) expect(text).toContain(config.roles[name])
 		expect(text).toContain(config.leftoverTo)
 		expect(text).toContain(`owner        ${config.owner}`)
-		expect(text).toContain("350.0000000 XLM")
+		expect(text).toContain("330.0000000 XLM")
 	})
 
 	it("a dry run reports a failed balance read instead of printing 0 XLM", async () => {
@@ -269,7 +269,7 @@ describe("startMainnet", () => {
 		const { server, sent } = fakeMainnet(fundedFor(keys, config, 100n))
 
 		await expect(start(config, keys, server, false).started).rejects.toThrow(
-			"pay it 250.0000000 XLM more",
+			"pay it 230.0000000 XLM more",
 		)
 		expect(sent).toEqual([])
 	})
@@ -540,7 +540,7 @@ describe("what a dry run says before a real deploy", () => {
 		await started
 		const text = log.join("\n")
 		expect(text).toContain(
-			`not ready:\n  the deployer ${keys.deployer.publicKey()} holds 100.0000000 XLM, and a mainnet deploy needs 350.0000000 XLM: pay it 250.0000000 XLM more`,
+			`not ready:\n  the deployer ${keys.deployer.publicKey()} holds 100.0000000 XLM, and a mainnet deploy needs 330.0000000 XLM: pay it 230.0000000 XLM more`,
 		)
 		expect(text).not.toContain("the deploy would start now")
 		expect(sent).toEqual([])

@@ -200,7 +200,7 @@ before deploying: no one can change any of these afterwards.
 2. `npm run deploy -- --network mainnet --dry-run` creates the two keys if
    they are missing. It prints their public keys, the configuration, the
    asset's code, issuer and contract ID, the balance the deployer needs, and
-   what is not ready yet. It sends nothing. The required balance, 350 XLM, is
+   what is not ready yet. It sends nothing. The required balance, 330 XLM, is
    set in `lib/network.ts`; estimate the deploy's cost again before a real
    deploy, since fees and rent change.
 3. Pay the deployer that balance, from any wallet.

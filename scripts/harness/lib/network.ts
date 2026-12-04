@@ -79,8 +79,8 @@ const LOCAL_COOLDOWN_SECS = 5
 const TESTNET_COOLDOWN_SECS = 60
 const MAINNET_COOLDOWN_SECS = 60
 
-// A late-2026 estimate put the deploy at about 330 XLM; estimate again before a real deploy.
-const MAINNET_DEPLOYER_STROOPS = 350n * 10_000_000n
+// A late-2026 estimate and mainnet upload simulations put the deploy at ~316-330 XLM; estimate again before a real deploy.
+const MAINNET_DEPLOYER_STROOPS = 330n * 10_000_000n
 
 // 1 XLM of reserve, governance's setup calls (about 0.52 XLM at mainnet's settings on 2026-11-30) and its seven offers, with room.
 const MAINNET_SETUP_ACCOUNT_XLM = "5"
