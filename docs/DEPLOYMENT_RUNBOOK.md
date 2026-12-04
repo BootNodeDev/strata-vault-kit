@@ -110,7 +110,7 @@ The whole path on one page. Each step links to its section.
 | Step | Who, and with which key or wallet | Where, and how long | XLM | It worked when |
 |---|---|---|---|---|
 | 1. [Decide the values, the roles, the asset, and the share token's name and symbol](#21-decide-the-values) | The operator, with the fund's decision makers. The name and symbol can never change after the deploy | The operator's clone. Days | None | `mainnet.json` and `lib/network.ts` hold your values, committed |
-| 2. [Choose the commit and build](#22-the-commit-the-tools-and-the-build) | The operator | A Linux x86_64 machine. Minutes | None | CI built that commit green, and your Wasm hashes equal CI's |
+| 2. [Choose the commit and build](#22-the-commit-the-tools-and-the-build) | The operator | Git, Node.js and Docker (container build). Minutes | None | CI built that commit green, and `build:reproducible --compare` installs matching Wasm |
 | 3. Rehearse: [the hand-over scenario](#what-can-be-rehearsed-and-where) on a local network; on testnet [a deploy](#3-deploy-to-testnet), [the owner's signing](#44-rehearse-the-owners-signing), [the multisig drill](#84-rehearse-it-on-testnet-first), [a keep-alive run](#102-keep-alive) | The operator, the owner, each authority's signers | A local network and testnet. Hours to days, before the mainnet deploy | Testnet XLM, free | Each rehearsal passes or lands as its section says |
 | 4. [Dry run](#41-the-dry-run) | The operator. The first run creates the setup key file | The same machine. Minutes | None | No problem listed but the deployer's shortfall |
 | 5. [Back up the setup key file](#back-up-the-setup-key-file-now) | The operator, and a second person who keeps the backup | Offline. Minutes, before any XLM is sent | None | The copy matches the file byte for byte |
@@ -309,25 +309,36 @@ pinned Rust toolchain, `stellar` 27.0.0, Node.js 22, `npm ci`,
 ([Quickstart step 2](./INTEGRATION_QUICKSTART.md#step-2-install-the-rust-toolchain-and-the-stellar-cli)).
 
 **Build where CI builds, and compare.** The workflow's `contracts` job prints
-the SHA-256 of each Wasm, built on Linux x86_64, on every run. Its
-`wasm-hashes` job builds twice, in two directories, and fails if the hashes
-differ; it runs on every push, and is skipped on a pull request that changes
-only documents. A pull-request run builds the pull request merged into its
-base, which may not be your commit, so use the run for the push. If your
-repository is a fork, turn GitHub Actions on in its settings first. Build the Wasm you deploy on Linux x86_64 too, with the same toolchain,
-and check that each hash equals the one CI printed. If yours differ, for
-example on macOS, build on a Linux x86_64 machine or virtual machine. Do not
-deploy Wasm whose hashes nobody can reproduce from CI's build of the same
-commit. GitHub keeps workflow logs for a limited time: keep a copy of CI's
-hashes with the deployment record.
+the SHA-256 of each Wasm, built on Linux x86_64 (`ubuntu-26.04`), on every run.
+Its `wasm-hashes` job builds in the pinned container and fails if the hashes
+differ from CI's build; it runs on every push, and is skipped on a pull request
+that changes only documents. A pull-request run builds the pull request merged
+into its base, which may not be your commit, so use the run for the push. If
+your repository is a fork, turn GitHub Actions on in its settings first. Build
+and install the container Wasm before deploying to mainnet:
+
+```sh
+gh run list --commit <commit> --workflow build.yml --event push
+gh run view <run id>
+gh run view --job <wasm-hashes job id> --log > ci-hashes.log
+npm run build:reproducible -- --compare ci-hashes.log --install
+```
+
+This checks every Wasm hash against CI's build and records the comparison in
+`target/wasm32v1-none/release/reproducible-build.json` (documented in full in
+[the harness README](../scripts/harness/README.md#checking-a-deployment-against-the-source)).
+GitHub keeps workflow logs for a limited time: keep a copy of CI's hashes with
+the deployment record.
 
 What the deploy enforces, or relies on:
 
 - **It does not build.** It hashes the Wasm files in
   `target/wasm32v1-none/release/` and records those hashes with the
-  checked-out commit. Nothing checks that the files were built from that
-  commit. Run `stellar contract build` right before you deploy, at the commit
-  you deploy.
+  checked-out commit. A mainnet deploy refuses Wasm that is not a container
+  build of that commit compared with a reference via `--install`, and every
+  deploy stops if an uploaded Wasm hash differs from what it checked. On
+  testnet, run `stellar contract build` right before you deploy, at the commit
+  you deploy (or install a compared container build).
 - **It refuses uncommitted changes** to tracked files on testnet and mainnet,
   because the commit it records could not rebuild what it ships. Untracked and
   ignored files, such as your key files, do not count.
@@ -1126,17 +1137,19 @@ A third party checks a deployment in three steps:
    On Linux, `sha256sum` does the same. The asset is a Stellar Asset Contract,
    which runs no Wasm, so only its ID is checked.
 
-2. **What the commit builds.** On the same operating system and CPU as the
-   deploy's build, rebuild at the manifest's commit and compare:
+2. **What the commit builds.** Rebuild in the pinned container from any host with
+   Git, Node.js and Docker (see the
+   [harness README](../scripts/harness/README.md#checking-a-deployment-against-the-source)),
+   or build directly on Linux x86_64 (`ubuntu-26.04`):
 
    ```sh
    git checkout <commit>
-   stellar contract build
-   shasum -a 256 target/wasm32v1-none/release/*.wasm
+   npm run build:reproducible -- --compare deployments/production.json
    ```
 
-   Use `stellar` 27.0.0 and the toolchain in `rust-toolchain.toml`. A build on
-   another platform can give different hashes for the same commit.
+   If rebuilding without the container, use `stellar` 27.0.0 and the toolchain
+   in `rust-toolchain.toml` on Linux x86_64; a macOS native build gives
+   different hashes for eight of the ten contracts.
 
 3. **What CI built.** Compare with the hashes the `contracts` job printed for
    a push of that commit (2.2).
@@ -1574,6 +1587,7 @@ mainnet (`--dry-run` is for mainnet only). Everything else it lists under
 | `roles.compliance-backup is roles.compliance` | Name a second account |
 | `owner is not an account address` / `is a setup key` / `is roles.treasury` / `is roles.compliance` | Name another account (2.6) |
 | `the deployer <deployer> holds ... XLM, and a mainnet deploy needs ... XLM: pay it ... XLM more` | Pay the deployer (4.2) |
+| `the wasm was built on this machine and not compared with any reference...` | Build in the container and install with `--compare` (2.2) |
 
 ### A.3 The mainnet deploy
 
