@@ -635,11 +635,18 @@ lists the powers that act at once.
 
 ## Storage lifetime
 
-An archived contract instance refuses every call, so an archived vault instance
-stops the vault. Each kit call renews what it touches, but an idle deployment
-can still archive
+Each kit call renews what it touches, but an idle deployment can still archive
 ([X11](./THREAT_MODEL.md#x11-storage-that-expires),
-[kit spec §5](./kit-spec.md#5-storage-lifetime-ttl-policy)).
+[kit spec §5](./kit-spec.md#5-storage-lifetime-ttl-policy)). Archiving loses no
+state. An archived instance, Wasm or persistent entry keeps its value, and a
+transaction that includes the restore brings it back and pays for the restore.
+Simulation adds the restore to a transaction that touches the entry. Only
+temporary entries read as absent when they expire. The kit's own code keeps
+none; OpenZeppelin's share-token allowances and admin-role offers are
+temporary and expire on purpose. So what an operator watches is the restore
+cost, and whether each client sends the restore: a client that does not submit
+the transaction as simulated, restore included, fails until the entry is
+restored.
 
 ### T1. Instance or code close to archiving
 
@@ -648,7 +655,9 @@ can still archive
   Wasm the registry deploys from (`identity_wasm()`): compare
   `liveUntilLedgerSeq` with the latest ledger. `stellar ledger entry fetch` reads the same value.
 - **Threshold:** Warning when fewer than 7 days (120,960 ledgers) remain.
-  Critical under 2 days (34,560 ledgers), or once archived.
+  Critical under 2 days (34,560 ledgers), and while anything is archived.
+  Nothing is lost then, but each call pays the restore, and a client that
+  does not send it fails.
 - **Told:** on call.
 - **Response:** run
   `STELLAR_ACCOUNT=<funded account> npm run extend -w scripts/harness`. It
@@ -665,7 +674,8 @@ can still archive
 - **Threshold:** as in T1.
 - **Severity:** Warning. **Told:** on call.
 - **Response:** `npm run extend`, as in T1. Nothing is lost if it archives: the
-  call that applies it restores it and pays for the restore.
+  call that applies it includes the restore, which simulation adds, and pays
+  for it.
 
 Balances, roles, investors' identity contracts and other entries are restored
 by the call that needs them, so the plan does not watch them; keeping

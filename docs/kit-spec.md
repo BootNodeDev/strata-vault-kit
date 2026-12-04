@@ -174,7 +174,7 @@ Each authority below is an account: one key on the kit's local and testnet deplo
 | **`nav_oracle`** | `attester` | `Address` | Authorized reporter account for NAV attestations | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `guardian` | `Address` | Guardian account authorized to pause the NAV | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `config.freshness_duration` | `u64` (seconds) | Validity window of an attestation before it is stale; from 1 s to 35 days (`MAX_FRESHNESS_SECS`) | `nav_oracle.constructor_args` |
-| **`nav_oracle`** | `config.cooldown_secs` | `u64` (seconds) | Minimum time between consecutive attestations. At least 1 s (`MIN_COOLDOWN_SECS`), so at most one report per ledger. At most `freshness_duration`, so a new report can always replace the last one before the freshness window ends | `nav_oracle.constructor_args` |
+| **`nav_oracle`** | `config.cooldown_secs` | `u64` (seconds) | Minimum time between consecutive attestations. At least 1 s (`MIN_COOLDOWN_SECS`), so at most one report per ledger. At most `freshness_duration`, so a new report can always replace the last one before the freshness window ends. The 1 s floor is all the contract enforces, and it suits tests only: each cooldown lets one more capped move land, so a deployment sets `cooldown_secs` no shorter than the time its guardian or governance needs to notice a bad report and pause the NAV | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `config.max_up_bps` | `u32` (basis points) | Largest upward move per attestation, 1 to 10,000 | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `config.max_down_bps` | `u32` (basis points) | Largest downward move per attestation, 1 to 10,000; 10,000 lets a loss of any size land at once | `nav_oracle.constructor_args` |
 | **`nav_oracle`** | `config.min_answer` | `i128` (14 decimals) | Absolute floor price per share, at least `MIN_ANSWER` ($`10^{8}`$, a millionth of an asset unit per share). An oracle upgraded in place with a stored `min_answer` below the floor keeps it; even its instant `set_config` (a shorter freshness window) is refused until a timelocked `Config` change raises it to the floor | `nav_oracle.constructor_args` |
@@ -465,9 +465,18 @@ fourth to add the SEP-40 feed:
 
 ## 5. Storage Lifetime (TTL) Policy
 
-Soroban archives a ledger entry when its time to live (TTL) runs out. An
-archived entry cannot be read until it is restored, so a contract whose
-instance is archived refuses every call.
+Soroban archives a persistent entry, a contract instance or a Wasm when its
+time to live (TTL) runs out. Archiving loses nothing: the entry keeps its
+value, and a transaction that includes the restore brings it back and pays for
+the restore. Simulation adds the restore to a transaction that touches the
+entry (see **Restoring**).
+Only a temporary entry is gone when its TTL runs out, and from then on it
+reads as absent. The kit's own code stores nothing in temporary storage. Two
+OpenZeppelin entries it uses are temporary on purpose: a share-token allowance
+(`approve`) and an offer of a contract's admin role (`transfer_admin_role`).
+Each lasts until the `live_until_ledger` its caller set, and after that reads
+as no allowance or no offer. An archived entry therefore costs a restore fee
+and needs a client that sends the restore; it never loses state.
 
 The kit runs the same code on every network. Each persistent entry, the
 contract instance included, has a target lifetime and a threshold one day
@@ -607,8 +616,10 @@ out: 30 days after its last renewal (90 for a role), and on mainnet never
 sooner than 120 days after it was created. Run
 `STELLAR_ACCOUNT=<funded account> npm run extend -w scripts/harness` after
 every deploy and before a long quiet period. It restores, when archived, and
-extends by 30 days three kinds of entry only: each contract instance, the Wasm
-it runs, and each pending timelock change. Other entries, such as balances and
+extends four kinds of entry only, by default by 30 days on the local network
+and testnet and by 120 days on mainnet (`--days <n>` sets another length):
+each contract instance, the Wasm it runs, the investor identity Wasm, and each
+pending timelock change. Other entries, such as balances and
 roles, are restored by the call that needs them (see **Restoring**). It reads
 the contracts in `environments.toml [staging.contracts]`; `--env <name>` picks
 another environment, and `--config <record>` reads a deployment record instead.
