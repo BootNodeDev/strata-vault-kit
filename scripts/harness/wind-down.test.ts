@@ -13,6 +13,7 @@ import {
 	vault,
 	type Connected,
 } from "./lib/clients.js"
+import { settingsOf, settingsOnChain } from "./lib/configuration-chain.js"
 import { network } from "./lib/network.js"
 import { waitForNotice } from "./lib/notice.js"
 import { onboard } from "./lib/onboard.js"
@@ -97,6 +98,10 @@ beforeAll(async () => {
 
 describe("a wind-down on a throwaway vault", () => {
 	const holder = () => c.keys["holder-1"].publicKey()
+
+	it("the throwaway set runs the configuration", async () => {
+		expect(await settingsOnChain(c)).toEqual(settingsOf(c, decimals))
+	})
 
 	it("a holder subscribes, is priced and claims shares", async () => {
 		await freshFeed(c, price(2))
@@ -284,10 +289,11 @@ describe("a wind-down on a throwaway vault", () => {
 			await call("cancel_wind_down_proposal", "governance"),
 			"cancel_wind_down_proposal",
 		).toBe("refused: WindDownActive")
+		// Lowering the notice waits for the timelock; raising it is instant.
 		expect(
 			await call("set_notice", "governance", { secs: 1n }),
 			"set_notice",
-		).toBe("refused: UseTimelock")
+		).toBe(net.vault.notice_secs > 1 ? "refused: UseTimelock" : "accepted")
 		expect(
 			await call("set_min_epoch_duration", "governance", { secs: 86_400n }),
 			"set_min_epoch_duration",
@@ -402,5 +408,39 @@ describe("a wind-down on a throwaway vault", () => {
 			.map((f) => f.name().toString())
 			.filter((name) => name !== "__constructor")
 		expect(every.filter((name) => !called.has(name))).toEqual([])
+	})
+
+	// In a wind-down a cancelled redemption is surrendered: the vault burns the
+	// escrow and credits it, so no pause or module can hold it.
+	it("a redemption cancelled in a wind-down joins what the holder is owed", async () => {
+		const reader = vault(c, c.keys.outsider)
+		const token = shareToken(c, c.keys.outsider)
+		const vaultId = c.deployment.contracts.async_vault
+		const surrendered = usdc(10)
+		const held = (await token.balance({ account: holder() })).result
+		const escrowed = (await token.balance({ account: vaultId })).result
+		const owed = (await reader.wind_down_claimable({ holder: holder() })).result
+		const earned =
+			(surrendered * (await reader.wind_down_distributed()).result) /
+			(await reader.wind_down_supply()).result
+
+		const cancelled = await send(
+			vault(c, c.keys["holder-1"]).cancel_redeem({
+				holder: holder(),
+				epoch_id: 2n,
+			}),
+		)
+
+		expect(cancelled).toBe(surrendered)
+		expect((await token.balance({ account: holder() })).result).toBe(held)
+		expect((await token.balance({ account: vaultId })).result).toBe(
+			escrowed - surrendered,
+		)
+		const gained =
+			(await reader.wind_down_claimable({ holder: holder() })).result - owed
+		expect(earned).toBeGreaterThan(0n)
+		// Each figure rounds down on its own, so the gain can be one unit above.
+		expect(gained).toBeGreaterThanOrEqual(earned)
+		expect(gained).toBeLessThanOrEqual(earned + 1n)
 	})
 })

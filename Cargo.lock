@@ -1101,6 +1101,7 @@ dependencies = [
  "ed25519-dalek",
  "identity-registry",
  "investor-identity",
+ "proptest",
  "soroban-sdk",
  "stellar-access",
  "stellar-macros",
@@ -1294,6 +1295,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "nav-oracle"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "soroban-sdk",
  "stellar-access",
  "stellar-contract-utils",
@@ -1374,9 +1376,9 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkcs8"
@@ -1823,6 +1825,7 @@ version = "0.1.0"
 dependencies = [
  "allowlist-verifier",
  "compliance",
+ "proptest",
  "soroban-sdk",
  "stellar-access",
  "stellar-contract-utils",

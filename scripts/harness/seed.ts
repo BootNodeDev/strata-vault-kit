@@ -105,7 +105,7 @@ async function main(): Promise<void> {
 	console.log("       STRATA VAULT SEED SCRIPT (TESTNET)         ")
 	console.log("==================================================\n")
 
-	const c: Connected = connect("seed")
+	const c: Connected = connect("seed", "default")
 	const {
 		manager,
 		treasury,

@@ -16,6 +16,7 @@ import type * as NavOracleModule from "../../app-lib/clients/nav_oracle/dist/ind
 import type * as Sep40FeedModule from "../../app-lib/clients/sep40_feed/dist/index.js"
 import type * as ShareTokenModule from "../../app-lib/clients/share_token/dist/index.js"
 
+import { containerBuildStatus } from "../lib/wasm-hashes.mjs"
 import {
 	ACCOUNT_NAMES,
 	fund,
@@ -24,18 +25,25 @@ import {
 	type Accounts,
 	type SetAccounts,
 } from "./lib/accounts.js"
+import { units } from "./lib/amounts.js"
 import { DEPLOY_ARGUMENTS, refuseUnknownArguments } from "./lib/arguments.js"
 import { returnToIssuer } from "./lib/balances.js"
 import { KYC_TOPIC } from "./lib/claims.js"
 import {
-	deployContract,
+	deployUploaded,
 	ensureAssetContract,
 	generateClient,
 	rootSdkVersion,
+	uploadExpected,
 	uploadWasm,
 	wasmGenerator,
 	type ConstructorArgs,
 } from "./lib/cli.js"
+import {
+	configurationOf,
+	FAILING_MODULE_HOOKS,
+	type Configuration,
+} from "./lib/configuration.js"
 import {
 	clearIncomplete,
 	publicKeysOf,
@@ -61,7 +69,13 @@ import {
 	type AssetFacts,
 } from "./lib/mainnet.js"
 import { network, type Network } from "./lib/network.js"
-import { readProvenance, type Provenance } from "./lib/provenance.js"
+import {
+	containerBuildReport,
+	readProvenance,
+	sourceCommit,
+	type BuildReport,
+	type Provenance,
+} from "./lib/provenance.js"
 import { withAccountRetry } from "./lib/rpc.js"
 import { stellarAsset } from "./lib/sep40.js"
 
@@ -99,6 +113,16 @@ function requireWasm(vaultWasm: string = wasmOf("async_vault")): void {
 	}
 }
 
+export const buildReport = <Name extends WasmName>(
+	wasms: Record<Name, string>,
+	commit: string,
+	requireComparison: boolean,
+): BuildReport =>
+	containerBuildReport(
+		containerBuildStatus(RELEASE_DIR, wasms, commit),
+		requireComparison,
+	)
+
 function clientOptions(
 	net: Network,
 	contractId: string,
@@ -121,16 +145,23 @@ async function deployContracts(
 	accounts: SetAccounts,
 	assetContract: string,
 	wasms: Record<WasmName, string>,
+	checked: Record<WasmName, string>,
 	onDeployed?: (name: ContractName, id: string) => void,
 ): Promise<Record<ContractName, string>> {
 	const pk = (name: keyof SetAccounts): string => accounts[name].publicKey()
 	const deployer = accounts.deployer
 	const governance = pk("governance")
+	const upload = (name: WasmName): Promise<string> =>
+		uploadExpected(
+			() => uploadWasm(net, wasms[name], deployer),
+			name,
+			checked[name],
+		)
 	const deploy = async (
 		name: ContractName,
 		args: ConstructorArgs,
 	): Promise<string> => {
-		const id = await deployContract(net, wasms[name], deployer, args)
+		const id = await deployUploaded(net, await upload(name), deployer, args)
 		console.log(name, id)
 		onDeployed?.(name, id)
 		return id
@@ -139,9 +170,9 @@ async function deployContracts(
 	const compliance = await deploy("compliance", { admin: governance })
 
 	// Uploaded only: the registry and the topics contract take these hashes.
-	const identityWasm = await uploadWasm(net, wasms.investor_identity, deployer)
+	const identityWasm = await upload("investor_identity")
 	console.log("investor_identity wasm", identityWasm)
-	const issuerWasm = await uploadWasm(net, wasms.claim_issuer, deployer)
+	const issuerWasm = await upload("claim_issuer")
 	console.log("claim_issuer wasm", issuerWasm)
 
 	const claimTopics = await deploy("claim_topics", {
@@ -328,6 +359,7 @@ async function grantAndVerify(
 	contracts: Record<ContractName, string>,
 	server: rpc.Server,
 	handsOver: boolean,
+	config: Configuration,
 ): Promise<void> {
 	const governance = accounts.governance
 	const caller = governance.publicKey()
@@ -388,6 +420,22 @@ async function grantAndVerify(
 		throw new Error("the share token was not bound to the compliance contract")
 	console.log("share_token bound to compliance")
 
+	// The claim topics contract has no module interface, so every hook call to it fails.
+	if (config.failingModule) {
+		for (const tag of FAILING_MODULE_HOOKS) {
+			await (
+				await compliance.add_module_to({
+					hook: { tag, values: undefined },
+					module: contracts.claim_topics,
+					operator: caller,
+				})
+			).signAndSend()
+		}
+		console.log(
+			`claim_topics registered as a failing compliance module on ${FAILING_MODULE_HOOKS.join(" and ")}`,
+		)
+	}
+
 	// Binding the token is instant only during setup, so the compliance
 	// contract's setup closes after it.
 	await (await compliance.bind_vault({ vault })).signAndSend()
@@ -422,6 +470,7 @@ async function finishVaultSetup(
 	contracts: Record<ContractName, string>,
 	server: rpc.Server,
 	handsOver: boolean,
+	config: Configuration,
 ): Promise<void> {
 	const governance = accounts.governance
 	const { Client: AsyncVault } = (await import(
@@ -444,18 +493,39 @@ async function finishVaultSetup(
 
 	// Set while setup is open, so a silent manager never leaves only they able
 	// to seal an epoch: afterwards this changes only through the timelock.
-	const minEpochDurationSecs = BigInt(net.vault.min_epoch_duration_secs)
-	await (
-		await vault.set_min_epoch_duration({ secs: minEpochDurationSecs })
-	).signAndSend()
-	const minEpochDuration = (await vault.min_epoch_duration()).result
-	if (minEpochDuration !== minEpochDurationSecs)
-		throw new Error(
-			`vault minimum epoch duration is ${minEpochDuration}, expected ${minEpochDurationSecs}`,
+	if (config.minEpochDuration) {
+		const minEpochDurationSecs = BigInt(net.vault.min_epoch_duration_secs)
+		await (
+			await vault.set_min_epoch_duration({ secs: minEpochDurationSecs })
+		).signAndSend()
+		const minEpochDuration = (await vault.min_epoch_duration()).result
+		if (minEpochDuration !== minEpochDurationSecs)
+			throw new Error(
+				`vault minimum epoch duration is ${minEpochDuration}, expected ${minEpochDurationSecs}`,
+			)
+		console.log(
+			`vault minimum epoch duration set to ${minEpochDurationSecs} seconds`,
 		)
-	console.log(
-		`vault minimum epoch duration set to ${minEpochDurationSecs} seconds`,
+	} else {
+		console.log(
+			"vault minimum epoch duration left unset: only the manager seals an epoch",
+		)
+	}
+
+	const { Client: ShareToken } = (await import(
+		clientEntry("share_token")
+	)) as typeof ShareTokenModule
+	const token = new ShareToken(
+		clientOptions(net, contracts.share_token, governance, server),
 	)
+	if (config.depositCap !== undefined) {
+		const decimals = (await token.decimals()).result
+		const cap = units(config.depositCap, decimals)
+		await (await vault.set_deposit_cap({ cap })).signAndSend()
+		if ((await vault.deposit_cap()).result !== cap)
+			throw new Error(`vault deposit cap is not ${cap}`)
+		console.log(`vault deposit cap set to ${config.depositCap} asset units`)
+	}
 
 	if (handsOver) {
 		console.log(
@@ -473,6 +543,13 @@ async function finishVaultSetup(
 	const broken = WIRING_FLAGS.filter((flag) => !health[flag])
 	if (health.setup_open || broken.length > 0)
 		throw new Error(`the vault is not wired: ${broken.join(", ")}`)
+
+	if (config.transfers === "paused") {
+		await (await token.pause({ caller: governance.publicKey() })).signAndSend()
+		if (!(await token.paused()).result)
+			throw new Error("the share token did not pause")
+		console.log("share_token paused: transfers between holders stop")
+	}
 }
 
 // The feed carries no state of its own, so following the vault means naming
@@ -576,11 +653,13 @@ async function freshSet(
 		accounts,
 		start.asset.contract,
 		wasms,
+		provenance.wasmHashes,
 		onDeployed,
 	)
 
 	return {
 		network: net.name,
+		configuration: configurationOf(net).name,
 		deployedAt: new Date().toISOString(),
 		...provenance,
 		feedCommit: provenance.commit,
@@ -618,8 +697,23 @@ export async function deployThrowaway(
 	)
 	const start = await startWithTestAsset(net, keys, server)
 	const deployment = await freshSet(net, wasms, provenance, keys, start, server)
-	await grantAndVerify(net, keys, deployment.contracts, server, handsOver)
-	await finishVaultSetup(net, keys, deployment.contracts, server, handsOver)
+	const config = configurationOf(net)
+	await grantAndVerify(
+		net,
+		keys,
+		deployment.contracts,
+		server,
+		handsOver,
+		config,
+	)
+	await finishVaultSetup(
+		net,
+		keys,
+		deployment.contracts,
+		server,
+		handsOver,
+		config,
+	)
 	await verifyFeed(net, keys.outsider, deployment, server)
 	return { deployment, keys }
 }
@@ -689,8 +783,23 @@ async function deploySet(
 	console.log("clients generated")
 
 	const handsOver = ownerTakesOver(net)
-	await grantAndVerify(net, accounts, record.contracts, server, handsOver)
-	await finishVaultSetup(net, accounts, record.contracts, server, handsOver)
+	const config = configurationOf(net)
+	await grantAndVerify(
+		net,
+		accounts,
+		record.contracts,
+		server,
+		handsOver,
+		config,
+	)
+	await finishVaultSetup(
+		net,
+		accounts,
+		record.contracts,
+		server,
+		handsOver,
+		config,
+	)
 	await verifyFeed(net, reader, record, server)
 
 	const kept = saveDeployment(record)
@@ -724,19 +833,36 @@ async function main(): Promise<void> {
 	console.log(
 		`${dryRun ? "describing a deploy" : "deploying"} to ${net.name} (${net.rpcUrl})`,
 	)
+	const config = configurationOf(net)
+	if (config.name !== "default")
+		console.log(`configuration ${config.name}: ${JSON.stringify(config)}`)
 	const wasms = Object.fromEntries(
 		WASM_NAMES.map((name) => [name, wasmOf(name)]),
 	) as Record<WasmName, string>
-	const provenance = readProvenance(REPO_ROOT, wasms)
-	refuseUnreproducibleSource(net.name, provenance, provenance.commit)
+	const source = readProvenance(REPO_ROOT, wasms)
+	const { changedPaths } = sourceCommit(REPO_ROOT)
+	const mainnet = net.name === "mainnet"
+	const build = buildReport(wasms, source.commit, mainnet)
+	const provenance: Provenance = build.refuse
+		? source
+		: { ...source, wasmBuild: build.wasmBuild }
+	if (!mainnet) {
+		refuseUnreproducibleSource(
+			net.name,
+			{ ...provenance, changedPaths },
+			provenance.commit,
+		)
+		if (build.refuse) throw new Error(build.message)
+		console.log(build.message)
+	}
 	const sdkVersion = rootSdkVersion()
 	const server = withAccountRetry(
 		new rpc.Server(net.rpcUrl, { allowHttp: net.name === "local" }),
 	)
-	const build = (plan: SetPlan) =>
+	const deployWith = (plan: SetPlan) =>
 		deploySet(net, wasms, provenance, sdkVersion, server, plan)
-	if (net.name !== "mainnet") {
-		await build(await planTestSet(net, server))
+	if (!mainnet) {
+		await deployWith(await planTestSet(net, server))
 		return
 	}
 	await runMainnet({
@@ -744,6 +870,9 @@ async function main(): Promise<void> {
 		argv: process.argv,
 		env: process.env,
 		commit: provenance.commit,
+		uncommittedChanges: provenance.uncommittedChanges,
+		changedPaths,
+		build,
 		dryRun,
 		readConfig: () => readMainnetConfig(),
 		setupKeys: () => {
@@ -760,7 +889,7 @@ async function main(): Promise<void> {
 		server: new rpc.Server(net.rpcUrl),
 		assetAt: (contract) => stellarAssetAt(net, contract),
 		log: (line) => console.log(line),
-		deploySet: build,
+		deploySet: deployWith,
 	})
 }
 

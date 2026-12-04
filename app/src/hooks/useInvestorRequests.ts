@@ -1,9 +1,9 @@
 import {
 	type Amount,
-	type ContractRead,
 	type DepositRequest,
 	type EpochInfo,
 	type EpochStatus,
+	type LedgerRead,
 	type Price,
 	type RedeemRequest,
 	readContract,
@@ -30,13 +30,8 @@ export type InvestorRequest = {
 	claimed: boolean
 	priceableAt: bigint
 	closedAt: bigint
-}
-
-export type ArchivedRequest = {
-	epochId: bigint
-	side: RequestSide
-	epochStatus: EpochStatus
-	sharePrice: Price
+	// Restored with its value by the next transaction that touches it.
+	archived?: boolean
 }
 
 export type UnreadableRequest = {
@@ -48,44 +43,31 @@ export type ClassifiedRequest =
 	| { kind: "absent" }
 	| { kind: "unreadable"; request: UnreadableRequest }
 	| { kind: "present"; request: InvestorRequest }
-	| { kind: "archived"; request: ArchivedRequest }
 
 export function classifyRequest(
-	read: ContractRead<DepositRequest | RedeemRequest | null>,
+	read: LedgerRead<DepositRequest | RedeemRequest>,
 	side: RequestSide,
 	epochId: bigint,
 	epoch: EpochInfo,
 ): ClassifiedRequest {
-	if (read.kind === "archived") {
-		return {
-			kind: "archived",
-			request: {
-				epochId,
-				side,
-				epochStatus: epoch.status,
-				sharePrice: epoch.share_price as Price,
-			},
-		}
-	}
-	if (read.kind !== "value")
+	if (read.kind === "unreadable")
 		return { kind: "unreadable", request: { epochId, side } }
-	if (read.value == null) return { kind: "absent" }
+	if (read.value === null) return { kind: "absent" }
 
 	const amount = "amount" in read.value ? read.value.amount : read.value.shares
-
-	return {
-		kind: "present",
-		request: {
-			epochId,
-			side,
-			epochStatus: epoch.status,
-			sharePrice: epoch.share_price as Price,
-			amount: amount as Amount,
-			claimed: read.value.claimed,
-			priceableAt: epoch.priceable_at,
-			closedAt: epoch.closed_at,
-		},
+	const request: InvestorRequest = {
+		epochId,
+		side,
+		epochStatus: epoch.status,
+		sharePrice: epoch.share_price as Price,
+		amount: amount as Amount,
+		claimed: read.value.claimed,
+		priceableAt: epoch.priceable_at,
+		closedAt: epoch.closed_at,
 	}
+	if (read.kind === "archived") request.archived = true
+
+	return { kind: "present", request }
 }
 
 export type InvestorRequestsRead =
@@ -95,7 +77,6 @@ export type InvestorRequestsRead =
 	| {
 			status: "loaded"
 			requests: InvestorRequest[]
-			archived: ArchivedRequest[]
 			unreadable: UnreadableRequest[]
 	  }
 
@@ -117,7 +98,6 @@ export async function fetchInvestorRequests(
 	)
 
 	const requests: InvestorRequest[] = []
-	const archived: ArchivedRequest[] = []
 	const unreadable: UnreadableRequest[] = []
 	for (const epochId of epochIds) {
 		const read = epochReads.get(epochId)
@@ -126,9 +106,8 @@ export async function fetchInvestorRequests(
 			unreadable.push({ epochId, side: "redeem" })
 			continue
 		}
-		if (read.epoch.kind === "archived") continue
 
-		if (read.epoch.kind !== "value" || read.epoch.value == null) {
+		if (read.epoch.kind === "unreadable" || read.epoch.value === null) {
 			if (read.epoch.kind === "value") {
 				console.error(
 					`epoch ${epochId} has no Epoch entry though current_epoch() reports ${currentEpoch.value}`,
@@ -144,13 +123,12 @@ export async function fetchInvestorRequests(
 		const redeem = classifyRequest(read.redeem, "redeem", epochId, epoch)
 		for (const classified of [deposit, redeem]) {
 			if (classified.kind === "present") requests.push(classified.request)
-			else if (classified.kind === "archived") archived.push(classified.request)
 			else if (classified.kind === "unreadable")
 				unreadable.push(classified.request)
 		}
 	}
 
-	return { status: "loaded", requests, archived, unreadable }
+	return { status: "loaded", requests, unreadable }
 }
 
 export function useInvestorRequests(): { requests: InvestorRequestsRead } {

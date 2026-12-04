@@ -196,6 +196,18 @@ describe("writeManifest", () => {
 		})
 	})
 
+	it("the manifest says how the Wasm was built and what a container build was compared with", () => {
+		const wasmBuild = {
+			kind: "container",
+			comparedWith: "ci-hashes.log",
+			comparedWithSha256: "ab".repeat(32),
+		} as const
+
+		writeManifest({ ...testnet(), wasmBuild }, dir)
+
+		expect(manifestIn(dir)).toMatchObject({ wasmBuild })
+	})
+
 	it("the manifest records the ledger the deploy started at", () => {
 		writeManifest(testnet(), dir)
 
@@ -316,6 +328,38 @@ describe("refuseUnreproducibleSource", () => {
 				clean.commit,
 			),
 		).toThrow(/uncommitted changes, so its commit cannot rebuild/)
+	})
+
+	const refusalFor = (changedPaths: string[]): string => {
+		try {
+			refuseUnreproducibleSource(
+				"testnet",
+				{ ...clean, uncommittedChanges: true, changedPaths },
+				clean.commit,
+			)
+		} catch (error) {
+			return (error as Error).message
+		}
+		throw new Error("not refused")
+	}
+
+	it("names the changed files, the first three and how many more", () => {
+		expect(refusalFor(["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"])).toContain(
+			"uncommitted changes (a.ts, b.ts, c.ts and 2 more)",
+		)
+	})
+
+	it("says to restore a lockfile the development tooling rewrote, not to commit it", () => {
+		expect(refusalFor(["package-lock.json"])).toMatch(
+			/\(package-lock\.json\).*rewrites package-lock\.json.*`git restore package-lock\.json` rather than committing it/,
+		)
+	})
+
+	it("says nothing about the lockfile when it is not among the changes", () => {
+		const message = refusalFor(["app/a.ts"])
+
+		expect(message).toContain("(app/a.ts)")
+		expect(message).not.toContain("package-lock")
 	})
 
 	it("lets a local deploy run from one", () => {

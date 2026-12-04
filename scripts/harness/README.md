@@ -88,6 +88,16 @@ know, so a mistyped `--dry-run` never runs for real. The seed, `keys`, `sep1`,
 is picked, so the mainnet commands and `extend` first check that the RPC serves
 that network.
 
+`HARNESS_CONFIGURATION` picks a named configuration of the local settings:
+`default` (the one used when it is unset), `capped` or `paused`
+([`lib/configuration.ts`](./lib/configuration.ts)). The deploy records it as
+`configuration` in `deployed.<network>.json`, and a scenario refuses a record
+made under another configuration than `HARNESS_CONFIGURATION` names, so set the
+same value for the deploy and the scenarios that run on it. `test:guards`,
+`test:queue` and `npm run seed` refuse any record but a `default` one.
+Testnet and mainnet refuse any but `default`. [docs/TESTING.md](../../docs/TESTING.md#configuration-matrix) says
+what each one changes and which scenarios CI runs under it.
+
 Each attestation carries the SHA-256 of `docs/evidence/sample-valuation.md` and
 a URL to it: the copy on `main`, or `PROOF_URI` when set.
 
@@ -116,6 +126,7 @@ right after `npm run deploy`. What each one expects:
 - `test:wind-down` deploys a vault of its own and leaves the deployment alone.
 
 `test:queue` does not pass after `deploy` alone: it redeems shares that
+`test:queue` does not pass after `deploy` alone: it redeems shares that
 `npm run seed` gives holder-2. The seed gives holder-1 and holder-2 shares
 only while neither holds shares or has a redemption pending: it subscribes
 them in the open epoch and prices it at a NAV of 1.00. Run it again after it
@@ -123,7 +134,17 @@ stops partway, and it finishes that subscription instead of depositing again.
 Each `test:queue` redeems shares from holder-2 that a later seed does not
 replace, so run `npm run seed`, then `test:queue`, once on a new deployment.
 The seed leaves requests in the open epoch on purpose, and `test:queue` seals
-and prices that epoch before it starts.
+and prices that epoch before it starts. CI runs `deploy`, `seed` and
+`test:queue` on a local network of their own, in the `configurations` job.
+
+CI runs these under the `default` configuration only:
+
+- `test:guards` expects a minimum epoch duration and a notice above zero.
+- `test:sep40` reads the feed, which no configured setting reaches.
+- `test:queue` needs the seed, whose deposits pass the `capped` cap; its moves
+  are the happy path's, which runs under every configuration.
+- `test:handover` checks its own set against the default settings, the only
+  ones a mainnet deploy uses.
 
 A scenario that stops partway can leave the NAV paused or an epoch sealed but
 not priced. Deploy again before the next run.
@@ -183,7 +204,13 @@ before deploying: no one can change any of these afterwards.
    set in `lib/network.ts`; estimate the deploy's cost again before a real
    deploy, since fees and rent change.
 3. Pay the deployer that balance, from any wallet.
-4. Read the commit you mean to deploy with `git rev-parse --short=8 HEAD`,
+4. Build the Wasm in the container and compare it with CI's hashes for the
+   commit, saved as in
+   [Checking a deployment against the source](#checking-a-deployment-against-the-source):
+   `npm run build:reproducible -- --compare ci-hashes.log --install`. The
+   deploy refuses any other Wasm, so anyone can check the deployment against
+   the source.
+5. Read the commit you mean to deploy with `git rev-parse --short=8 HEAD`,
    and deploy with those eight characters:
 
    ```sh
@@ -505,11 +532,14 @@ deploy stops and names it; move or delete it to deploy a new set. The last
 complete record is left alone.
 
 A testnet deploy also writes `deployments/staging.json` at the repository
-root. Commit it with `environments.toml`. It holds the commit, the ledger the
-deploy started at, each contract's ID with the SHA-256 and size of its Wasm,
-and the asset's ID. A deploy beyond the local network refuses to start from a
-checkout with uncommitted changes, because that commit could not rebuild its
-Wasm.
+root. Commit it with `environments.toml`. It holds the commit, how the Wasm
+was built, the ledger the deploy started at, each contract's ID with the
+SHA-256 and size of its Wasm, and the asset's ID. A deploy beyond the local
+network refuses to start from a checkout with uncommitted changes, because
+that commit could not rebuild its Wasm. The refusal names the changed files.
+The local development tooling (`npm start`, `stellar-scaffold build`)
+rewrites `package-lock.json` when it installs the generated clients: restore
+it with `git restore package-lock.json` rather than committing it.
 
 Before it writes any client, `scripts/generate-clients.mjs` hashes the Wasm
 each ID runs on the network. When a hash differs from this file, it stops and
@@ -528,18 +558,88 @@ added later with `npm run deploy:feed` can be built at its own commit: rebuild
 way). On testnet, `deploy:feed` runs only at the set's commit, so `feedCommit`
 equals `commit`.
 
-Rebuild and compare on the same operating system and CPU as the deploy:
+The record and `deployments/<environment>.json` also keep `wasmBuild`, how
+the deployed Wasm was built. `native` means it was built on the deploying
+machine. `container` means the build container built it, and gives the
+reference it was compared with: `comparedWith`, its name, and
+`comparedWithSha256`, its SHA-256. A record without `wasmBuild`, the current
+testnet one included, comes from an older harness and was built natively. A
+native build matches a container rebuild only if it was made on Linux x86_64:
+a macOS build of the same commit gives other hashes for eight of the ten
+contracts. The next testnet deploy made from a container build will match.
+
+To rebuild, use the build container. It runs on any machine with git,
+Node.js and Docker, and needs no `npm install`. Compare it with the hashes CI
+printed for the same commit, in the `wasm-hashes` job of a run started by a
+push to `main`, `feedback` or `tranche-3`. A pull request's run builds the
+merge of the branch into its base, not the branch's own commit, so its
+hashes are for another commit.
 
 ```sh
 git checkout <commit>
-stellar contract build   # stellar-cli 27.0.0, the toolchain in rust-toolchain.toml
-shasum -a 256 target/wasm32v1-none/release/*.wasm
+gh run list --commit <commit> --workflow build.yml --event push   # the run ID
+gh run view <run id>                                               # the wasm-hashes job ID
+gh run view --job <job id> --log > ci-hashes.log
+npm run build:reproducible -- --compare ci-hashes.log
 ```
 
-Each hash should equal the matching entry in `wasmHashes`. A build on
-another platform can differ: CI's Linux build and a macOS build of the same
-commit hash differently for five of the six contracts, with no build path
-in either.
+The command builds the commit's contracts the way CI does: in a Linux x86_64
+container pinned by digest, with the Rust toolchain from `rust-toolchain.toml`,
+the stellar CLI version CI installs, and `stellar contract build`. It prints
+the SHA-256 of each Wasm file and leaves the files in `target/reproducible`.
+With `--compare`, it checks them against a `sha256sum` list such as CI's log,
+`deployments/<environment>.json`, or a record such as `deployed.testnet.json`,
+and exits with an error on any difference. It builds only what is committed:
+uncommitted changes are left out. The first run takes a few minutes.
+
+It was run in full on an Intel Mac, where the container runs without
+emulation. On an Apple Silicon Mac, Docker has to emulate x86_64. Only the
+stellar CLI and its optimizer were checked under emulation, so a full run on
+Apple Silicon is untested.
+
+CI runs the same command on every code change and fails if the container's
+hashes differ from CI's own build.
+
+A comparison is only as independent as its reference. CI's published hashes,
+or a manifest written by someone else's deploy, come from another build. A
+list written from the same container build proves nothing about it. The
+deploy's message and `wasmBuild` name the reference and its SHA-256, so a
+reader can judge it.
+
+To deploy Wasm whose hashes equal CI's, compare the container build with
+CI's hashes for the same commit and install it where the deploy uploads
+from:
+
+```sh
+npm run build:reproducible -- --compare ci-hashes.log --install
+```
+
+`--install` works only with `--compare`, and copies nothing unless every
+file the reference names is equal. It copies those files into
+`target/wasm32v1-none/release` and writes `reproducible-build.json` there,
+with the commit, the reference and its SHA-256, and each file's hash. The
+deploy then prints `wasm from the container build of commit <commit>,
+compared equal with <reference>`, and records `wasmBuild`. It refuses to
+start if a file no longer has the recorded hash, for example after a
+`stellar contract build` on this machine, or if the checkout is at another
+commit. Run the command again, or delete `reproducible-build.json` to deploy
+this machine's build. During the deploy, each upload must give the network
+the hash the deploy checked; if a file changes meanwhile, the deploy stops
+before it creates anything from that code. A mainnet deploy uploads only a
+compared container build; its dry run lists any other Wasm among the reasons
+the deploy would not start.
+
+Equal hashes prove that the recorded Wasm is what the commit's source builds
+to with the pinned tools. They do not prove that the network runs that Wasm
+(see below) or that the source is safe. The check also trusts what it
+downloads. The base image is pinned by digest. The system packages are
+pinned by an Ubuntu snapshot date, except `ca-certificates`, which comes from
+the live archive so that apt can reach the snapshot over HTTPS; it only
+checks certificates and never reaches the Wasm. rustup and the stellar CLI
+are pinned by SHA-256. The toolchain is pinned by version, and rustup checks
+it against the Rust project's published hashes. Each crate is pinned by its
+checksum in `Cargo.lock`, and the build stops if it would change that file.
+Every build starts from a fresh container and downloads the crates again.
 
 To check what the network runs, which needs no rebuild:
 

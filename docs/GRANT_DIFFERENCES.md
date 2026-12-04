@@ -9,6 +9,22 @@ repository that documents it: "the design doc" is
 [Product and architecture](./strata-product-and-architecture.md), and "the kit
 spec" is the [Kit specification](./kit-spec.md).
 
+## Status
+
+- **The identity stack is part of the final contract set:** the identity
+  registry, the claim topics contract, the claim issuer, the investor identity
+  and the identity verifier the share token consults. It replaces the allowlist
+  stub that earlier testnet deploys used.
+- **The kit creates no multisig account.** The local and testnet deploys give
+  each authority one key. On mainnet every role is an address the owner
+  supplies, governance included once the hand-over is done. Turning each
+  authority into a native Stellar multisig account is each implementer's step
+  (item 8).
+- **The review used self-service tools, not an independent audit.** The
+  contracts were checked with self-service security tools and a manual triage
+  of every finding. The [security scan](./SECURITY_SCAN.md) says which tool ran
+  on which code.
+
 ## Changed on purpose
 
 1. **Claims are priced once per epoch and paid in any order.** The proposal said
@@ -114,21 +130,27 @@ spec" is the [Kit specification](./kit-spec.md).
 
 ## Not built yet
 
-8. **Multisig authorities.** The proposal's first tranche included "Role
-   framework and multisig setup". Today the deploy script gives each authority
-   a single key, not a multisig. The scripted testnet deploy and CI sign every
-   setup step themselves, so each authority is one key there. The admin console
-   already collects the signatures for a privileged call and compares their
-   weight with the account's threshold; what is missing is the deploy creating
-   and checking the multisig accounts. The deploy checks that setup has
-   closed, that the vault's own wiring checks (its `health()` view) all pass,
-   that the vault holds the share token's `manager` role, and that the token's
-   `compliance` role has two holders. A mainnet deploy also reads the deposit
-   asset's authorization flags (whether its issuer can freeze or claw back
-   balances) and reports them. Still to come, before a mainnet deployment:
-   creating the multisig accounts, checking that each authority is the
-   intended multisig, and checking that no key used only to deploy keeps a
-   role. See design doc
+8. **Multisig authorities are each implementer's step.** The proposal's first
+   tranche included "Role framework and multisig setup". The kit creates no
+   multisig account. Turning each authority into a native Stellar multisig
+   account, with the threshold its quorum needs, is each implementer's step
+   before they rely on a deployment. Until then, one stolen key acts as that
+   authority. The scripted testnet deploy and CI sign every setup step
+   themselves, so each authority is one key there. On mainnet the deploy holds
+   two setup keys and takes every other role as an address the owner supplies,
+   and a hand-over moves governance to the owner. The admin console already
+   collects the signatures for a privileged call and compares their weight
+   with the account's threshold, so it works with a multisig the implementer
+   sets up. Every deploy checks that the vault holds the share token's
+   `manager` role and that the token's `compliance` role has two holders. On
+   the local network and testnet the deploy closes setup itself and checks
+   that the vault's own wiring checks (its `health()` view) all pass. A
+   mainnet deploy reads the deposit asset's authorization flags (whether its
+   issuer can freeze or claw back balances), reports them, and leaves setup
+   open for the owner. The hand-over then checks that every role holder and
+   setting matches the configuration, that no key used only to deploy keeps a
+   role, and, once the owner has closed setup, the vault's `health()`. No
+   script checks that an authority is a multisig. See design doc
    [§8.10](./strata-product-and-architecture.md#810-deployment).
 
 ## Delivered as its own document

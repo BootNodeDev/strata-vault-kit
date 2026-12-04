@@ -14,6 +14,10 @@ export async function waitForNotice(
 	for (;;) {
 		const tx = await reader.fulfill_epoch({ epoch_id: epochId })
 		if (outcome(tx, reader) !== "refused: NoticeNotElapsed") return
+		// With no notice, the first try after the report must not wait.
+		if (c.net.vault.notice_secs === 0) {
+			throw new Error(`a notice of 0 still held epoch ${epochId}`)
+		}
 		if (Date.now() > deadline) {
 			throw new Error(`notice never elapsed for epoch ${epochId}`)
 		}
