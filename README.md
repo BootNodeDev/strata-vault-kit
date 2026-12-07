@@ -158,7 +158,7 @@ Reference deployment on Stellar Public (`Public Global Stellar Network ; Septemb
 - **Configured authorities ([`scripts/harness/mainnet.json`](./scripts/harness/mainnet.json)):**
   - `owner`, `leftoverTo`, `compliance-backup`, `kyc-provider`: `GAFSIUY5C5K7TSJO3ECCXXXE7EFQ7AZCHZGBKTDMLHGSP6QROPGVGRCQ`
   - `guardian`, `compliance`: `GDHWV3NP2VHM7UOCZTTDK2FRIM5PHBI3SUUMW7MYRS27ADBQHZVSZ7HA`
-  - `manager`, `treasury`, `attester`, `custodian`: `GA5D3VVY7YHDZPYC5E4XS47TPJED5RO6AIV65EV4BX2OZJDZ4HL5I6Y4`
+  - `manager`, `treasury`, `attester`, `custodian`: `GD3GTVVS5GO3EZXXFZIDJ44XGM75J7DV36PTAMFDDUQ7452XKYSAUNOF`
 - **Verification:** all nine deployed contracts were fetched from mainnet via `stellar contract fetch` and matched `deployments/production.json` SHA-256 and byte length 9/9; the pinned container build matched `deployments/production.json` 10/10; and `ADDRESSES_ENV=production npm run build -w app` compiled cleanly against `[production.contracts]`.
 - **Lifecycle note:** governance hand-over (`npm run handover -- --network mainnet`) transfers contract admin control from the temporary deploy setup key to `owner` and closes setup, and the first `attest` posts the initial share price. Until setup closes and an initial NAV report is attested, deposits are refused and the SEP-40 feed has no price.
 
