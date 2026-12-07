@@ -48,6 +48,59 @@ describe("TransactionModal", () => {
 		expect(screen.queryByText(/batch/i)).toBeNull()
 	})
 
+	it("says when the transaction also restores archived data", () => {
+		renderModal({ status: "awaiting-signature", restore: { kind: "in-place" } })
+
+		expect(screen.getByText(/150\.00 USDC/)).toBeTruthy()
+		expect(
+			screen.getByText(/This transaction also restores archived data\.$/),
+		).toBeTruthy()
+	})
+
+	it("names the separate restore and its extra fee when the archived data is restored first", () => {
+		renderModal({
+			status: "awaiting-signature",
+			restore: { kind: "first", fee: 2_500_000n },
+		})
+
+		expect(
+			screen.getByText(
+				/Your wallet first asks you to approve a separate transaction that restores archived data, for an extra fee of about 0\.25 XLM\. It may show a higher maximum fee\. Then it asks you to approve this one\./,
+			),
+		).toBeTruthy()
+		expect(screen.queryByText(/This transaction also restores/)).toBeNull()
+	})
+
+	it("says nothing else was sent when the restore of archived data fails", () => {
+		renderModal({ status: "failed", failure: { kind: "restore-failed" } })
+
+		expect(
+			screen.getByRole("heading", {
+				name: "The archived data was not restored",
+			}),
+		).toBeTruthy()
+		expect(
+			screen.getByText(
+				"The restore did not go through, so nothing else was sent. Try again when you're ready.",
+			),
+		).toBeTruthy()
+		expect(screen.queryByText(/could not confirm/)).toBeNull()
+	})
+
+	it("says a restore of unknown outcome may have reached the network, and that nothing else was sent", () => {
+		renderModal({
+			status: "failed",
+			failure: { kind: "unknown", during: "restore" },
+		})
+
+		expect(
+			screen.getByText(
+				"We could not confirm whether the restore of archived data reached the network. Your own transaction was not sent. You can try again: if the data is already restored, nothing needs restoring.",
+			),
+		).toBeTruthy()
+		expect(screen.queryByText(/did not go through/)).toBeNull()
+	})
+
 	it("tells the investor the network wait is short and distinct from pricing", () => {
 		renderModal({ status: "submitted", hash: "a".repeat(64) })
 

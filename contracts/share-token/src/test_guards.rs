@@ -7,13 +7,16 @@ use soroban_sdk::{
     xdr::{ScErrorCode, ScErrorType},
     Address, BytesN, Env, InvokeError, String, Symbol,
 };
-use stellar_tokens::rwa::RWAError;
+use stellar_tokens::{
+    fungible::Base,
+    rwa::{RWAError, RWA},
+};
 use strata_timelock::{Clock, MIN_DELAY};
 
 use crate::guards;
 use crate::{ShareToken, ShareTokenClient, ShareTokenError, TokenChange, MAX_REFERENCE_LEN};
+use allowlist_verifier::{IdentityVerifier, IdentityVerifierClient};
 use compliance::{Compliance, ComplianceClient};
-use identity_verifier::{IdentityVerifier, IdentityVerifierClient};
 
 /// Plays the vault: the token binds only to an address that reports a clock.
 #[contract]
@@ -288,6 +291,25 @@ fn not_freezing_vault_refuses_only_a_freeze_of_the_vault() {
     });
     holds(&f, || guards::not_freezing_vault(&f.e, &f.vault, false));
     holds(&f, || guards::not_freezing_vault(&f.e, &holder, true));
+}
+
+#[test]
+fn spender_not_frozen_refuses_a_frozen_spender_but_not_a_partial_freeze() {
+    let f = setup();
+    let frozen = Address::generate(&f.e);
+    let partly_frozen = Address::generate(&f.e);
+    f.token
+        .set_address_frozen(&frozen, &true, &f.compliance_authority);
+    // A balance to freeze part of, without the compliance hook a mint calls.
+    f.e.as_contract(&f.token.address, || {
+        Base::update(&f.e, None, Some(&partly_frozen), 100);
+        RWA::freeze_partial_tokens(&f.e, &partly_frozen, 40);
+    });
+
+    refuses(&f, RWAError::AddressFrozen, || {
+        guards::spender_not_frozen(&f.e, &frozen)
+    });
+    holds(&f, || guards::spender_not_frozen(&f.e, &partly_frozen));
 }
 
 #[test]

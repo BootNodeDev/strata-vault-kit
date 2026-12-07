@@ -13,8 +13,8 @@ use stellar_tokens::rwa::RWAError;
 use strata_storage::INSTANCE_EXTEND_AMOUNT;
 
 use crate::{ShareToken, ShareTokenClient, ShareTokenError};
+use allowlist_verifier::{IdentityVerifier, IdentityVerifierClient};
 use compliance::{Compliance, ComplianceClient};
-use identity_verifier::{IdentityVerifier, IdentityVerifierClient};
 
 /// Asserts a call was refused with exactly this error.
 fn refused<T: core::fmt::Debug + PartialEq, E: core::fmt::Debug + PartialEq>(
@@ -221,6 +221,40 @@ fn unauthorized_caller_cannot_freeze_or_recover() {
 }
 
 #[test]
+fn a_batch_call_takes_the_role_of_its_single_call() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let f = setup_fixture(&e);
+    let stranger = Address::generate(&e);
+    let users = soroban_sdk::vec![&e, Address::generate(&e)];
+    let amounts = soroban_sdk::vec![&e, 100_i128];
+
+    for outsider in [&stranger, &f.admin, &f.compliance_authority] {
+        assert_unauthorized(f.token.try_batch_mint(&users, &amounts, outsider));
+        assert_unauthorized(f.token.try_batch_burn(&users, &amounts, outsider));
+        assert_unauthorized(
+            f.token
+                .try_batch_forced_transfer(&users, &users, &amounts, outsider),
+        );
+    }
+    let freezes = soroban_sdk::vec![&e, true];
+    for outsider in [&stranger, &f.admin, &f.manager] {
+        assert_unauthorized(
+            f.token
+                .try_batch_set_address_frozen(&users, &freezes, outsider),
+        );
+        assert_unauthorized(
+            f.token
+                .try_batch_freeze_partial_tokens(&users, &amounts, outsider),
+        );
+        assert_unauthorized(
+            f.token
+                .try_batch_unfreeze_partial_tokens(&users, &amounts, outsider),
+        );
+    }
+}
+
+#[test]
 fn unauthorized_caller_cannot_set_compliance_or_verifier() {
     let e = Env::default();
     let f = setup_fixture(&e);
@@ -420,6 +454,8 @@ fn the_manager_escrows_but_does_not_intervene() {
     let holder = Address::generate(&e);
     let new_holder = Address::generate(&e);
     identity.allow(&holder, &true);
+    // Allowlisted, as the vault must be.
+    identity.allow(&f.manager, &true);
     f.token.mint(&holder, &1_000, &f.manager);
 
     assert_unauthorized(f.token.try_set_address_frozen(&holder, &true, &f.manager));
@@ -437,6 +473,182 @@ fn the_manager_escrows_but_does_not_intervene() {
     f.token
         .forced_transfer(&holder, &f.manager, &300, &f.manager);
     assert_eq!(f.token.balance(&f.manager), 300);
+}
+
+/// The token leaves frozen holders to the vault: a manager transfer ignores the freeze.
+#[test]
+fn the_managers_forced_transfer_moves_a_frozen_holders_shares_both_ways() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let frozen = Address::generate(&e);
+    let partly = Address::generate(&e);
+    identity.allow(&frozen, &true);
+    identity.allow(&partly, &true);
+    identity.allow(&f.manager, &true);
+    f.token.mint(&frozen, &500, &f.manager);
+    f.token.mint(&partly, &500, &f.manager);
+    f.token
+        .set_address_frozen(&frozen, &true, &f.compliance_authority);
+    f.token
+        .freeze_partial_tokens(&partly, &400, &f.compliance_authority);
+
+    f.token
+        .forced_transfer(&frozen, &f.manager, &200, &f.manager);
+    f.token
+        .forced_transfer(&partly, &f.manager, &300, &f.manager);
+    assert_eq!(f.token.balance(&f.manager), 500);
+    assert!(f.token.is_frozen(&frozen));
+    assert_eq!(f.token.get_frozen_tokens(&partly), 200);
+
+    f.token
+        .forced_transfer(&f.manager, &frozen, &100, &f.manager);
+    assert_eq!(f.token.balance(&frozen), 400);
+    f.token.burn(&f.manager, &400, &f.manager);
+    assert_eq!(f.token.total_supply(), 600);
+}
+
+/// The token checks only the receiver, so a delisted holder's shares escrow but cannot come back.
+#[test]
+fn the_manager_escrows_a_delisted_holders_shares_but_cannot_return_them() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let delisted = Address::generate(&e);
+    identity.allow(&delisted, &true);
+    identity.allow(&f.manager, &true);
+    f.token.mint(&delisted, &500, &f.manager);
+    identity.allow(&delisted, &false);
+
+    f.token
+        .forced_transfer(&delisted, &f.manager, &300, &f.manager);
+    assert_eq!(f.token.balance(&f.manager), 300);
+
+    assert_eq!(
+        f.token
+            .try_forced_transfer(&f.manager, &delisted, &100, &f.manager),
+        Err(Ok(RWAError::IdentityVerificationFailed.into()))
+    );
+    f.token.burn(&f.manager, &300, &f.manager);
+    f.token.burn(&delisted, &200, &f.manager);
+    assert_eq!(f.token.total_supply(), 0);
+}
+
+#[test]
+fn a_burn_lowers_the_supply_by_the_amount_burned() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let holder = Address::generate(&e);
+    let other = Address::generate(&e);
+    identity.allow(&holder, &true);
+    identity.allow(&other, &true);
+    f.token.mint(&holder, &1_000, &f.manager);
+    f.token.mint(&other, &500, &f.manager);
+
+    f.token.burn(&holder, &300, &f.manager);
+    assert_eq!(f.token.total_supply(), 1_200);
+
+    f.token.batch_burn(
+        &soroban_sdk::vec![&e, holder.clone(), other.clone()],
+        &soroban_sdk::vec![&e, 100, 200],
+        &f.manager,
+    );
+    assert_eq!(f.token.total_supply(), 900);
+}
+
+#[test]
+fn a_token_pause_does_not_stop_a_mint() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let holder = Address::generate(&e);
+    identity.allow(&holder, &true);
+    f.token.mint(&holder, &1_000, &f.manager);
+    f.token.pause(&f.admin);
+
+    f.token.mint(&holder, &100, &f.manager);
+    assert_eq!(f.token.balance(&holder), 1_100);
+    assert_eq!(f.token.total_supply(), 1_100);
+
+    f.token.batch_mint(
+        &soroban_sdk::vec![&e, holder.clone()],
+        &soroban_sdk::vec![&e, 50],
+        &f.manager,
+    );
+    assert_eq!(f.token.balance(&holder), 1_150);
+    assert_eq!(f.token.total_supply(), 1_150);
+}
+
+#[test]
+fn a_mint_to_a_frozen_account_is_refused() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let holder = Address::generate(&e);
+    identity.allow(&holder, &true);
+    f.token.mint(&holder, &1_000, &f.manager);
+    f.token
+        .set_address_frozen(&holder, &true, &f.compliance_authority);
+
+    assert_eq!(
+        f.token.try_mint(&holder, &100, &f.manager).err(),
+        Some(Ok(RWAError::AddressFrozen.into())),
+    );
+    assert_eq!(f.token.balance(&holder), 1_000);
+    assert_eq!(f.token.total_supply(), 1_000);
+}
+
+#[test]
+fn a_frozen_spender_cannot_spend_an_allowance() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let owner = Address::generate(&e);
+    let spender = Address::generate(&e);
+    let receiver = Address::generate(&e);
+    for account in [&owner, &spender, &receiver] {
+        identity.allow(account, &true);
+    }
+    f.token.mint(&owner, &1_000, &f.manager);
+    f.token.mint(&spender, &100, &f.manager);
+    let live_until = e.ledger().sequence() + 1_000;
+    f.token.approve(&owner, &spender, &50, &live_until);
+
+    f.token
+        .set_address_frozen(&spender, &true, &f.compliance_authority);
+    assert_eq!(
+        f.token
+            .try_transfer_from(&spender, &owner, &receiver, &10)
+            .err(),
+        Some(Ok(RWAError::AddressFrozen.into())),
+    );
+    assert_eq!(f.token.balance(&owner), 1_000);
+
+    f.token
+        .set_address_frozen(&spender, &false, &f.compliance_authority);
+    f.token.transfer_from(&spender, &owner, &receiver, &10);
+    assert_eq!(f.token.balance(&receiver), 10);
+
+    f.token
+        .freeze_partial_tokens(&spender, &100, &f.compliance_authority);
+    f.token.transfer_from(&spender, &owner, &receiver, &10);
+    assert_eq!(f.token.balance(&receiver), 20);
+}
+
+#[test]
+fn a_batch_mint_with_unequal_lists_is_refused() {
+    let e = Env::default();
+    let (f, identity) = setup_live(&e);
+    let holder = Address::generate(&e);
+    identity.allow(&holder, &true);
+
+    assert_eq!(
+        f.token
+            .try_batch_mint(
+                &soroban_sdk::vec![&e, holder.clone()],
+                &soroban_sdk::vec![&e, 100, 200],
+                &f.manager,
+            )
+            .err(),
+        Some(Ok(RWAError::BatchSizeMismatch.into())),
+    );
+    assert_eq!(f.token.balance(&holder), 0);
+    assert_eq!(f.token.total_supply(), 0);
 }
 
 #[test]
@@ -658,11 +870,11 @@ fn each_role_call_asks_its_holder_for_one_signature() {
 mod legal_transfer {
     use soroban_sdk::{
         contract, contractimpl, contracttype,
-        testutils::Events as _,
+        testutils::{Events as _, MuxedAddress as MuxedAddressTestUtils},
         xdr::{ScErrorCode, ScErrorType},
-        Event as _,
+        Event as _, MuxedAddress,
     };
-    use stellar_tokens::rwa::identity_verification;
+    use stellar_tokens::{fungible::MuxedTransfer, rwa::identity_verification};
     use strata_timelock::{Clock, MIN_DELAY};
 
     use super::*;
@@ -883,6 +1095,59 @@ mod legal_transfer {
     }
 
     #[test]
+    fn a_muxed_destination_credits_the_base_address_and_publishes_its_id() {
+        let e = Env::default();
+        let (f, identity) = setup_live(&e);
+        let holder = Address::generate(&e);
+        let base = <MuxedAddress as MuxedAddressTestUtils>::generate(&e).address();
+        let to = <MuxedAddress as MuxedAddressTestUtils>::new(&base, 7);
+        identity.allow(&holder, &true);
+        identity.allow(&base, &true);
+        f.token.mint(&holder, &100, &f.manager);
+
+        f.token.transfer(&holder, &to, &10);
+
+        let events = e.events().all().filter_by_contract(&f.token.address);
+        assert_eq!(
+            events.events().last(),
+            Some(
+                &MuxedTransfer {
+                    from: holder,
+                    to: base.clone(),
+                    to_muxed_id: Some(7),
+                    amount: 10,
+                }
+                .to_xdr(&e, &f.token.address)
+            )
+        );
+        assert_eq!(f.token.balance(&base), 10);
+    }
+
+    #[test]
+    fn a_batch_transfer_into_the_vault_is_refused() {
+        let e = Env::default();
+        let (f, holder, destination, vault) = live(&e);
+
+        assert_eq!(
+            f.token
+                .try_batch_transfer(
+                    &holder,
+                    &soroban_sdk::vec![&e, destination.clone(), vault.clone()],
+                    &soroban_sdk::vec![&e, 100, 100],
+                )
+                .err(),
+            Some(Ok(ShareTokenError::VaultAddress.into())),
+        );
+        f.token.batch_transfer(
+            &holder,
+            &soroban_sdk::vec![&e, destination.clone()],
+            &soroban_sdk::vec![&e, 100],
+        );
+        assert_eq!(f.token.balance(&destination), 100);
+        assert_eq!(f.token.balance(&vault), 500);
+    }
+
+    #[test]
     fn the_destination_must_pass_the_identity_check() {
         let e = Env::default();
         let (f, holder, _, _) = live(&e);
@@ -1052,6 +1317,22 @@ mod legal_transfer {
     }
 
     #[test]
+    fn recovering_an_empty_frozen_account_freezes_the_new_one() {
+        let e = Env::default();
+        let (f, _, destination, _) = live(&e);
+        let lost = Address::generate(&e);
+        f.token
+            .set_address_frozen(&lost, &true, &f.compliance_authority);
+        recovering_to(&e, &f, &destination);
+
+        assert!(!f
+            .token
+            .recover_balance(&lost, &destination, &f.compliance_authority));
+        assert!(f.token.is_frozen(&destination));
+        assert_eq!(f.token.balance(&destination), 0);
+    }
+
+    #[test]
     fn a_legal_transfer_or_a_recovery_asks_each_signer_once() {
         let e = Env::default();
         let (f, holder, destination, _) = live(&e);
@@ -1137,5 +1418,35 @@ mod legal_transfer {
             .set_address_frozen(&vault, &false, &f.compliance_authority);
         assert!(!f.token.is_frozen(&vault));
         assert_eq!(f.token.get_frozen_tokens(&vault), 0);
+    }
+
+    #[test]
+    fn the_vault_address_cannot_be_frozen_in_a_batch() {
+        let e = Env::default();
+        let (f, holder, _, vault) = live(&e);
+        let accounts = soroban_sdk::vec![&e, holder.clone(), vault.clone()];
+
+        assert_eq!(
+            f.token
+                .try_batch_set_address_frozen(
+                    &accounts,
+                    &soroban_sdk::vec![&e, true, true],
+                    &f.compliance_authority,
+                )
+                .err(),
+            Some(Ok(ShareTokenError::VaultAddress.into())),
+        );
+        assert_eq!(
+            f.token
+                .try_batch_freeze_partial_tokens(
+                    &accounts,
+                    &soroban_sdk::vec![&e, 100, 100],
+                    &f.compliance_authority,
+                )
+                .err(),
+            Some(Ok(ShareTokenError::VaultAddress.into())),
+        );
+        assert!(!f.token.is_frozen(&holder));
+        assert_eq!(f.token.get_frozen_tokens(&holder), 0);
     }
 }

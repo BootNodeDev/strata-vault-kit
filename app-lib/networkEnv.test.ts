@@ -1,6 +1,6 @@
 import { Networks } from "@stellar/stellar-sdk"
 import { describe, expect, it } from "vitest"
-import { parseNetworkEnv } from "./networkEnv"
+import { assertSameNetwork, parseNetworkEnv } from "./networkEnv"
 
 const local = {
 	PUBLIC_STELLAR_NETWORK: "LOCAL",
@@ -27,6 +27,28 @@ describe("parseNetworkEnv", () => {
 			}),
 		).toThrow(
 			"Invalid Stellar network configuration: PUBLIC_STELLAR_NETWORK_PASSPHRASE, PUBLIC_STELLAR_HORIZON_URL",
+		)
+	})
+})
+
+describe("assertSameNetwork", () => {
+	it("equal passphrases pass", () => {
+		expect(() =>
+			assertSameNetwork(Networks.TESTNET, {
+				environment: "staging",
+				passphrase: Networks.TESTNET,
+			}),
+		).not.toThrow()
+	})
+
+	it("different passphrases throw and name both", () => {
+		expect(() =>
+			assertSameNetwork(Networks.STANDALONE, {
+				environment: "staging",
+				passphrase: Networks.TESTNET,
+			}),
+		).toThrow(
+			`PUBLIC_STELLAR_NETWORK_PASSPHRASE is "${Networks.STANDALONE}" but the contract addresses are for "${Networks.TESTNET}" (ADDRESSES_ENV=staging)`,
 		)
 	})
 })

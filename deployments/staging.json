@@ -1,0 +1,62 @@
+{
+	"environment": "staging",
+	"networkPassphrase": "Test SDF Network ; September 2015",
+	"commit": "fedb3360d03c48c5fb12c5fb6f8a9f30f70e6380",
+	"startLedger": 6009057,
+	"contracts": {
+		"compliance": {
+			"id": "CAQUZF6YRLPURPPHMNJAHTEZ56BVLOVU255IPCKJYKWDTJIJRU5FV7ZM",
+			"wasmSha256": "2d837fac9a17f38d64212c6eea4b88ed0873f905b3be0f34d04f55535add66bb",
+			"wasmBytes": 35496
+		},
+		"claim_topics": {
+			"id": "CBNDKIVELYXEQ6AXY7NW2FIANP5FOT4QNBLXJZLEQLGXKAY67ZF3QEUC",
+			"wasmSha256": "5022ad5bbb489d04da56ccfbf4a9ee76a8b90d8509b1b73c70184119ae306f40",
+			"wasmBytes": 31985
+		},
+		"identity_registry": {
+			"id": "CBCIN3TNKKZUVYUMVC55F2BSMLAJPVQ3ZOHENX4A6P3HYJYYE7VEQNWX",
+			"wasmSha256": "a73f4da4d89481ba4c9672a985856d426991c9a49d9bd26702b4ad4c2ec5c03f",
+			"wasmBytes": 30445
+		},
+		"identity_verifier": {
+			"id": "CA6IJ6CCTX5BTSZCX2A2E3GHQZBJ2TO36LA5RWNSQZRVGCWXA2YJWLFA",
+			"wasmSha256": "6b1b898aeb33994303a14ba0ad89716e414659d46055b82dad04d4931f7cdc7a",
+			"wasmBytes": 28346
+		},
+		"claim_issuer": {
+			"id": "CCBL72KRFAHNIKPJJCB27ANOPH3RCQ3F23XQLONGE7E5IMAQOVE67BJB",
+			"wasmSha256": "72d58bc0a76887d85b64ddbaeaf407a0884519459b0c2042fd89bee21e25d8d0",
+			"wasmBytes": 12164
+		},
+		"share_token": {
+			"id": "CCW4N6DQNDI3XU2PDRYAPW3ALTO5RUHGQPEUH7S3WXRSM3RH4KSLBVEW",
+			"wasmSha256": "d66093e1c64c88885efcff2f084284600d44ce8e63935bf0f185a35c626d1049",
+			"wasmBytes": 67619
+		},
+		"nav_oracle": {
+			"id": "CDFTH63GYL4LI3JVMN3WGKTZRXRIAUHBR5KBDHGPIJZYFGGUSDV4INV3",
+			"wasmSha256": "0a2f9a31aee322ccffc97a36a438200f86b603d6013d0d27b3a71d02e26cdcb5",
+			"wasmBytes": 43092
+		},
+		"async_vault": {
+			"id": "CDU64RSNYW4AUNNHNFIRJXP5ZLBBM5F2LEEP2HHE5UTVGH6NAEL7KYS7",
+			"wasmSha256": "6e0bfee14662b5c41597f1cae04f0a2bc9025d02fbc8d2cddc643155fd962cf4",
+			"wasmBytes": 101260
+		},
+		"sep40_feed": {
+			"id": "CDPSN5FTVHAPU3WSD2DFEUDDJ5LPX7SFME7JSPXYN3IFPR6DWWD4VGSJ",
+			"wasmSha256": "e31ee1a6fec95fe4312a7f0a02423b7231e3db4b63e8c8b812edacb7609fabcf",
+			"wasmBytes": 18848
+		}
+	},
+	"code": {
+		"investor_identity": {
+			"wasmSha256": "e75b49b8f804279fd498415c36beb3b6d64a4083aa922bbca5b3e8cddbc757d4",
+			"wasmBytes": 7081
+		}
+	},
+	"asset": {
+		"id": "CCOHKZLQ5EAD2A3RLHYHH7W4K2TNLNELXUVLWZIZALH45WXHH5H3QV7E"
+	}
+}

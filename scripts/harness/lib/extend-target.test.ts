@@ -10,6 +10,13 @@ network-passphrase = "Test Passphrase"
 
 [staging.contracts]
 async_vault = { id = "CAAA" }
+
+[production.network]
+rpc-url = "https://mainnet-rpc.example"
+network-passphrase = "Public Global Stellar Network ; September 2015"
+
+[production.contracts]
+async_vault = { id = "CMMM" }
 `
 
 const RECORD_PATH = "/w/deployed.local.json"
@@ -82,7 +89,7 @@ describe("resolveTarget", () => {
 
 	it.each([
 		{ contracts: { async_vault: "CV" } },
-		{ network: "mainnet", contracts: { async_vault: "CV" } },
+		{ network: "futurenet", contracts: { async_vault: "CV" } },
 	])("refuses a record with no known network", (record) => {
 		expect(() =>
 			resolveTarget(
@@ -90,7 +97,99 @@ describe("resolveTarget", () => {
 				ENV,
 				readFileFor(record),
 			),
-		).toThrow(/no network of local or testnet/)
+		).toThrow(/no network of local, testnet or mainnet/)
+	})
+
+	it("extends a local record by 30 days", () => {
+		const target = resolveTarget(
+			["--config", "deployed.local.json"],
+			ENV,
+			readFileFor(localRecord),
+		)
+
+		expect(target.ledgers).toBe(30 * 17_280)
+	})
+
+	it("extends mainnet by 120 days, from its environment or its record", () => {
+		const fromEnvironment = resolveTarget(
+			["--env", "production"],
+			ENV,
+			readFileFor(undefined),
+		)
+		const fromRecord = resolveTarget(
+			["--config", "deployed.local.json"],
+			ENV,
+			readFileFor({ ...localRecord, network: "mainnet" }),
+		)
+
+		expect(fromEnvironment.ledgers).toBe(120 * 17_280)
+		expect(fromEnvironment.contracts).toEqual([["async_vault", "CMMM"]])
+		expect(fromRecord.ledgers).toBe(120 * 17_280)
+	})
+
+	it("reaches mainnet when the command line names it, with --env or a mainnet record", () => {
+		const named = resolveTarget(
+			["--env", "production"],
+			{ ...ENV, ADDRESSES_ENV: "production" },
+			readFileFor(undefined),
+		)
+		const recorded = resolveTarget(
+			["--config", "deployed.local.json"],
+			{ ...ENV, ADDRESSES_ENV: "production" },
+			readFileFor({ ...localRecord, network: "mainnet" }),
+		)
+
+		expect(named.network).toBe("production")
+		expect(recorded.network).toBe("mainnet")
+	})
+
+	it("refuses mainnet reached only through ADDRESSES_ENV", () => {
+		expect(() =>
+			resolveTarget(
+				[],
+				{ ...ENV, ADDRESSES_ENV: "production" },
+				readFileFor(undefined),
+			),
+		).toThrow(
+			"ADDRESSES_ENV=production points extend at mainnet, where it spends real XLM: name it on the command line with --env production, or pass a mainnet record with --config",
+		)
+	})
+
+	it("--days 90 overrides the default", () => {
+		const target = resolveTarget(
+			["--env", "production", "--days", "90"],
+			ENV,
+			readFileFor(undefined),
+		)
+
+		expect(target.ledgers).toBe(90 * 17_280)
+	})
+
+	it("an extension past the network's maximum is refused before sending", () => {
+		expect(() =>
+			resolveTarget(
+				["--env", "production", "--days", "180"],
+				ENV,
+				readFileFor(undefined),
+			),
+		).toThrow("past the network's maximum entry lifetime")
+	})
+
+	it.each([
+		"ninety",
+		"1e2",
+		"0x10",
+		"010",
+		"+90",
+		" 90",
+		"90 ",
+		"0",
+		"-1",
+		"1.5",
+	])("refuses --days %j: digits only", (days) => {
+		expect(() =>
+			resolveTarget(["--days", days], ENV, readFileFor(undefined)),
+		).toThrow("a whole number of days")
 	})
 
 	it("refuses a record that lists no contracts", () => {

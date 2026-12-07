@@ -4,19 +4,32 @@ import { pay, trustline } from "./lib/accounts.js"
 import { assetsFor, price, sharesFor, units } from "./lib/amounts.js"
 import {
 	connect,
-	identityVerifier,
+	identityRegistry,
 	oracle,
 	send,
+	sep40Feed,
 	shareToken,
 	usdcBalance,
 	vault,
 	type Connected,
 } from "./lib/clients.js"
+import { settingsOf, settingsOnChain } from "./lib/configuration-chain.js"
+import { FAILING_MODULE } from "./lib/configuration.js"
 import { waitForNotice } from "./lib/notice.js"
-import { attest, freshFeed, navInput, SAMPLE_PROOF_URI } from "./lib/oracle.js"
-import { expectRefused } from "./lib/refused.js"
+import { onboard, verified } from "./lib/onboard.js"
+import {
+	attest,
+	climbHookTimeoutMs,
+	freshFeed,
+	moveNavTo,
+	navInput,
+	SAMPLE_PROOF_URI,
+} from "./lib/oracle.js"
+import { expectRefused, outcome } from "./lib/refused.js"
+import { stellarAsset } from "./lib/sep40.js"
 
-const c: Connected = connect()
+const c: Connected = connect("test:happy-path")
+const config = c.configuration
 const holders = [
 	c.keys["holder-1"],
 	c.keys["holder-2"],
@@ -28,6 +41,7 @@ const { compliance, custodian, outsider, issuer, manager, treasury } = c.keys
 let decimals = 7
 const usdc = (whole: number) => units(whole, decimals)
 const each = () => usdc(100)
+const nav = price(2)
 
 const reader = vault(c, outsider)
 const vaultId = c.deployment.contracts.async_vault
@@ -36,11 +50,19 @@ const shares = async (who: string) =>
 const epochStatus = async (id: bigint) =>
 	(await reader.get_epoch({ epoch_id: id })).result?.status.tag
 
-beforeAll(async () => {
-	decimals = (await shareToken(c, outsider).decimals()).result
-})
+beforeAll(
+	async () => {
+		decimals = (await shareToken(c, outsider).decimals()).result
+		await moveNavTo(c, nav)
+	},
+	climbHookTimeoutMs(c.net, nav),
+)
 
 describe("setup", () => {
+	it("the deploy applied the configuration", async () => {
+		expect(await settingsOnChain(c)).toEqual(settingsOf(c, decimals))
+	})
+
 	it("each holder exists on the network", async () => {
 		for (const holder of [...holders, custodian]) {
 			await expect(
@@ -65,18 +87,18 @@ describe("setup", () => {
 		}
 	})
 
-	it("allowlists each holder", async () => {
-		const verifier = identityVerifier(c, compliance)
+	it("onboards each holder with a KYC claim", async () => {
+		const registry = identityRegistry(c, outsider)
 		for (const holder of holders) {
-			await send(
-				verifier.allow({
-					account: holder.publicKey(),
-					allowed: true,
-				}),
+			const account = holder.publicKey()
+			const identity = await onboard(c, holder)
+			expect((await registry.identity_address({ account })).result).toBe(
+				identity,
 			)
-			expect(
-				(await verifier.is_allowed({ account: holder.publicKey() })).result,
-			).toBe(true)
+			expect((await registry.stored_identity({ account })).result).toBe(
+				identity,
+			)
+			expect(await verified(c, account)).toBe(true)
 		}
 	})
 })
@@ -86,6 +108,32 @@ let subscriptionEpoch = 0n
 describe("subscription", () => {
 	let escrowBefore = 0n
 	let freeBefore = 0n
+
+	it.runIf(config.depositCap !== undefined)(
+		"takes a deposit up to the cap and refuses one base unit more",
+		async () => {
+			await freshFeed(c, price(2))
+			const cap = usdc(config.depositCap ?? 0)
+			const deposited =
+				(await usdcBalance(c, vaultId)) +
+				(await reader.net_deployed()).result -
+				(await reader.committed()).result
+			const room = cap - deposited
+			expect(room).toBeGreaterThan(0n)
+			const v = vault(c, first)
+			const holder = first.publicKey()
+			expectRefused(
+				await v.request_deposit({ holder, amount: room + 1n }),
+				v,
+				"DepositCapExceeded",
+			)
+			const epoch = await send(v.request_deposit({ holder, amount: room }))
+			// Cancelled, so the scenario below starts from the same escrow.
+			expect(await send(v.cancel_deposit({ holder, epoch_id: epoch }))).toBe(
+				room,
+			)
+		},
+	)
 
 	it("two holders subscribe in the same epoch and see their escrow", async () => {
 		await freshFeed(c, price(2))
@@ -150,13 +198,21 @@ describe("subscription", () => {
 	})
 })
 
-const nav = price(2)
 let redemptionEpoch = 0n
 const redeemed = new Map<string, bigint>()
 
 describe("pricing", () => {
 	let escrowBefore = 0n
 	let freeBefore = 0n
+
+	it("an account with no role cannot seal the epoch yet", async () => {
+		const v = vault(c, outsider)
+		expectRefused(
+			await v.close_epoch({ caller: outsider.publicKey() }),
+			v,
+			config.minEpochDuration ? "MinEpochDurationNotElapsed" : "Unauthorized",
+		)
+	})
 
 	it("the manager closes the epoch", async () => {
 		escrowBefore = (await reader.cancellable_escrow()).result
@@ -178,6 +234,17 @@ describe("pricing", () => {
 		)
 		expect(latest.proof_hash).toEqual(navInput(nav).proof_hash)
 		expect(latest.proof_uri).toBe(SAMPLE_PROOF_URI)
+	})
+
+	it("the SEP-40 feed quotes the share at the attested NAV", async () => {
+		const feed = sep40Feed(c, outsider)
+		expect((await feed.decimals()).result).toBe(14)
+		const quote = (
+			await feed.lastprice({
+				asset: stellarAsset(c.deployment.contracts.share_token),
+			})
+		).result
+		expect(quote?.price).toBe(nav)
 	})
 
 	it("an account with no role prices the epoch", async () => {
@@ -246,6 +313,7 @@ describe("compliance", () => {
 			(await token.is_frozen({ user_address: first.publicKey() })).result,
 		).toBe(true)
 		const held = shareToken(c, first)
+		// The token checks its pause before a freeze.
 		expectRefused(
 			await held.transfer({
 				from: first.publicKey(),
@@ -253,13 +321,32 @@ describe("compliance", () => {
 				amount: 1n,
 			}),
 			held,
-			"AddressFrozen",
+			config.transfers === "paused" ? "EnforcedPause" : "AddressFrozen",
 		)
 
 		await freeze(false)
 		expect(
 			(await token.is_frozen({ user_address: first.publicKey() })).result,
 		).toBe(false)
+	})
+
+	it("a transfer between two verified holders follows the transfer mode", async () => {
+		const held = shareToken(c, first)
+		const before = await shares(second.publicKey())
+		const tx = await held.transfer({
+			from: first.publicKey(),
+			to: second.publicKey(),
+			amount: 1n,
+		})
+		if (config.transfers === "paused") {
+			expectRefused(tx, held, "EnforcedPause")
+		} else if (config.failingModule) {
+			expect(outcome(tx, held)).toMatch(FAILING_MODULE)
+		} else {
+			await send(Promise.resolve(tx))
+		}
+		const moved = config.transfers === "open" && !config.failingModule
+		expect(await shares(second.publicKey())).toBe(before + (moved ? 1n : 0n))
 	})
 })
 

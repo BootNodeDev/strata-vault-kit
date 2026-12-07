@@ -1,0 +1,16 @@
+Soroban Security Portal re-check on commit 81632ae
+==================================================
+
+Date (UTC): 2026-12-03, data fetched at 14:29Z with the requests in
+command.txt.
+
+The portal's data had not changed since the check in command.txt:
+statistics.json identical (954 published), statistics/changes still
+{"total":954,"new":0}, 944 entries listed, the newest `date`
+2026-10-01T04:24:53Z, and the 340 critical, high and medium entries identical
+to critical-high-medium.json.
+
+Code: commit 81632ae. Its contracts and crates differ from tranche-3 at
+c57fd07 only in tests, the `proptest` dev-dependency and Cargo.lock
+(`git diff --stat c57fd07 81632ae -- contracts crates Cargo.toml Cargo.lock`).
+No kind's triage changed.

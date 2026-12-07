@@ -31,11 +31,15 @@ pub(crate) fn free_reserve(e: &Env) -> i128 {
     (liquid_reserve(e) - state::committed(e) - wind_down::owed(e)).max(0)
 }
 
-/// How far the vault is short of paying priced redemptions and the escrow
-/// depositors can cancel. While this is positive nothing may leave for the
-/// custodian.
+/// How far the vault is short of paying priced redemptions, finalized
+/// wind-down rounds and the escrow depositors can cancel. While this is
+/// positive nothing may leave for the custodian.
 pub(crate) fn uncovered(e: &Env) -> i128 {
-    (state::committed(e) - liquid_reserve(e)).max(0)
+    state::committed(e)
+        .checked_add(wind_down::owed(e))
+        .and_then(|liabilities| liabilities.checked_sub(liquid_reserve(e)))
+        .unwrap_or_else(|| panic_with_error!(e, VaultError::AmountTooLarge))
+        .max(0)
 }
 
 /// Capital in the vault and deployed to the custodian, less liabilities already

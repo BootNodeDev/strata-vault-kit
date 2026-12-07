@@ -7,15 +7,23 @@ import {
 	selectedEnvironment,
 } from "../../lib/environments.mjs"
 
+import { EXTEND_ARGUMENTS, refuseUnknownArguments } from "./arguments.js"
 import { type Rpc } from "./cli.js"
 import { REPO_ROOT } from "./deployment.js"
-import { networkNamed } from "./network.js"
+import {
+	networkNamed,
+	networkOfEnvironment,
+	type NetworkName,
+} from "./network.js"
+import { extendLedgers } from "./ttl.js"
 
 export interface ExtendTarget {
 	network: string
 	source: string
 	rpc: Rpc
 	contracts: Array<[string, string]>
+	// How far each entry's live-until ledger is moved ahead of the latest ledger.
+	ledgers: number
 }
 
 interface DeploymentRecord {
@@ -24,29 +32,21 @@ interface DeploymentRecord {
 	asset?: unknown
 }
 
-const USAGE = "npm run extend -w scripts/harness -- --config <record>"
-
 interface ParsedFlags {
 	config?: string
 	env?: string
+	days?: string
 }
 
-/**
- * Without the `--` separator, npm swallows `--config`/`--env` on its own,
- * silently handing the script whatever is left over. Accept only the two
- * known flags, each immediately followed by its value.
- */
+// Without the `--` separator npm swallows these flags itself, so each must come with its value.
 function parseArgv(argv: readonly string[]): ParsedFlags {
+	refuseUnknownArguments(argv, EXTEND_ARGUMENTS)
 	const flags: ParsedFlags = {}
 	for (let at = 0; at < argv.length; at += 2) {
-		const flag = argv[at]
-		if (flag !== "--config" && flag !== "--env")
-			throw new Error(`unexpected argument "${flag}"; use ${USAGE}`)
-		const value = argv[at + 1]
-		if (value === undefined || value.startsWith("--"))
-			throw new Error(`${flag} needs a value; use ${USAGE}`)
-		if (flag === "--config") flags.config = value
-		else flags.env = value
+		const value = argv[at + 1] ?? ""
+		if (argv[at] === "--config") flags.config = value
+		else if (argv[at] === "--env") flags.env = value
+		else flags.days = value
 	}
 	return flags
 }
@@ -88,11 +88,28 @@ export function resolveTarget(
 	env: Record<string, string | undefined>,
 	readFile: (path: string) => string = (p) => readFileSync(p, "utf8"),
 ): ExtendTarget {
-	const { config, env: envFlag } = parseArgv(argv)
+	const { config, env: envFlag, days } = parseArgv(argv)
+	if (days !== undefined && !/^[1-9]\d*$/.test(days))
+		throw new Error(`--days takes a whole number of days above 0, not ${days}`)
 	const toml = () => readFile(join(REPO_ROOT, "environments.toml"))
+	const reach = (network: NetworkName) =>
+		extendLedgers(network, days === undefined ? undefined : Number(days))
+	const networkOfName = (environment: string): NetworkName => {
+		const network = networkOfEnvironment(environment)
+		if (network === undefined)
+			throw new Error(`environment ${environment} has no harness network`)
+		return network
+	}
 
 	if (config === undefined) {
 		const name = envFlag ?? selectedEnvironment(env)
+		const network = networkOfName(name)
+		// Extending spends real XLM on mainnet: an exported ADDRESSES_ENV alone never reaches it.
+		if (network === "mainnet" && envFlag === undefined)
+			throw new Error(
+				`ADDRESSES_ENV=${name} points extend at mainnet, where it spends real XLM: name it on the command line with --env ${name}, or pass a mainnet record with --config`,
+			)
+		const ledgers = reach(network)
 		const { rpcUrl, networkPassphrase } = networkOf(toml(), name)
 		return {
 			network: name,
@@ -101,6 +118,7 @@ export function resolveTarget(
 			contracts: contractIds(toml(), name).map(
 				({ name: contract, id }) => [contract, id] as [string, string],
 			),
+			ledgers,
 		}
 	}
 
@@ -115,26 +133,34 @@ export function resolveTarget(
 	if (typeof parsed !== "object" || parsed === null)
 		throw new Error(`${config} is not a JSON object`)
 	const record = parsed as DeploymentRecord
-	if (record.network !== "local" && record.network !== "testnet")
-		throw new Error(`${config} has no network of local or testnet`)
+	if (
+		record.network !== "local" &&
+		record.network !== "testnet" &&
+		record.network !== "mainnet"
+	)
+		throw new Error(`${config} has no network of local, testnet or mainnet`)
 	const contracts = recordContracts(record, config)
 
 	if (envFlag === undefined) {
+		const ledgers = reach(record.network)
 		const { rpcUrl, passphrase } = networkNamed(record.network)
 		return {
 			network: record.network,
 			source: `record ${config}`,
 			rpc: { rpcUrl, passphrase },
 			contracts,
+			ledgers,
 		}
 	}
 
+	const ledgers = reach(networkOfName(envFlag))
 	const { rpcUrl, networkPassphrase } = networkOf(toml(), envFlag)
 	return {
 		network: envFlag,
 		source: `--env, overriding the record's ${record.network}`,
 		rpc: { rpcUrl, passphrase: networkPassphrase },
 		contracts,
+		ledgers,
 	}
 }
 

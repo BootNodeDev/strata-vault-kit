@@ -90,3 +90,21 @@ export const contractIds = (toml, environment, resolveAlias = cliAlias) => {
 		}
 	})
 }
+
+// The network travels with the ids so the app can refuse to build for another.
+export const addressesModule = (toml, environment, addresses) => {
+	const entries = addresses
+		.map(({ name, id }) => `\t${name}: "${id}",`)
+		.join("\n")
+	const { networkPassphrase } = networkOf(toml, environment)
+	return [
+		"// Generated from environments.toml. Do not edit.",
+		`export const addresses = {\n${entries}\n} as const`,
+		"",
+		"export const addressesNetwork = {",
+		`\tenvironment: ${JSON.stringify(environment)},`,
+		`\tpassphrase: ${JSON.stringify(networkPassphrase)},`,
+		"} as const",
+		"",
+	].join("\n")
+}

@@ -1,2 +1,4 @@
 # A captured RPC fetch response used as a test fixture, not a secret
 scripts/harness/lib/ttl.test.ts:generic-api-key:22
+# The local standalone network's public root seed, which CI's local-network job uses as its identity
+23f0c5f1a948b579d46e2cf499d933bddfa7d3c4:.github/workflows/build.yml:generic-api-key:126

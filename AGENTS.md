@@ -20,12 +20,13 @@ result. Three states per side, none skipped: **pending, priced, claimed**.
 
 What the contracts enforce:
 
-1. **Only allowlisted addresses enter.** The post-KYC allowlist is checked
-   when a subscription is requested, again when its shares are minted, and on
-   every share transfer.
+1. **Only verified addresses enter.** An address is verified when it holds a
+   valid KYC claim from a trusted issuer for every topic the fund requires.
+   That is checked when a subscription is requested, again when its shares are
+   minted, and on every share transfer.
 2. **A covered claim always pays.** Once priced and covered, a cash claim cannot
    be blocked by a pause, a stale valuation, or the investor losing their
-   allowlist place. Priced claims are never re-priced, and a cash payout never
+   verification. Priced claims are never re-priced, and a cash payout never
    needs the identity check; a delisted, non-frozen investor leaves through
    the exit-only cash path, including a deposit that was priced before the
    delisting. A compliance freeze holds the claim until it is lifted.
@@ -35,8 +36,10 @@ What the contracts enforce:
    is paused. There is no instant exit.
 
 Five authorities, each meant to be a native Stellar multisig: governance,
-compliance, attestation, treasury, guardian. The deploy script gives each one
-key for now. Testnet only. Not audited.
+compliance, attestation, treasury, guardian. The kit creates no multisig: the
+local and testnet deploys give each one key, and on mainnet each is an address
+the owner supplies; turning it into a multisig is each implementer's step.
+Testnet only. Reviewed with self-service tools, not an independent audit.
 
 ## Reference base
 
@@ -47,9 +50,10 @@ does not carry over. Read it for Soroban and OZ mechanics only.
 
 ## Build & run
 
-- **Contracts:** `stellar contract build` — **not** `cargo build`. The OZ crates
-  enable an experimental `soroban-sdk` feature (`spec_shaking_v2`) that only
-  works through the CLI wrapper. The devshell pins the Stellar CLI it expects.
+- **Contracts:** `stellar contract build` — **not** `cargo build`. soroban-sdk
+  always shakes unused entries out of the contract spec, and only the Stellar
+  CLI finishes that step, so soroban-sdk stops a plain `cargo build` for the
+  Wasm target. The devshell pins the Stellar CLI it expects.
 - **Tests:** `cargo test` from the repo root runs every workspace member against
   the in-memory `Env`. `npm run test` runs vitest over `app/`, `app-lib/` and
   `scripts/`, and `npm run typecheck` checks `app/`, `app-lib/` and the
@@ -57,8 +61,8 @@ does not carry over. Read it for Soroban and OZ mechanics only.
   `stellar contract build && npm run build:clients` first. `e2e/` runs
   Playwright separately. CI runs `cargo test --locked` on every pull request
   except one that changes only Markdown files outside `docs/evidence/`: that
-  one skips the Rust and local-network jobs. The secret scan runs on every pull
-  request.
+  one skips the Rust and local-network jobs. The secret scan runs on pull
+  requests and on pushes.
 - **Toolchain:** `nix develop` provides it, or rustup honours
   `rust-toolchain.toml`.
 
@@ -90,7 +94,12 @@ apply as the corresponding code lands here.
   `scripts/generate-clients.mjs`, which reads the contract ids and RPC URL of
   `ADDRESSES_ENV` (default `staging`) from `environments.toml` and writes
   `app-lib/clients/<contract>/` from each contract's on-chain spec, with Node
-  alone. `development` declares no ids: there the script resolves each
+  alone. Before it writes any client, it checks each contract's on-chain Wasm
+  against the SHA-256 that `deployments/<environment>.json` records for that
+  id, and stops on the first that differs or is missing. A testnet deploy
+  writes `deployments/staging.json`; commit it with the ids. The asset, a
+  Stellar Asset Contract, has no Wasm: only its id is checked. `development`
+  has no such file: there the script checks nothing and resolves each
   `[development.contracts.<name>]` block plus an alias named `asset` through
   `stellar contract alias show`, so CI builds the app against the contracts
   the branch just deployed. The scaffold registers the block aliases when it
@@ -123,6 +132,11 @@ apply as the corresponding code lands here.
   in `environments.toml` in the same commit. Otherwise the scaffold build still
   exits 0 and CI fails minutes later on a client count, naming neither the
   contract nor the argument. This has broken two pull requests.
+- `claim_topics` and `identity_registry` take Wasm hashes as constructor
+  arguments. Their `constructor_args` in `environments.toml` compute each hash
+  with `$(shasum …)` from `target/stellar/<network>/`, which the scaffold runs
+  in a shell. A missing Wasm gives an empty argument, and the deploy fails
+  later rather than at that contract, so build the contracts first.
 - An `after_deploy` line is appended to
   `stellar contract invoke --id <this contract> --`, so it can only call the
   contract whose block it sits in. Wiring that crosses contracts, such as
@@ -141,7 +155,9 @@ contracts. The addresses emitted by the deploy script are authoritative.
 
 - **Crate names.** Shared crates in `crates/` start with `strata-`
   (`strata-timelock`, `strata-storage`, `strata-bindings`), so a path such as
-  `strata_timelock::DAY_DURATION` reads as the kit's own code.
+  `strata_timelock::DAY_DURATION` reads as the kit's own code. `crates/sep40`
+  keeps the standard's name, without the `strata-` prefix, because it holds a
+  Stellar standard and no kit code.
 - **Addresses in entrypoints.** In an entrypoint the kit defines, `caller` is
   the account that must sign the call, and `holder` is the account whose
   position, request or balance the call is about. When one account is both, the
@@ -164,7 +180,7 @@ contracts. The addresses emitted by the deploy script are authoritative.
   preconditions are the first lines a reader sees.
 - **Doc comments.** Every public entrypoint has one, in OpenZeppelin's style: a
   one-line summary, then `# Arguments` with units (asset base units, share base
-  units, WAD prices, seconds or ledgers), `# Errors`, `# Events` and
+  units, 14-decimal prices, seconds or ledgers), `# Errors`, `# Events` and
   `# Authorization`. Every error variant's doc says when it happens. Keep them
   short: they are stored in the Wasm as part of the contract spec, which keeps
   1,024 bytes of each doc and drops the rest without a warning.
@@ -175,6 +191,8 @@ contracts. The addresses emitted by the deploy script are authoritative.
   and with no issue numbers or decision ids.
 - **Exact pins.** Every crates.io dependency, dev-dependencies included, is
   pinned with `=` to the version in `Cargo.lock`.
+- **Examples.** `examples/` holds contracts that show a third party using the
+  kit; an example depends on no kit crate, only on standards such as `sep40`.
 
 ## Conventions
 

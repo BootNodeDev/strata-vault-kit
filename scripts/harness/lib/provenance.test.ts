@@ -5,8 +5,13 @@ import { join } from "node:path"
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
-import { CONTRACT_NAMES, type ContractName } from "./deployment.js"
-import { readProvenance, sourceCommit, wasmHash } from "./provenance.js"
+import { WASM_NAMES, type WasmName } from "./deployment.js"
+import {
+	containerBuildReport,
+	readProvenance,
+	sourceCommit,
+	wasmHash,
+} from "./provenance.js"
 
 let dir = ""
 
@@ -74,6 +79,17 @@ describe("sourceCommit", () => {
 		expect(sourceCommit(dir).uncommittedChanges).toBe(true)
 	})
 
+	it("names each changed tracked file", () => {
+		git("init", "-q")
+		commitFile("a.txt", "one")
+		commitFile("with space.txt", "one")
+		writeFileSync(join(dir, "a.txt"), "two")
+		writeFileSync(join(dir, "with space.txt"), "two")
+		writeFileSync(join(dir, "untracked.txt"), "new")
+
+		expect(sourceCommit(dir).changedPaths).toEqual(["a.txt", "with space.txt"])
+	})
+
 	it("ignores untracked files", () => {
 		git("init", "-q")
 		commitFile("a.txt", "one")
@@ -87,14 +103,85 @@ describe("sourceCommit", () => {
 	})
 })
 
-const wasmsOf = (file: string): Record<ContractName, string> =>
-	Object.fromEntries(CONTRACT_NAMES.map((name) => [name, file])) as Record<
-		ContractName,
+describe("containerBuildReport", () => {
+	it("names the reference a compared build matched, and claims nothing more", () => {
+		const report = containerBuildReport(
+			{
+				kind: "compared",
+				commit: "c0ffee",
+				reference: "ci.sha256",
+				referenceSha256: "ab".repeat(32),
+			},
+			true,
+		)
+
+		expect(report).toEqual({
+			refuse: false,
+			message: `wasm from the container build of commit c0ffee, compared equal with ci.sha256 (sha256 ${"ab".repeat(32)})`,
+			wasmBuild: {
+				kind: "container",
+				comparedWith: "ci.sha256",
+				comparedWithSha256: "ab".repeat(32),
+			},
+		})
+		expect(report.message).not.toMatch(/CI/)
+	})
+
+	it("says a build was compared with nothing, and records it as native where no comparison is required", () => {
+		expect(containerBuildReport({ kind: "none" }, false)).toEqual({
+			refuse: false,
+			message: "wasm built on this machine, not compared with any reference",
+			wasmBuild: { kind: "native" },
+		})
+	})
+
+	it("refuses a build compared with nothing where a comparison is required", () => {
+		const report = containerBuildReport({ kind: "none" }, true)
+
+		expect(report.refuse).toBe(true)
+		expect(report.message).toMatch(
+			/not compared with any reference.*npm run build:reproducible -- --compare/,
+		)
+	})
+
+	it("refuses a record that names no comparison, on every network", () => {
+		const report = containerBuildReport({ kind: "uncompared" }, false)
+
+		expect(report.refuse).toBe(true)
+		expect(report.message).toMatch(/records no comparison/)
+	})
+
+	it("refuses files that differ from the compared build, on every network", () => {
+		const report = containerBuildReport(
+			{ kind: "differs", names: ["share_token", "nav_oracle"] },
+			false,
+		)
+
+		expect(report.refuse).toBe(true)
+		expect(report.message).toMatch(
+			/differ from the container build.*share_token, nav_oracle/,
+		)
+	})
+
+	it("refuses a container build of another commit, on every network", () => {
+		const report = containerBuildReport(
+			{ kind: "other-commit", built: "c0ffee", checkedOut: "beef" },
+			false,
+		)
+
+		expect(report.refuse).toBe(true)
+		expect(report.message).toMatch(/commit c0ffee.*beef/)
+	})
+})
+
+const wasmsOf = (file: string): Record<WasmName, string> =>
+	Object.fromEntries(WASM_NAMES.map((name) => [name, file])) as Record<
+		WasmName,
 		string
 	>
 
 describe("readProvenance", () => {
-	it("combines the commit and every wasm's hash", () => {
+	it("combines the commit and every wasm's hash and size", () => {
 		git("init", "-q")
 		commitFile("a.txt", "one")
 		const file = join(dir, "contract.wasm")
@@ -104,8 +191,9 @@ describe("readProvenance", () => {
 
 		expect(result.commit).toBe(git("rev-parse", "HEAD").trim())
 		expect(result.uncommittedChanges).toBe(false)
-		for (const name of CONTRACT_NAMES) {
+		for (const name of WASM_NAMES) {
 			expect(result.wasmHashes[name]).toBe(wasmHash(file))
+			expect(result.wasmBytes[name]).toBe(3)
 		}
 	})
 

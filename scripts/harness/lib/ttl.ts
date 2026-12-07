@@ -1,9 +1,57 @@
-import { xdr } from "@stellar/stellar-sdk"
+import { xdr, type rpc } from "@stellar/stellar-sdk"
 
 import { rpcArgs, stellar, type Rpc } from "./cli.js"
+import { type NetworkName } from "./network.js"
+
+export const DAY_LEDGERS = 17_280
 
 /** Thirty days of five-second ledgers: the same length the contracts extend to on use. */
-export const EXTEND_LEDGERS = 30 * 17_280
+export const EXTEND_LEDGERS = 30 * DAY_LEDGERS
+
+// Both public networks' maximum entry lifetime (180 days), for checking flags before any network is asked.
+export const MAX_ENTRY_TTL_LEDGERS = 3_110_400
+
+// Mainnet's new entries start with 120 days.
+const DEFAULT_DAYS: Record<NetworkName, number> = {
+	local: 30,
+	testnet: 30,
+	mainnet: 120,
+}
+
+/** Refuses an extension past `maxEntryTtl`: a live-until ledger may be at most that many ledgers, less one, ahead. */
+export function withinLifetime(ledgers: number, maxEntryTtl: number): number {
+	const most = maxEntryTtl - 1
+	if (ledgers > most)
+		throw new Error(
+			`an extension of ${ledgers / DAY_LEDGERS} days (${ledgers} ledgers) is past the network's maximum entry lifetime of ${maxEntryTtl} ledgers: at most ${Math.floor(most / DAY_LEDGERS)} days`,
+		)
+	return ledgers
+}
+
+/** How far `extend` reaches on `network`, refused past the public networks' maximum. */
+export function extendLedgers(
+	network: NetworkName,
+	days = DEFAULT_DAYS[network],
+): number {
+	if (!Number.isInteger(days) || days <= 0)
+		throw new Error(`--days takes a whole number of days above 0, not ${days}`)
+	return withinLifetime(days * DAY_LEDGERS, MAX_ENTRY_TTL_LEDGERS)
+}
+
+/** The network's own maximum entry lifetime, from its state archival settings. */
+export async function readMaxEntryTtl(
+	server: Pick<rpc.Server, "getLedgerEntries">,
+): Promise<number> {
+	const key = xdr.LedgerKey.configSetting(
+		new xdr.LedgerKeyConfigSetting({
+			configSettingId: xdr.ConfigSettingId.configSettingStateArchival(),
+		}),
+	)
+	const [entry] = (await server.getLedgerEntries(key)).entries
+	if (entry === undefined)
+		throw new Error("the network did not answer its state archival settings")
+	return entry.val.configSetting().stateArchivalSettings().maxEntryTtl()
+}
 
 export type Entry = { id: string } | { wasmHash: string } | PendingEntry
 
