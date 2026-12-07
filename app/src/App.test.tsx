@@ -89,6 +89,11 @@ describe("App", () => {
 		expect(
 			screen.getByText("Connect a wallet to operate this vault."),
 		).toBeTruthy()
+		expect(
+			screen.getByText(
+				"Reference deployment — not audited, takes no outside investor funds.",
+			),
+		).toBeTruthy()
 		expect(screen.getByText("GitHub")).toBeTruthy()
 	})
 

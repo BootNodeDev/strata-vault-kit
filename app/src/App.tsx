@@ -31,6 +31,9 @@ const AppLayout = () => (
 		</main>
 
 		<footer className={styles.footer}>
+			<span className={styles.disclaimer}>
+				Reference deployment — not audited, takes no outside investor funds.
+			</span>
 			<nav className={styles.footerNav}>
 				<a
 					href="https://github.com/BootNodeDev/strata-vault-kit"
