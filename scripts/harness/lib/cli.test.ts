@@ -14,13 +14,107 @@ import { describe, expect, it } from "vitest"
 
 import { stellarAssetGenerator } from "./asset-client.js"
 import {
+	deployArgs,
+	deployUploadedArgs,
 	ensureAssetContract,
+	lastWasmHash,
 	pinClientSdk,
 	rootSdkVersion,
+	uploadArgs,
+	uploadExpected,
 	writeClientSources,
+	type Rpc,
 } from "./cli.js"
 import { REPO_ROOT } from "./deployment.js"
 import { type Network } from "./network.js"
+
+const net: Rpc = {
+	rpcUrl: "http://localhost:8000/rpc",
+	passphrase: Networks.STANDALONE,
+}
+
+describe("deployArgs", () => {
+	it("leaves out the separator when there are no constructor arguments", () => {
+		expect(deployArgs("c.wasm", net, [])).not.toContain("--")
+	})
+
+	it("passes constructor arguments after the separator", () => {
+		expect(deployArgs("c.wasm", net, { vault: "C1" }).slice(-3)).toEqual([
+			"--",
+			"--vault",
+			"C1",
+		])
+	})
+})
+
+describe("deployUploadedArgs", () => {
+	it("creates the contract from code already on the network, by its hash", () => {
+		expect(deployUploadedArgs("ab".repeat(32), net, { vault: "C1" })).toEqual([
+			"contract",
+			"deploy",
+			"--wasm-hash",
+			"ab".repeat(32),
+			"--rpc-url",
+			net.rpcUrl,
+			"--network-passphrase",
+			net.passphrase,
+			"--",
+			"--vault",
+			"C1",
+		])
+	})
+})
+
+describe("uploadExpected", () => {
+	it("returns the hash the network got when it is the one checked", async () => {
+		await expect(
+			uploadExpected(
+				() => Promise.resolve("ab".repeat(32)),
+				"share_token",
+				"ab".repeat(32),
+			),
+		).resolves.toBe("ab".repeat(32))
+	})
+
+	it("stops, naming the file, when the network got other code than the one checked", async () => {
+		await expect(
+			uploadExpected(
+				() => Promise.resolve("cd".repeat(32)),
+				"share_token",
+				"ab".repeat(32),
+			),
+		).rejects.toThrow(
+			`share_token: the network got Wasm ${"cd".repeat(32)}, but the deploy checked ${"ab".repeat(32)}`,
+		)
+	})
+})
+
+describe("uploadArgs", () => {
+	it("uploads the Wasm to the given network", () => {
+		expect(uploadArgs("c.wasm", net)).toEqual([
+			"contract",
+			"upload",
+			"--wasm",
+			"c.wasm",
+			"--rpc-url",
+			net.rpcUrl,
+			"--network-passphrase",
+			net.passphrase,
+		])
+	})
+})
+
+describe("lastWasmHash", () => {
+	const hash = "ab".repeat(32)
+
+	it("reads the hash the CLI prints last", () => {
+		expect(lastWasmHash(`ℹ️ Simulating\n✅ Done\n${hash}\n`)).toBe(hash)
+	})
+
+	it("stops when the output names no hash", () => {
+		expect(() => lastWasmHash("✅ Done\n")).toThrow(/no Wasm hash/)
+	})
+})
 
 describe("ensureAssetContract", () => {
 	it("returns the asset contract already on the network", async () => {

@@ -46,8 +46,12 @@ const FULFILL_EPOCH_REASONS: Reasons = {
 const ATTEST_REASONS: Reasons = {
 	NavOutOfBand: "That price is outside the band the oracle accepts.",
 	ExpiresInPast: "The attestation would already have expired when recorded.",
+	ExpiresBeforeCooldown:
+		"That expiry would fall before the cooldown ends. Give it more time.",
+	ClearDelayActive:
+		"The latest price was cleared. This price moves beyond the caps of the cleared one, or no cleared price was kept, so it can land only once the governance delay since the clear has run.",
 	CooldownActive:
-		"The cooldown since the last attestation has not elapsed yet.",
+		"The cooldown since the last attestation or clear has not elapsed yet.",
 	DeviationExceeded:
 		"That price moves further from the last attested price than the oracle allows.",
 	NavPaused: "Unpause the NAV first.",

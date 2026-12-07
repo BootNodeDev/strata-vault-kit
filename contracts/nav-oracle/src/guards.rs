@@ -2,7 +2,8 @@ use soroban_sdk::{panic_with_error, BytesN, Env, String};
 use stellar_access::{access_control::AccessControlStorageKey, role_transfer};
 use strata_timelock::{queue, setup, TimelockHost};
 
-use crate::state::{self, get_config, NavReport, OracleConfig, OracleState};
+use crate::governance;
+use crate::state::{self, get_config, ClearedReport, NavReport, OracleConfig, OracleState};
 use crate::NavOracleContract;
 use crate::{
     compute_state, in_band, shortens_freshness_only, OracleChange, OracleError, BPS_DENOM,
@@ -121,6 +122,16 @@ pub(crate) fn expires_in_future(e: &Env, expires_at: u64) {
     }
 }
 
+/// A report must outlive its own cooldown, or a stale feed could not be
+/// refreshed until the cooldown passes.
+pub(crate) fn expires_covers_cooldown(e: &Env, cfg: &OracleConfig, expires_at: u64) {
+    let now = e.ledger().timestamp();
+    let stored_expiry = expires_at.min(now.saturating_add(cfg.freshness_duration));
+    if stored_expiry < now.saturating_add(cfg.cooldown_secs) {
+        panic_with_error!(e, OracleError::ExpiresBeforeCooldown);
+    }
+}
+
 pub(crate) fn proof_hash_not_empty(e: &Env, proof_hash: &BytesN<32>) {
     if proof_hash.to_array() == [0; 32] {
         panic_with_error!(e, OracleError::EmptyProofHash);
@@ -140,14 +151,46 @@ pub(crate) fn cooldown_elapsed(e: &Env, cfg: &OracleConfig, last: &NavReport) {
 }
 
 pub(crate) fn within_deviation(e: &Env, cfg: &OracleConfig, last: &NavReport, nav_per_share: i128) {
-    let bps = if nav_per_share >= last.nav_per_share {
+    if !within_caps(cfg, last.nav_per_share, nav_per_share) {
+        panic_with_error!(e, OracleError::DeviationExceeded);
+    }
+}
+
+/// After setup, a report after a clear waits from the clear: `cooldown_secs`
+/// within the caps of the cleared price, so clearing never walks the price
+/// faster, and the governance delay otherwise or when that price could not
+/// be read. Plain ledger time: a vault pause does not stretch either wait.
+pub(crate) fn jump_after_clear_allowed(
+    e: &Env,
+    cfg: &OracleConfig,
+    cleared: &ClearedReport,
+    nav_per_share: i128,
+) {
+    if setup::is_open(e) {
+        return;
+    }
+    let now = e.ledger().timestamp();
+    let capped = cleared
+        .nav_per_share
+        .is_some_and(|last| within_caps(cfg, last, nav_per_share));
+    if capped {
+        if now < cleared.cleared_at.saturating_add(cfg.cooldown_secs) {
+            panic_with_error!(e, OracleError::CooldownActive);
+        }
+    } else if now < cleared.cleared_at.saturating_add(governance::delay(e)) {
+        panic_with_error!(e, OracleError::ClearDelayActive);
+    }
+}
+
+/// Checked arithmetic: a price read from an earlier report shape never passed
+/// this version's band.
+fn within_caps(cfg: &OracleConfig, last: i128, nav_per_share: i128) -> bool {
+    let bps = if nav_per_share >= last {
         cfg.max_up_bps
     } else {
         cfg.max_down_bps
     };
-    let diff = (nav_per_share - last.nav_per_share).abs();
-    let bound = last.nav_per_share * (bps as i128) / BPS_DENOM;
-    if diff > bound {
-        panic_with_error!(e, OracleError::DeviationExceeded);
-    }
+    last.checked_mul(bps as i128)
+        .and_then(|scaled| u128::try_from(scaled / BPS_DENOM).ok())
+        .is_some_and(|bound| nav_per_share.abs_diff(last) <= bound)
 }

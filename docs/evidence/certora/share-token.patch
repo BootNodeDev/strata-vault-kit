@@ -1,0 +1,944 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 5eda45c..e10f22b 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,7 @@
+ [workspace]
+ resolver = "2"
+ members = ["crates/*", "contracts/*", "examples/*"]
++exclude = ["certora/vendor"]
+ 
+ [workspace.package]
+ edition = "2021"
+@@ -20,3 +21,6 @@ stellar-tokens = "=0.8.0"
+ stellar-access = "=0.8.0"
+ stellar-macros = "=0.8.0"
+ stellar-contract-utils = "=0.8.0"
++
++[patch.crates-io]
++stellar-tokens = { path = "certora/vendor/stellar-tokens" }
+diff --git a/contracts/share-token/Cargo.toml b/contracts/share-token/Cargo.toml
+index 988b561..0d532a7 100644
+--- a/contracts/share-token/Cargo.toml
++++ b/contracts/share-token/Cargo.toml
+@@ -18,6 +18,9 @@ stellar-contract-utils = { workspace = true }
+ strata-storage = { path = "../../crates/strata-storage" }
+ strata-timelock = { path = "../../crates/strata-timelock" }
+ strata-bindings = { path = "../../crates/strata-bindings" }
++cvlr = { git = "https://github.com/Certora/cvlr", branch = "0.6.1-soroban-changes", default-features = false, optional = true }
++cvlr-soroban = { path = "../../certora/vendor/cvlr-soroban/cvlr-soroban", optional = true }
++cvlr-soroban-derive = { path = "../../certora/vendor/cvlr-soroban/cvlr-soroban-derive", optional = true }
+ 
+ [dev-dependencies]
+ soroban-sdk = { workspace = true, features = ["testutils"] }
+@@ -28,3 +31,5 @@ proptest = "=1.11.0"
+ [features]
+ # Builds a stand-in for a later token version, used only by the upgrade tests.
+ upgrade_probe = []
++# Sunbeam rules, built only for the Certora prover.
++certora = ["dep:cvlr", "dep:cvlr-soroban", "dep:cvlr-soroban-derive", "strata-timelock/certora", "stellar-tokens/certora"]
+diff --git a/contracts/share-token/certora/certora_build.py b/contracts/share-token/certora/certora_build.py
+new file mode 100755
+index 0000000..a234a15
+--- /dev/null
++++ b/contracts/share-token/certora/certora_build.py
+@@ -0,0 +1,112 @@
++#!/usr/bin/env python3
++import argparse
++import json
++import subprocess
++import tempfile
++import sys
++from pathlib import Path
++
++SCRIPT_DIR = Path(__file__).resolve().parent
++
++# Command to run for compiling the rust project.
++COMMAND = (
++    "SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=1 CARGO_PROFILE_RELEASE_STRIP=none "
++    "RUSTC_BOOTSTRAP=1 RUSTFLAGS='-Csymbol-mangling-version=legacy -Zunstable-options' "
++    "cargo build -p share-token --release --target wasm32v1-none --features certora"
++)
++
++# JSON FIELDS
++PROJECT_DIR = (SCRIPT_DIR / "../../..").resolve()
++SOURCES = [
++    "contracts/share-token/src/**/*.rs",
++    "contracts/share-token/Cargo.toml",
++    "crates/strata-timelock/src/**/*.rs",
++    "certora/vendor/stellar-tokens/src/rwa/certora_mocks.rs",
++]
++EXECUTABLES = "target/wasm32v1-none/release/share_token.wasm"
++
++VERBOSE = False
++
++def log(msg):
++    if VERBOSE:
++        print(msg, file=sys.stderr)
++
++def run_command(command, to_stdout=False):
++    import os
++    os.chdir(PROJECT_DIR)
++    """Runs the build command and dumps output to temporary files."""
++    log(f"Running '{command}'")
++    try:
++        if to_stdout:
++            result = subprocess.run(
++                command,
++                shell=True,
++                text=True
++            )
++            return None, None, result.returncode
++        else:
++            with tempfile.NamedTemporaryFile(delete=False, mode='w', prefix="certora_build_", suffix='.stdout') as stdout_file, \
++                tempfile.NamedTemporaryFile(delete=False, mode='w', prefix="certora_build_", suffix='.stderr') as stderr_file:
++                # Compile rust project and redirect stdout and stderr to a temp file
++                result = subprocess.run(
++                    command,
++                    shell=True,
++                    stdout=stdout_file,
++                    stderr=stderr_file,
++                    text=True
++                )
++                return stdout_file.name, stderr_file.name, result.returncode
++    except Exception as e:
++        log(f"Error running command '{command}': {e}")
++        return None, None -1
++
++def write_output(output_data, output_file=None):
++    """Writes the JSON output either to a file or dumps it to the console."""
++    if output_file:
++        with open(output_file, 'w') as f:
++            json.dump(output_data, f, indent=4)
++        log(f"Output written to {output_file}")
++    else:
++        print(json.dumps(output_data, indent=4), file=sys.stdout)
++
++def main():
++    parser = argparse.ArgumentParser(description="Compile rust projects and generate JSON output to be used by Certora Prover.")
++    parser.add_argument("-o", "--output", metavar="FILE", help="Path to output JSON to a file.")
++    parser.add_argument("--json", action="store_true", help="Dump JSON output to the console.")
++    parser.add_argument("-l", "--log", action="store_true", help="Show log outputs from cargo build on standard out.")
++    parser.add_argument("-v", "--verbose", action="store_true", help="Be verbose.")
++
++    args = parser.parse_args()
++    global VERBOSE
++    VERBOSE = args.verbose
++
++    to_stdout = args.log
++
++    # Compile rust project and dump the logs to tmp files
++    stdout_log, stderr_log, return_code = run_command(COMMAND, to_stdout)
++
++    if stdout_log is not None:
++        log(f"Temporary log file located at:\n\t{stdout_log}\nand\n\t{stderr_log}")
++
++    # JSON template
++    output_data = {
++        "project_directory": str(PROJECT_DIR),
++        "sources": SOURCES,
++        "executables": EXECUTABLES,
++        "success": True if return_code == 0 else False,
++        "return_code": return_code,
++        "log" : {"stdout": stdout_log, "stderr": stderr_log}
++    }
++
++    # Handle output based on the provided argument
++    if args.output:
++        write_output(output_data, args.output)
++
++    if args.json:
++        write_output(output_data)
++
++    # Needed for mutations: if you run _this_ script inside another script, you can check this returncode and decide what to do
++    sys.exit(0 if return_code == 0 else 1)
++
++if __name__ == "__main__":
++    main()
+diff --git a/contracts/share-token/certora/confs/authority-reverts.conf b/contracts/share-token/certora/confs/authority-reverts.conf
+new file mode 100644
+index 0000000..01639bb
+--- /dev/null
++++ b/contracts/share-token/certora/confs/authority-reverts.conf
+@@ -0,0 +1,21 @@
++{
++    "build_script": "../certora_build.py",
++    "optimistic_loop": false,
++    "loop_iter": "3",
++    "smt_timeout": "900",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ],
++    "msg": "PR518 share-token reverts (role and frozen)",
++    "rule_sanity": "none",
++    "rule": [
++        "mint_without_manager_reverts",
++        "burn_without_manager_reverts",
++        "frozen_holder_cannot_transfer",
++        "frozen_holder_cannot_transfer_from",
++        "frozen_spender_cannot_transfer_from"
++    ]
++}
+diff --git a/contracts/share-token/certora/confs/authority.conf b/contracts/share-token/certora/confs/authority.conf
+new file mode 100644
+index 0000000..80b0619
+--- /dev/null
++++ b/contracts/share-token/certora/confs/authority.conf
+@@ -0,0 +1,24 @@
++{
++    "build_script": "../certora_build.py",
++    "optimistic_loop": false,
++    "loop_iter": "3",
++    "smt_timeout": "900",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ],
++    "msg": "PR518 share-token authority and frozen",
++    "rule_sanity": "advanced",
++    "rule": [
++        "mint_needs_manager_auth",
++        "burn_needs_manager_auth",
++        "mint_by_manager_succeeds_sometimes",
++        "burn_by_manager_succeeds_sometimes",
++        "transfer_keeps_frozen_part",
++        "partly_frozen_holder_transfers_sometimes",
++        "unfrozen_holder_transfers_sometimes",
++        "unfrozen_spender_transfers_from_sometimes"
++    ]
++}
+diff --git a/contracts/share-token/certora/confs/final.conf b/contracts/share-token/certora/confs/final.conf
+new file mode 100644
+index 0000000..30c54fd
+--- /dev/null
++++ b/contracts/share-token/certora/confs/final.conf
+@@ -0,0 +1,28 @@
++{
++    "build_script": "../certora_build.py",
++    "optimistic_loop": false,
++    "loop_iter": "3",
++    "smt_timeout": "900",
++    "global_timeout": "2700",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ],
++    "msg": "PR518 share-token mint burn authority frozen-spender timelock",
++    "rule_sanity": "advanced",
++    "rule": [
++        "mint_adds_amount_to_supply",
++        "burn_takes_amount_from_supply",
++        "mint_adds_sometimes",
++        "burn_takes_sometimes",
++        "mint_needs_manager_auth",
++        "burn_needs_manager_auth",
++        "mint_by_manager_succeeds_sometimes",
++        "burn_by_manager_succeeds_sometimes",
++        "transfer_from_needs_unfrozen_spender",
++        "unfrozen_spender_transfers_from_sometimes",
++        "apply_waits_for_delay",
++        "apply_succeeds_sometimes"
++    ]
++}
+diff --git a/contracts/share-token/certora/confs/reach.conf b/contracts/share-token/certora/confs/reach.conf
+new file mode 100644
+index 0000000..94c5044
+--- /dev/null
++++ b/contracts/share-token/certora/confs/reach.conf
+@@ -0,0 +1,23 @@
++{
++    "build_script": "../certora_build.py",
++    "optimistic_loop": false,
++    "loop_iter": "3",
++    "smt_timeout": "900",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ],
++    "msg": "PR518 share-token reachability with mocked compliance and verifier",
++    "rule_sanity": "advanced",
++    "rule": [
++        "transfer_succeeds_sometimes",
++        "transfer_from_succeeds_sometimes",
++        "mint_adds_sometimes",
++        "burn_takes_sometimes",
++        "mint_by_manager_succeeds_sometimes",
++        "burn_by_manager_succeeds_sometimes",
++        "transfer_never_changes_sender_balance"
++    ]
++}
+diff --git a/contracts/share-token/certora/confs/soundness.conf b/contracts/share-token/certora/confs/soundness.conf
+new file mode 100644
+index 0000000..9987ba8
+--- /dev/null
++++ b/contracts/share-token/certora/confs/soundness.conf
+@@ -0,0 +1,17 @@
++{
++    "build_script": "../certora_build.py",
++    "optimistic_loop": false,
++    "loop_iter": "3",
++    "smt_timeout": "900",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ],
++    "msg": "share-token soundness",
++    "rule_sanity": "none",
++    "rule": [
++        "transfer_never_changes_sender_balance"
++    ]
++}
+diff --git a/contracts/share-token/certora/confs/supply.conf b/contracts/share-token/certora/confs/supply.conf
+new file mode 100644
+index 0000000..67b3107
+--- /dev/null
++++ b/contracts/share-token/certora/confs/supply.conf
+@@ -0,0 +1,30 @@
++{
++    "build_script": "../certora_build.py",
++    "optimistic_loop": false,
++    "loop_iter": "3",
++    "smt_timeout": "900",
++    "global_timeout": "5400",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ],
++    "msg": "PR518 share-token supply",
++    "rule_sanity": "advanced",
++    "rule": [
++        "transfer_keeps_supply",
++        "transfer_from_keeps_supply",
++        "forced_transfer_keeps_supply",
++        "legal_transfer_keeps_supply",
++        "recover_balance_keeps_supply",
++        "mint_adds_amount_to_supply",
++        "burn_takes_amount_from_supply",
++        "transfer_succeeds_sometimes",
++        "transfer_from_succeeds_sometimes",
++        "forced_transfer_succeeds_sometimes",
++        "legal_transfer_succeeds_sometimes",
++        "recover_balance_moves_sometimes",
++        "mint_adds_sometimes",
++        "burn_takes_sometimes"
++    ]
++}
+diff --git a/contracts/share-token/certora/confs/timelock.conf b/contracts/share-token/certora/confs/timelock.conf
+new file mode 100644
+index 0000000..8c0be3d
+--- /dev/null
++++ b/contracts/share-token/certora/confs/timelock.conf
+@@ -0,0 +1,22 @@
++{
++    "build_script": "../certora_build.py",
++    "optimistic_loop": false,
++    "loop_iter": "3",
++    "smt_timeout": "900",
++    "global_timeout": "3600",
++    "prover_args": [
++        "-depth 10",
++        "-splitParallel true",
++        "-mediumTimeout 20"
++    ],
++    "msg": "share-token timelock",
++    "rule_sanity": "advanced",
++    "rule": [
++        "apply_waits_for_delay",
++        "apply_succeeds_sometimes",
++        "propose_in_wind_down_only_compliance_grant",
++        "apply_in_wind_down_only_compliance_grant",
++        "propose_compliance_grant_in_wind_down_sometimes",
++        "apply_compliance_grant_in_wind_down_sometimes"
++    ]
++}
+diff --git a/contracts/share-token/src/certora_specs/authority_rules.rs b/contracts/share-token/src/certora_specs/authority_rules.rs
+new file mode 100644
+index 0000000..b9bb62d
+--- /dev/null
++++ b/contracts/share-token/src/certora_specs/authority_rules.rs
+@@ -0,0 +1,55 @@
++use cvlr::asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_soroban::is_auth;
++use cvlr_soroban_derive::rule;
++use soroban_sdk::{Address, Env};
++use stellar_access::access_control;
++use stellar_tokens::rwa::RWAToken;
++
++use crate::roles::MANAGER_ROLE;
++use crate::ShareToken;
++
++fn is_manager(e: &Env, account: &Address) -> bool {
++    access_control::has_role(e, account, &MANAGER_ROLE).is_some()
++}
++
++#[rule]
++fn mint_without_manager_reverts(e: Env, to: Address, amount: i128, operator: Address) {
++    cvlr_assume!(!is_manager(&e, &operator));
++    ShareToken::mint(&e, to, amount, operator);
++    cvlr_assert!(false);
++}
++
++#[rule]
++fn burn_without_manager_reverts(e: Env, from: Address, amount: i128, operator: Address) {
++    cvlr_assume!(!is_manager(&e, &operator));
++    ShareToken::burn(&e, from, amount, operator);
++    cvlr_assert!(false);
++}
++
++#[rule]
++fn mint_needs_manager_auth(e: Env, to: Address, amount: i128, operator: Address) {
++    let was_manager = is_manager(&e, &operator);
++    ShareToken::mint(&e, to, amount, operator.clone());
++    cvlr_assert!(was_manager && is_auth(operator));
++}
++
++#[rule]
++fn burn_needs_manager_auth(e: Env, from: Address, amount: i128, operator: Address) {
++    let was_manager = is_manager(&e, &operator);
++    ShareToken::burn(&e, from, amount, operator.clone());
++    cvlr_assert!(was_manager && is_auth(operator));
++}
++
++#[rule]
++fn mint_by_manager_succeeds_sometimes(e: Env, to: Address, amount: i128, operator: Address) {
++    cvlr_assume!(amount > 0 && is_manager(&e, &operator));
++    ShareToken::mint(&e, to, amount, operator);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn burn_by_manager_succeeds_sometimes(e: Env, from: Address, amount: i128, operator: Address) {
++    cvlr_assume!(amount > 0 && is_manager(&e, &operator));
++    ShareToken::burn(&e, from, amount, operator);
++    cvlr_satisfy!(true);
++}
+diff --git a/contracts/share-token/src/certora_specs/frozen_rules.rs b/contracts/share-token/src/certora_specs/frozen_rules.rs
+new file mode 100644
+index 0000000..66cb618
+--- /dev/null
++++ b/contracts/share-token/src/certora_specs/frozen_rules.rs
+@@ -0,0 +1,89 @@
++use cvlr::asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_soroban_derive::rule;
++use soroban_sdk::{Address, Env, MuxedAddress};
++use stellar_tokens::fungible::{Base, FungibleToken};
++use stellar_tokens::rwa::RWA;
++
++use crate::ShareToken;
++
++#[rule]
++fn frozen_holder_cannot_transfer(e: Env, from: Address, to: Address, amount: i128) {
++    cvlr_assume!(RWA::is_frozen(&e, &from));
++    ShareToken::transfer(&e, from, MuxedAddress::from(to), amount);
++    cvlr_assert!(false);
++}
++
++#[rule]
++fn unfrozen_holder_transfers_sometimes(e: Env, from: Address, to: Address, amount: i128) {
++    cvlr_assume!(!RWA::is_frozen(&e, &from) && amount > 0 && from != to);
++    ShareToken::transfer(&e, from, MuxedAddress::from(to), amount);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn frozen_holder_cannot_transfer_from(
++    e: Env,
++    spender: Address,
++    from: Address,
++    to: Address,
++    amount: i128,
++) {
++    cvlr_assume!(RWA::is_frozen(&e, &from));
++    ShareToken::transfer_from(&e, spender, from, to, amount);
++    cvlr_assert!(false);
++}
++
++#[rule]
++fn frozen_spender_cannot_transfer_from(
++    e: Env,
++    spender: Address,
++    from: Address,
++    to: Address,
++    amount: i128,
++) {
++    cvlr_assume!(RWA::is_frozen(&e, &spender));
++    ShareToken::transfer_from(&e, spender, from, to, amount);
++    cvlr_assert!(false);
++}
++
++#[rule]
++fn unfrozen_spender_transfers_from_sometimes(
++    e: Env,
++    spender: Address,
++    from: Address,
++    to: Address,
++    amount: i128,
++) {
++    cvlr_assume!(!RWA::is_frozen(&e, &spender) && !RWA::is_frozen(&e, &from));
++    cvlr_assume!(amount > 0 && from != to && spender != from);
++    ShareToken::transfer_from(&e, spender, from, to, amount);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn transfer_keeps_frozen_part(e: Env, from: Address, to: Address, amount: i128) {
++    cvlr_assume!(from != to);
++    cvlr_assume!(RWA::get_frozen_tokens(&e, &from) <= Base::balance(&e, &from));
++    ShareToken::transfer(&e, from.clone(), MuxedAddress::from(to), amount);
++    cvlr_assert!(RWA::get_frozen_tokens(&e, &from) <= Base::balance(&e, &from));
++}
++
++#[rule]
++fn partly_frozen_holder_transfers_sometimes(e: Env, from: Address, to: Address, amount: i128) {
++    cvlr_assume!(from != to && amount > 0 && RWA::get_frozen_tokens(&e, &from) > 0);
++    ShareToken::transfer(&e, from, MuxedAddress::from(to), amount);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn transfer_from_needs_unfrozen_spender(
++    e: Env,
++    spender: Address,
++    from: Address,
++    to: Address,
++    amount: i128,
++) {
++    let was_frozen = RWA::is_frozen(&e, &spender);
++    ShareToken::transfer_from(&e, spender, from, to, amount);
++    cvlr_assert!(!was_frozen);
++}
+diff --git a/contracts/share-token/src/certora_specs/mod.rs b/contracts/share-token/src/certora_specs/mod.rs
+new file mode 100644
+index 0000000..d1aaa50
+--- /dev/null
++++ b/contracts/share-token/src/certora_specs/mod.rs
+@@ -0,0 +1,9 @@
++//! Sunbeam rules. The compliance and identity-verifier clients are prover
++//! stand-ins (`stellar_tokens::rwa::certora_mocks`): each check and hook may
++//! refuse, and none writes this token's storage.
++
++mod authority_rules;
++mod frozen_rules;
++mod soundness_rules;
++mod supply_rules;
++mod timelock_rules;
+diff --git a/contracts/share-token/src/certora_specs/soundness_rules.rs b/contracts/share-token/src/certora_specs/soundness_rules.rs
+new file mode 100644
+index 0000000..8081fa7
+--- /dev/null
++++ b/contracts/share-token/src/certora_specs/soundness_rules.rs
+@@ -0,0 +1,16 @@
++//! Deliberately false: the prover must report a violation.
++
++use cvlr::asserts::{cvlr_assert, cvlr_assume};
++use cvlr_soroban_derive::rule;
++use soroban_sdk::{Address, Env, MuxedAddress};
++use stellar_tokens::fungible::{Base, FungibleToken};
++
++use crate::ShareToken;
++
++#[rule]
++fn transfer_never_changes_sender_balance(e: Env, from: Address, to: Address, amount: i128) {
++    cvlr_assume!(from != to);
++    let before = Base::balance(&e, &from);
++    ShareToken::transfer(&e, from.clone(), MuxedAddress::from(to), amount);
++    cvlr_assert!(Base::balance(&e, &from) == before);
++}
+diff --git a/contracts/share-token/src/certora_specs/supply_rules.rs b/contracts/share-token/src/certora_specs/supply_rules.rs
+new file mode 100644
+index 0000000..ea696e0
+--- /dev/null
++++ b/contracts/share-token/src/certora_specs/supply_rules.rs
+@@ -0,0 +1,141 @@
++use cvlr::asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr_soroban_derive::rule;
++use soroban_sdk::{Address, Env, MuxedAddress, String};
++use stellar_tokens::fungible::{total_supply::total_supply, Base, FungibleToken};
++use stellar_tokens::rwa::RWAToken;
++
++use crate::ShareToken;
++
++#[rule]
++fn transfer_keeps_supply(e: Env, from: Address, to: Address, amount: i128) {
++    let before = total_supply(&e);
++    ShareToken::transfer(&e, from, MuxedAddress::from(to), amount);
++    cvlr_assert!(total_supply(&e) == before);
++}
++
++#[rule]
++fn transfer_succeeds_sometimes(e: Env, from: Address, to: Address, amount: i128) {
++    cvlr_assume!(amount > 0 && from != to);
++    ShareToken::transfer(&e, from, MuxedAddress::from(to), amount);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn transfer_from_keeps_supply(e: Env, spender: Address, from: Address, to: Address, amount: i128) {
++    let before = total_supply(&e);
++    ShareToken::transfer_from(&e, spender, from, to, amount);
++    cvlr_assert!(total_supply(&e) == before);
++}
++
++#[rule]
++fn transfer_from_succeeds_sometimes(
++    e: Env,
++    spender: Address,
++    from: Address,
++    to: Address,
++    amount: i128,
++) {
++    cvlr_assume!(amount > 0 && from != to && spender != from);
++    ShareToken::transfer_from(&e, spender, from, to, amount);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn forced_transfer_keeps_supply(
++    e: Env,
++    from: Address,
++    to: Address,
++    amount: i128,
++    operator: Address,
++) {
++    let before = total_supply(&e);
++    ShareToken::forced_transfer(&e, from, to, amount, operator);
++    cvlr_assert!(total_supply(&e) == before);
++}
++
++#[rule]
++fn forced_transfer_succeeds_sometimes(
++    e: Env,
++    from: Address,
++    to: Address,
++    amount: i128,
++    operator: Address,
++) {
++    cvlr_assume!(amount > 0 && from != to);
++    ShareToken::forced_transfer(&e, from, to, amount, operator);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn legal_transfer_keeps_supply(
++    e: Env,
++    from: Address,
++    to: Address,
++    amount: i128,
++    reference: String,
++    caller: Address,
++) {
++    let before = total_supply(&e);
++    ShareToken::legal_transfer(&e, from, to, amount, reference, caller);
++    cvlr_assert!(total_supply(&e) == before);
++}
++
++#[rule]
++fn legal_transfer_succeeds_sometimes(
++    e: Env,
++    from: Address,
++    to: Address,
++    amount: i128,
++    reference: String,
++    caller: Address,
++) {
++    cvlr_assume!(amount > 0 && from != to);
++    ShareToken::legal_transfer(&e, from, to, amount, reference, caller);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn recover_balance_keeps_supply(e: Env, old: Address, new: Address, operator: Address) {
++    let before = total_supply(&e);
++    ShareToken::recover_balance(&e, old, new, operator);
++    cvlr_assert!(total_supply(&e) == before);
++}
++
++#[rule]
++fn recover_balance_moves_sometimes(e: Env, old: Address, new: Address, operator: Address) {
++    cvlr_assume!(old != new && Base::balance(&e, &old) > 0);
++    let moved = ShareToken::recover_balance(&e, old, new, operator);
++    cvlr_satisfy!(moved);
++}
++
++#[rule]
++fn mint_adds_amount_to_supply(e: Env, to: Address, amount: i128, operator: Address) {
++    let supply = total_supply(&e);
++    let balance = Base::balance(&e, &to);
++    ShareToken::mint(&e, to.clone(), amount, operator);
++    cvlr_assert!(total_supply(&e) == supply + amount);
++    cvlr_assert!(Base::balance(&e, &to) == balance + amount);
++}
++
++#[rule]
++fn mint_adds_sometimes(e: Env, to: Address, amount: i128, operator: Address) {
++    cvlr_assume!(amount > 0);
++    ShareToken::mint(&e, to, amount, operator);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn burn_takes_amount_from_supply(e: Env, from: Address, amount: i128, operator: Address) {
++    let supply = total_supply(&e);
++    let balance = Base::balance(&e, &from);
++    ShareToken::burn(&e, from.clone(), amount, operator);
++    cvlr_assert!(total_supply(&e) == supply - amount);
++    cvlr_assert!(Base::balance(&e, &from) == balance - amount);
++}
++
++#[rule]
++fn burn_takes_sometimes(e: Env, from: Address, amount: i128, operator: Address) {
++    cvlr_assume!(amount > 0);
++    ShareToken::burn(&e, from, amount, operator);
++    cvlr_satisfy!(true);
++}
+diff --git a/contracts/share-token/src/certora_specs/timelock_rules.rs b/contracts/share-token/src/certora_specs/timelock_rules.rs
+new file mode 100644
+index 0000000..adf616e
+--- /dev/null
++++ b/contracts/share-token/src/certora_specs/timelock_rules.rs
+@@ -0,0 +1,95 @@
++use cvlr::asserts::{cvlr_assert, cvlr_assume, cvlr_satisfy};
++use cvlr::nondet;
++use cvlr_soroban::{nondet_address, nondet_bytesn, nondet_symbol};
++use cvlr_soroban_derive::rule;
++use soroban_sdk::{Address, Env, Symbol};
++use strata_timelock::{clock::from_source, queue, Clock, Schedule};
++
++use crate::governance::TokenChange;
++use crate::roles::COMPLIANCE_ROLE;
++use crate::ShareToken;
++
++fn grants_compliance(e: &Env, change: &TokenChange) -> bool {
++    matches!(change, TokenChange::GrantRole(role, _) if *role == Symbol::new(e, COMPLIANCE_ROLE))
++}
++
++fn any_change(e: &Env) -> TokenChange {
++    let kind: u8 = nondet();
++    match kind {
++        0 => TokenChange::Upgrade(nondet_bytesn()),
++        1 => TokenChange::GrantRole(nondet_symbol(), nondet_address()),
++        2 => TokenChange::GrantRole(Symbol::new(e, COMPLIANCE_ROLE), nondet_address()),
++        3 => TokenChange::RevokeRole(nondet_symbol(), nondet_address()),
++        4 => TokenChange::Admin(nondet_address()),
++        5 => TokenChange::Compliance(nondet_address()),
++        _ => TokenChange::IdentityVerifier(nondet_address()),
++    }
++}
++
++fn bound_clock(e: &Env) -> Clock {
++    let clock = from_source(e);
++    cvlr_assume!(clock.is_ok());
++    clock.unwrap_or_else(|_| panic!())
++}
++
++fn waiting(e: &Env, id: u32) -> (TokenChange, Schedule) {
++    let pending = queue::pending::<TokenChange>(e, id);
++    cvlr_assume!(pending.is_some());
++    pending.unwrap_or_else(|| panic!())
++}
++
++#[rule]
++fn apply_waits_for_delay(e: Env, id: u32) {
++    let (_, schedule) = waiting(&e, id);
++    let clock = bound_clock(&e);
++    ShareToken::apply_change(&e, id);
++    let now = e.ledger().timestamp();
++    cvlr_assert!(now >= schedule.proposed_at.saturating_add(schedule.delay));
++    cvlr_assert!(now >= schedule.eta(&clock));
++    cvlr_assert!(schedule.delay >= clock.exit_window);
++    cvlr_assert!(!clock.paused);
++}
++
++#[rule]
++fn apply_succeeds_sometimes(e: Env, id: u32) {
++    let (change, _) = waiting(&e, id);
++    cvlr_assume!(!grants_compliance(&e, &change));
++    ShareToken::apply_change(&e, id);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn propose_in_wind_down_only_compliance_grant(e: Env) {
++    let clock = bound_clock(&e);
++    cvlr_assume!(clock.winding_down);
++    let change = any_change(&e);
++    ShareToken::propose_change(&e, change.clone());
++    cvlr_assert!(grants_compliance(&e, &change));
++}
++
++#[rule]
++fn apply_in_wind_down_only_compliance_grant(e: Env, id: u32) {
++    let (change, _) = waiting(&e, id);
++    let clock = bound_clock(&e);
++    cvlr_assume!(clock.winding_down);
++    ShareToken::apply_change(&e, id);
++    cvlr_assert!(grants_compliance(&e, &change));
++}
++
++#[rule]
++fn propose_compliance_grant_in_wind_down_sometimes(e: Env, account: Address) {
++    let clock = bound_clock(&e);
++    cvlr_assume!(clock.winding_down);
++    let change = TokenChange::GrantRole(Symbol::new(&e, COMPLIANCE_ROLE), account);
++    ShareToken::propose_change(&e, change);
++    cvlr_satisfy!(true);
++}
++
++#[rule]
++fn apply_compliance_grant_in_wind_down_sometimes(e: Env, id: u32) {
++    let (change, _) = waiting(&e, id);
++    let clock = bound_clock(&e);
++    cvlr_assume!(clock.winding_down && grants_compliance(&e, &change));
++    ShareToken::apply_change(&e, id);
++    cvlr_satisfy!(true);
++}
+diff --git a/contracts/share-token/src/contract.rs b/contracts/share-token/src/contract.rs
+index d36e7e5..07f2f1f 100644
+--- a/contracts/share-token/src/contract.rs
++++ b/contracts/share-token/src/contract.rs
+@@ -19,8 +19,12 @@ use stellar_tokens::{
+         },
+         Base, Compose, ContractOverrides, FungibleToken,
+     },
+-    rwa::{compliance::ComplianceClient, emit_mint, RWAError, RWAToken, RWA},
++    rwa::{emit_mint, RWAError, RWAToken, RWA},
+ };
++#[cfg(feature = "certora")]
++use stellar_tokens::rwa::certora_mocks::ComplianceClient;
++#[cfg(not(feature = "certora"))]
++use stellar_tokens::rwa::compliance::ComplianceClient;
+ use strata_bindings::VaultBinding;
+ 
+ /// Longest order reference a legal transfer accepts, in bytes.
+diff --git a/contracts/share-token/src/guards.rs b/contracts/share-token/src/guards.rs
+index 6c860f8..6d9742b 100644
+--- a/contracts/share-token/src/guards.rs
++++ b/contracts/share-token/src/guards.rs
+@@ -3,10 +3,11 @@ use stellar_access::{
+     access_control::{self, AccessControlStorageKey},
+     role_transfer,
+ };
+-use stellar_tokens::rwa::{
+-    identity_verification::IdentityVerifierClient, utils::token_binder::TokenBinderClient,
+-    RWAError, RWA,
+-};
++#[cfg(feature = "certora")]
++use stellar_tokens::rwa::certora_mocks::IdentityVerifierClient;
++#[cfg(not(feature = "certora"))]
++use stellar_tokens::rwa::identity_verification::IdentityVerifierClient;
++use stellar_tokens::rwa::{utils::token_binder::TokenBinderClient, RWAError, RWA};
+ use strata_bindings::VaultBindingClient;
+ use strata_timelock::{queue, setup, TimelockHost};
+ 
+diff --git a/contracts/share-token/src/lib.rs b/contracts/share-token/src/lib.rs
+index 6326458..278a6ab 100644
+--- a/contracts/share-token/src/lib.rs
++++ b/contracts/share-token/src/lib.rs
+@@ -45,6 +45,8 @@ pub use event::{
+ };
+ pub use governance::{TokenChange, TokenPendingChange, ADMIN_ACCEPT_LEDGERS};
+ 
++#[cfg(feature = "certora")]
++mod certora_specs;
+ #[cfg(test)]
+ mod test;
+ #[cfg(test)]
+diff --git a/crates/strata-timelock/Cargo.toml b/crates/strata-timelock/Cargo.toml
+index 68733c8..988c5a4 100644
+--- a/crates/strata-timelock/Cargo.toml
++++ b/crates/strata-timelock/Cargo.toml
+@@ -11,6 +11,10 @@ doctest = false
+ [dependencies]
+ soroban-sdk = { workspace = true }
+ strata-storage = { path = "../strata-storage" }
++cvlr = { git = "https://github.com/Certora/cvlr", branch = "0.6.1-soroban-changes", default-features = false, optional = true }
++
++[features]
++certora = ["dep:cvlr"]
+ 
+ [dev-dependencies]
+ soroban-sdk = { workspace = true, features = ["testutils"] }
+diff --git a/crates/strata-timelock/src/certora.rs b/crates/strata-timelock/src/certora.rs
+new file mode 100644
+index 0000000..2cf8171
+--- /dev/null
++++ b/crates/strata-timelock/src/certora.rs
+@@ -0,0 +1,33 @@
++use cvlr::nondet;
++
++use crate::clock::Clock;
++
++static mut READ: bool = false;
++static mut DELAY: u64 = 0;
++static mut EXIT_WINDOW: u64 = 0;
++static mut PAUSED_SECS: u64 = 0;
++static mut PAUSED: bool = false;
++static mut WINDING_DOWN: bool = false;
++
++/// The vault's clock: chosen freely on the first read, then fixed.
++pub fn vault_clock() -> Clock {
++    // SAFETY: Soroban runs a contract single-threaded; these are read and
++    // written by value, never borrowed.
++    unsafe {
++        if !READ {
++            DELAY = nondet();
++            EXIT_WINDOW = nondet();
++            PAUSED_SECS = nondet();
++            PAUSED = nondet();
++            WINDING_DOWN = nondet();
++            READ = true;
++        }
++        Clock {
++            delay: DELAY,
++            exit_window: EXIT_WINDOW,
++            paused_secs: PAUSED_SECS,
++            paused: PAUSED,
++            winding_down: WINDING_DOWN,
++        }
++    }
++}
+diff --git a/crates/strata-timelock/src/clock.rs b/crates/strata-timelock/src/clock.rs
+index 020ff89..9d82e2a 100644
+--- a/crates/strata-timelock/src/clock.rs
++++ b/crates/strata-timelock/src/clock.rs
+@@ -34,7 +34,16 @@ pub trait TimelockHost {
+ 
+ /// The clock of the source this contract is bound to. `Err(Refusal::Unbound)`
+ /// when none is bound.
++#[cfg(not(feature = "certora"))]
+ pub fn from_source(e: &Env) -> Result<Clock, Refusal> {
+     let source = setup::source(e).ok_or(Refusal::Unbound)?;
+     Ok(ClockSourceClient::new(e, &source).timelock_clock())
+ }
++
++/// The prover runs no source contract: its clock is arbitrary, and the same
++/// on every read within one rule.
++#[cfg(feature = "certora")]
++pub fn from_source(e: &Env) -> Result<Clock, Refusal> {
++    setup::source(e).ok_or(Refusal::Unbound)?;
++    Ok(crate::certora::vault_clock())
++}
+diff --git a/crates/strata-timelock/src/lib.rs b/crates/strata-timelock/src/lib.rs
+index 585d765..44442c0 100644
+--- a/crates/strata-timelock/src/lib.rs
++++ b/crates/strata-timelock/src/lib.rs
+@@ -30,6 +30,8 @@
+ 
+ #![no_std]
+ 
++#[cfg(feature = "certora")]
++pub mod certora;
+ pub mod clock;
+ pub mod delay;
+ mod keys;

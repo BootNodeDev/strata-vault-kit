@@ -10,7 +10,9 @@ Each operator deploys, configures and brands an independent instance.
 
 Two rules the contracts enforce:
 
-1. **Only approved addresses can enter** — an allowlist maintained post-KYC.
+1. **Only verified wallets can enter** — each investor holds a KYC claim
+   signed by a provider the fund trusts, and the platform can delist a wallet
+   at once.
 2. **A priced claim always pays** — neither a pause, a delisting nor a stale
    valuation can block an already-priced, funded cash claim. A compliance
    freeze holds it until the freeze is lifted.
@@ -29,6 +31,14 @@ than its pending deposits, and once a wind-down is proposed.
   the protocol does, why it is asynchronous, and how the pieces fit together.
 - [Kit specification](./docs/kit-spec.md) — invariants, deploy-time
   parameters, and complete role matrix.
+- [Configuration guide](./docs/CONFIGURATION.md) — what an operator decides
+  before the deploy, during setup and after it, and what each choice changes.
+- [Integration quickstart](./docs/INTEGRATION_QUICKSTART.md) — from a fresh
+  clone to your own vault on testnet, a contract that reads its share price
+  through SEP-40, and the share token's SEP-1 file.
+- [Deployment runbook](./docs/DEPLOYMENT_RUNBOOK.md) — deploying to testnet
+  and to mainnet, handing a mainnet deployment over to its owner, and keeping
+  it running.
 - [Testing](./docs/TESTING.md) — which tests cover storage and TTL, auth,
   ledger time, events and calls between contracts.
 - [Threat model](./docs/THREAT_MODEL.md) — what can go wrong with the oracle,
@@ -48,23 +58,109 @@ than its pending deposits, and once a wind-down is proposed.
 
 ## Status
 
-Pre-release, testnet only. Nothing here is audited or production-ready.
+Reference deployment on Stellar mainnet and testnet. Not audited; demonstration only, and takes no outside investor funds.
+
+- The final contract set includes the identity stack: the identity registry,
+  claim topics, claim issuer, investor identity and identity verifier
+  contracts.
+- The kit creates no multisig account. Its local and testnet deploys give
+  each authority one key; on mainnet every role is an address the owner
+  supplies. Turning each into a native Stellar multisig account is each
+  implementer's step before they rely on a deployment.
+- The contracts were reviewed with self-service security tools and a manual
+  triage, not an independent audit. See the
+  [security scan](./docs/SECURITY_SCAN.md).
+
+## Contracts and onboarding
+
+Each vault deployment runs its own set of contracts:
+
+| Contract | What it does |
+| --- | --- |
+| `async_vault` | Requests, epochs, pricing, the reserve, claims, the timelock and the wind-down |
+| `share_token` | The share: an OpenZeppelin RWA token that checks identity and compliance on every move |
+| `nav_oracle` | The attested share price, under on-chain guardrails |
+| `compliance` | Rule modules on every share move; a module's refusal never stops a move into the vault or a burn |
+| `claim_topics` | The claim topics the fund requires and the issuers it trusts for each |
+| `identity_registry` | Links each wallet to the investor's identity contract; investors onboard themselves, and the compliance authority delists and vetoes |
+| `identity_verifier` | Answers the share token and the vault: verified, refused, or failed when a contract it reads breaks |
+| `claim_issuer` | One per KYC provider, owned by the provider: it allows the provider's signing keys and answers whether a claim is valid |
+| `investor_identity` | One per investor, deployed by the registry from one uploaded Wasm: holds the investor's claims |
+| `sep40_feed` | Optional SEP-40 price feed for integrators |
+
+An investor onboards with one on-chain transaction, with no backend in between:
+
+1. A KYC provider checks the investor off chain and signs a claim for each
+   topic the fund requires. The claim is addressed to the identity the
+   registry will deploy for the wallet (`identity_address`).
+2. The investor calls `onboard` on the identity registry and pays for it. The
+   registry deploys the investor's identity contract, stores the claims and
+   links the wallet once the verifier accepts them. Nothing is kept if a claim
+   fails.
+3. From then on the investor can deposit. To renew a claim, the investor adds
+   it to their identity directly.
+
+The investor dApp has no onboarding screen yet; the harness shows the calls in
+[`scripts/harness/lib/onboard.ts`](./scripts/harness/lib/onboard.ts).
+
+The compliance authority delists a wallet with `remove_identity`, which also
+vetoes it, so it cannot onboard again until the authority calls `lift_veto`.
+The kit puts no personal data on chain: a claim says only that a topic holds,
+and the registry stores no country. The
+[design doc](./docs/strata-product-and-architecture.md#86-identity-and-compliance)
+explains the rules, and the
+[harness README](./scripts/harness/README.md) how the test deployment signs
+claims with a test KYC key.
 
 ## Deployed addresses
 
 Testnet only. The deploy script rewrites the table below on every testnet
 deploy from `environments.toml` → `[staging.contracts]`, which is the record.
+A table that lists no `identity_registry` comes from a deploy made before the
+identity contracts: its `identity_verifier` is the old allowlist stub.
 
 <!-- deployed-addresses:start -->
 | Contract | Address |
 | --- | --- |
-| `async_vault` | `CDJHQ2R5XUJGP6WUKCW4VBEVGWFAZ5TZLEONBITKITNXFDLWNNK7WVYO` |
-| `nav_oracle` | `CCZ4X25GLMYRQ33PM4ZYDMGKAJJKPUG2ABUZ4NIGUSA7W4RUTBOEEDYI` |
-| `share_token` | `CDOZT5VNIKSLQSFELF4PHVZRZA3GCJYJEHVDZTUB7O2QMBHBKKOYORQI` |
-| `identity_verifier` | `CCGHNGPI66WGVSLLALQVCIRIOZKX73QW23UDZLZ3LMXLGEG7SLVUOULD` |
-| `compliance` | `CCQI5NFRWBOO77LYSFY54D6PSU4TVWD5A3CFX2A5AWLEURVR35XISMKG` |
+| `async_vault` | `CDU64RSNYW4AUNNHNFIRJXP5ZLBBM5F2LEEP2HHE5UTVGH6NAEL7KYS7` |
+| `nav_oracle` | `CDFTH63GYL4LI3JVMN3WGKTZRXRIAUHBR5KBDHGPIJZYFGGUSDV4INV3` |
+| `share_token` | `CCW4N6DQNDI3XU2PDRYAPW3ALTO5RUHGQPEUH7S3WXRSM3RH4KSLBVEW` |
+| `identity_verifier` | `CA6IJ6CCTX5BTSZCX2A2E3GHQZBJ2TO36LA5RWNSQZRVGCWXA2YJWLFA` |
+| `identity_registry` | `CBCIN3TNKKZUVYUMVC55F2BSMLAJPVQ3ZOHENX4A6P3HYJYYE7VEQNWX` |
+| `claim_topics` | `CBNDKIVELYXEQ6AXY7NW2FIANP5FOT4QNBLXJZLEQLGXKAY67ZF3QEUC` |
+| `claim_issuer` | `CCBL72KRFAHNIKPJJCB27ANOPH3RCQ3F23XQLONGE7E5IMAQOVE67BJB` |
+| `compliance` | `CAQUZF6YRLPURPPHMNJAHTEZ56BVLOVU255IPCKJYKWDTJIJRU5FV7ZM` |
+| `sep40_feed` | `CDPSN5FTVHAPU3WSD2DFEUDDJ5LPX7SFME7JSPXYN3IFPR6DWWD4VGSJ` |
 | `asset` | `CCOHKZLQ5EAD2A3RLHYHH7W4K2TNLNELXUVLWZIZALH45WXHH5H3QV7E` |
 <!-- deployed-addresses:end -->
+
+### Mainnet (reference deployment)
+
+Reference deployment on Stellar Public (`Public Global Stellar Network ; September 2015`) from commit [`c253604`](https://github.com/BootNodeDev/strata-vault-kit/commit/c253604ecc21e7c2a9cf5c9ce7776c6914cb3f3c), starting at ledger `65824859`. Recorded in [`environments.toml`](./environments.toml) (`[production.contracts]`) and [`deployments/production.json`](./deployments/production.json).
+
+> Demonstration deployment only. The contracts are not audited, the authorities are single accounts rather than multisigs, and the deployment takes no outside investor funds.
+
+| Contract | Address |
+| --- | --- |
+| `async_vault` | [`CCBQN5EIEX6IHS6HKNIHELTIULSDGLJLHVBQXW7JX6CTKTY2VX7USTB7`](https://stellar.expert/explorer/public/contract/CCBQN5EIEX6IHS6HKNIHELTIULSDGLJLHVBQXW7JX6CTKTY2VX7USTB7) |
+| `nav_oracle` | [`CCSZ2H4T2BNZFLPCCCGCG2JV4KPO3SZFLPMDXR4Z7XLSDQVPCTAUDDSF`](https://stellar.expert/explorer/public/contract/CCSZ2H4T2BNZFLPCCCGCG2JV4KPO3SZFLPMDXR4Z7XLSDQVPCTAUDDSF) |
+| `share_token` | [`CADLAFSSH3HKO42WVAF24DV6D2WB5UUP6F2XRRCUO45BKWSYBT7NL6VV`](https://stellar.expert/explorer/public/contract/CADLAFSSH3HKO42WVAF24DV6D2WB5UUP6F2XRRCUO45BKWSYBT7NL6VV) |
+| `identity_verifier` | [`CBCUWYMOHZOO5P45NZANDNR36PUSRFHYYQT6NX5Z3B4T7VNTQ72PBPX6`](https://stellar.expert/explorer/public/contract/CBCUWYMOHZOO5P45NZANDNR36PUSRFHYYQT6NX5Z3B4T7VNTQ72PBPX6) |
+| `identity_registry` | [`CBW24AQCMNHRZ4FYEGYVN3ZEWREWW7HTGL6LP4NKLGBPLJNUBBNWSR7F`](https://stellar.expert/explorer/public/contract/CBW24AQCMNHRZ4FYEGYVN3ZEWREWW7HTGL6LP4NKLGBPLJNUBBNWSR7F) |
+| `claim_topics` | [`CBOPAOUJKZDYPHG6GCRWENP5QPBHJHKHMVOMDK6ZF7PY6D2KMRIOYUFP`](https://stellar.expert/explorer/public/contract/CBOPAOUJKZDYPHG6GCRWENP5QPBHJHKHMVOMDK6ZF7PY6D2KMRIOYUFP) |
+| `claim_issuer` | [`CA4E7S76BRLR3ZO65SNB25P7TJIAMRUS67ETDDSSOYR7FTRTCKD565T3`](https://stellar.expert/explorer/public/contract/CA4E7S76BRLR3ZO65SNB25P7TJIAMRUS67ETDDSSOYR7FTRTCKD565T3) |
+| `compliance` | [`CCYQYBAKV2WUT5YV2FMAEKQ7T622NNLTYZQC6PJNUJYSV7ZK5MEQKDM2`](https://stellar.expert/explorer/public/contract/CCYQYBAKV2WUT5YV2FMAEKQ7T622NNLTYZQC6PJNUJYSV7ZK5MEQKDM2) |
+| `sep40_feed` | [`CB7H6PPRFAAJHNNHBCITIB7ZOT7ODZVVKX25NJTRDLPF7SQMSF6O72JS`](https://stellar.expert/explorer/public/contract/CB7H6PPRFAAJHNNHBCITIB7ZOT7ODZVVKX25NJTRDLPF7SQMSF6O72JS) |
+| `asset` (Circle `USDC`) | [`CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75`](https://stellar.expert/explorer/public/contract/CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75) |
+
+- **Deposit asset:** Circle `USDC` (`GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`; issuer flags recorded at deploy: `authRequired: false`, `authRevocable: true`, `authClawbackEnabled: false`, `authImmutable: false`).
+- **Uploaded `investor_identity` Wasm SHA-256:** `e75b49b8f804279fd498415c36beb3b6d64a4083aa922bbca5b3e8cddbc757d4` (`7081` bytes).
+- **Configured authorities ([`scripts/harness/mainnet.json`](./scripts/harness/mainnet.json)):**
+  - `owner`, `leftoverTo`, `compliance-backup`, `kyc-provider`: `GAFSIUY5C5K7TSJO3ECCXXXE7EFQ7AZCHZGBKTDMLHGSP6QROPGVGRCQ`
+  - `guardian`, `compliance`: `GDHWV3NP2VHM7UOCZTTDK2FRIM5PHBI3SUUMW7MYRS27ADBQHZVSZ7HA`
+  - `manager`, `treasury`, `attester`, `custodian`: `GD3GTVVS5GO3EZXXFZIDJ44XGM75J7DV36PTAMFDDUQ7452XKYSAUNOF`
+- **Verification:** all nine deployed contracts were fetched from mainnet via `stellar contract fetch` and matched `deployments/production.json` SHA-256 and byte length 9/9; the pinned container build matched `deployments/production.json` 10/10; and `ADDRESSES_ENV=production npm run build -w app` compiled cleanly against `[production.contracts]`.
+- **Lifecycle note:** governance hand-over (`npm run handover -- --network mainnet`) transfers contract admin control from the temporary deploy setup key to `owner` and closes setup, and the first `attest` posts the initial share price. Until setup closes and an initial NAV report is attested, deposits are refused and the SEP-40 feed has no price.
 
 ## Testnet flow verification
 
@@ -84,33 +180,59 @@ above.
 
 The notice-period queue on testnet, against the contract IDs above, run by the
 harness scenario [`redemption-queue.test.ts`](./scripts/harness/redemption-queue.test.ts)
-on 2026-11-02. Repeat it on a seeded deployment:
+on 2026-12-01. Those contracts are the record of that run, not a place to
+repeat it: each run redeems shares from holder-2 that the seed does not
+replace. To repeat it on a deployment of your own (the
+[integration quickstart](./docs/INTEGRATION_QUICKSTART.md) deploys one), seed
+it once, then run the scenario:
 
 ```sh
-HARNESS_NETWORK=testnet npm run seed                            # once: holders hold shares
+HARNESS_NETWORK=testnet npm run seed                            # once, on a new deployment
 HARNESS_NETWORK=testnet npm run test:queue -w scripts/harness   # prints `tx <label> <hash>`
 ```
 
 The treasury deploys the free reserve first, so the redemption that follows is
-larger than the cash left in the vault. All steps are in epoch 3.
+larger than the cash left in the vault. All steps are in epoch 5.
 
 | Step | Account | Entrypoint | Transaction |
 | --- | --- | --- | --- |
-| Deploy the free reserve to the custodian (5,499 USDC) | treasury | `deploy_to_custodian` | [`93f5fad4…3c59`](https://stellar.expert/explorer/testnet/tx/93f5fad45b33751197ee31de6062a70dbff058d69a98fc176aa8f193a5c93c59) |
-| Request a redemption (10 shares) | holder-2 | `request_redeem` | [`3c507d84…ee38`](https://stellar.expert/explorer/testnet/tx/3c507d84b1b5bc40d1fd4fc231731f28ccef7aaaaa126a3ec07e16a9315aee38) |
-| Cancel it before the epoch closes | holder-2 | `cancel_redeem` | [`bd35fdcd…15c6`](https://stellar.expert/explorer/testnet/tx/bd35fdcd76cae0938b753926c1b2094a660c49b0199cbccab4479678ef6d15c6) |
-| Request again (1,001 shares) | holder-2 | `request_redeem` | [`0b72ab37…4681`](https://stellar.expert/explorer/testnet/tx/0b72ab37c7057aae3fe5466d4dc906a14bf54db20a900535d7a3be24066e4681) |
-| Seal the epoch | manager | `close_epoch` | [`d1f52849…7ec3`](https://stellar.expert/explorer/testnet/tx/d1f528498e377777bf3dc941c137dbaf6653cc0ff4821b9563fffa7797a77ec3) |
-| Attest the NAV | attester | `attest` | [`14daff3d…3543`](https://stellar.expert/explorer/testnet/tx/14daff3d640ebb5b84ca71cc2ba9326b43a57d3f50855adb70bf657b710e3543) |
-| Price the epoch | any account | `fulfill_epoch` | [`2f3b4564…9902`](https://stellar.expert/explorer/testnet/tx/2f3b4564afd92014d0db369a707e9f82eb0d16cd107e7c41a0b1afea9c689902) |
-| Return the capital | custodian | `fund` | [`074cc4be…24fd`](https://stellar.expert/explorer/testnet/tx/074cc4be2972a3ff27f3ea6ea332fa3a97da04bd460ef39eaf8c12abb71924fd) |
-| Claim the cash (1,001 USDC) | holder-2 | `claim_redeem` | [`8d169333…0eee`](https://stellar.expert/explorer/testnet/tx/8d169333d36a929616df933d64aa67b8e075a886d07b40d007b0d8696a180eee) |
+| Deploy the free reserve to the custodian (5,500 USDC) | treasury | `deploy_to_custodian` | [`7781d498…26d0`](https://stellar.expert/explorer/testnet/tx/7781d4983c3a0114f7b3d7023d8f09a588688a505c67bc42806886816c3c26d0) |
+| Request a redemption (10 shares) | holder-2 | `request_redeem` | [`45c2b1b8…f8c4`](https://stellar.expert/explorer/testnet/tx/45c2b1b8d5f368d06ffae44614049cde14639f2a0071cbf49480e99f2f0cf8c4) |
+| Cancel it before the epoch closes | holder-2 | `cancel_redeem` | [`5e0dcba4…0481`](https://stellar.expert/explorer/testnet/tx/5e0dcba4f58c7eb3ff9a3493af517be03bb37bde9cd75d78104d136d4cf20481) |
+| Request again (1,001 shares) | holder-2 | `request_redeem` | [`9403013b…c936`](https://stellar.expert/explorer/testnet/tx/9403013b2185a9a17b800ce08f6cc99093453b8456df9ce149913cefabacc936) |
+| Seal the epoch | manager | `close_epoch` | [`9f0e2f57…bc10`](https://stellar.expert/explorer/testnet/tx/9f0e2f57ca591741a7b18c5b595aba17b46f1a97403ec9053a287a22b965bc10) |
+| Attest the NAV | attester | `attest` | [`d297b5d3…3619`](https://stellar.expert/explorer/testnet/tx/d297b5d35d4f7287596dba8d88ef597530cecf53717726101fbdb4cb5a6f3619) |
+| Price the epoch | any account | `fulfill_epoch` | [`f554454b…9394`](https://stellar.expert/explorer/testnet/tx/f554454b36bcc40b43a8655a12544a9d73b20a55c614a97784099a9cf5659394) |
+| Return the capital | custodian | `fund` | [`7895d36c…314c`](https://stellar.expert/explorer/testnet/tx/7895d36ce5cb68955f4d1c0c143b4459ca5060298bef7d01c1ada03f9895314c) |
+| Claim the cash (1,001 USDC) | holder-2 | `claim_redeem` | [`2dec27ea…bec0`](https://stellar.expert/explorer/testnet/tx/2dec27ea9f760d2a667ff8d7e16950a3a15e0c156c738a21ee08b4ce3458bec0) |
 
 Once the epoch is priced the vault owes 1,001 USDC more against 1,000 USDC of
 liquid reserve, so `uncovered()` is above zero. The claim at that point is
 refused with `ClaimNotCovered`. It fails at simulation and leaves no
 transaction, so the evidence of the short reserve is the pricing transaction
 before it and the `fund` that clears it.
+
+## SEP-40 price feed
+
+The feed answers a vault's share price through SEP-40, the Stellar price-feed
+interface, so a third-party contract can read it without depending on any kit
+crate; the design document explains how it is built
+([Valuation and accounting](./docs/strata-product-and-architecture.md#85-valuation-and-accounting)).
+The harness repeats the scenario with the team's keys: it deploys a new
+consumer and, when the NAV is stale, first attests a fresh one on the oracle:
+
+```sh
+HARNESS_NETWORK=testnet npm run test:sep40 -w scripts/harness
+```
+
+| Step | Contract | Transaction |
+| --- | --- | --- |
+| Deploy the consumer | `sep40_consumer` `CBAJIHMI3E565H5C2V74JLYGQ6PUAT342P6XAE27VCXONQQVQNUG63U2` | [`775e73fa…6d8e`](https://stellar.expert/explorer/testnet/tx/775e73faba9a17f9c107beba6496abcc24ad6c3f76f108eb13d5406142556d8e) |
+| Attest a fresh NAV | `nav_oracle` | [`63a5e7d6…81ad`](https://stellar.expert/explorer/testnet/tx/63a5e7d6520805031230c835756e0c072028aa4c03acaf7067508d86892681ad) |
+| Call `record_price` against the feed | `sep40_consumer` | [`9f963059…a541`](https://stellar.expert/explorer/testnet/tx/9f9630595cfd306c174756b93e15266f952b43da5ebe53622afa6ead4566a541) |
+
+The call recorded a price of 2.00000000000000 (200000000000000 at 14
+decimals) on 2026-12-01. The mainnet run is tracked in #433.
 
 ## Vault figures
 
@@ -142,12 +264,137 @@ The vault's test runs with `cargo test -p async-vault
 fulfill_is_rejected_once_the_feed_goes_stale`. [Testing](./docs/TESTING.md)
 lists the TTL tests for every contract.
 
+## Asset metadata (SEP-1)
+
+[`stellar.toml`](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0001.md)
+is the file explorers check to show who issues the share token and
+to link its latest attestation. `npm run sep1 -w scripts/harness` generates
+one from a deployment: it reads the share token's name, symbol and decimals,
+the network, and the oracle's latest `proof_uri`, and writes
+`scripts/harness/stellar.<network>.toml`, replacing the whole file. It needs
+the deployment record `scripts/harness/deployed.<network>.json` and the keys
+file `.env.keys.<network>` that `connect()` checks, even though the command
+only reads from the chain. A field it cannot fill — no report yet, or a
+`symbol()`/`name()` past the SEP-1 length limit — stays a placeholder and is
+printed as `missing <field>: <reason>` so nothing silently goes out wrong.
+
+```sh
+HARNESS_NETWORK=testnet npm run sep1 -w scripts/harness
+```
+
+The fields an operator sets by hand (organization details, the share
+description and image, the anchor asset, and redemption instructions) come
+from a JSON file passed as `SEP1_OPERATOR`, so regenerating after a new
+attestation never means re-typing them. The same file may also set `code`,
+`name` and `status`; they replace the values read from the chain and the kit's
+`test`/`live` default:
+
+```json
+{
+  "ORG_NAME": "Acme Capital",
+  "ORG_URL": "https://acme.example",
+  "ORG_LOGO": "https://acme.example/logo.png",
+  "ORG_DESCRIPTION": "Acme Capital issues the Acme Treasury Vault share",
+  "ORG_OFFICIAL_EMAIL": "official@acme.example",
+  "ORG_SUPPORT_EMAIL": "support@acme.example",
+  "desc": "Share of the Acme Treasury Vault",
+  "image": "https://acme.example/share.png",
+  "domain": "acme.example",
+  "ASSET_LIST_URL": "https://acme.example/assetlist.json",
+  "anchor_asset_type": "other",
+  "anchor_asset": "ACME-RWA",
+  "redemption_instructions": "Redeem through the vault's dApp"
+}
+```
+
+```sh
+SEP1_OPERATOR=./operator.json HARNESS_NETWORK=testnet npm run sep1 -w scripts/harness
+```
+
+Publish the result at `https://DOMAIN/.well-known/stellar.toml`, where
+`DOMAIN` matches `ORG_URL`, with `Access-Control-Allow-Origin: *` and,
+recommended, a `text/plain` content type. The file must stay under 100 KB.
+Regenerate and republish it after each attestation, so
+`attestation_of_reserve` keeps pointing at the latest proof. A domain that
+already serves a `stellar.toml` for other currencies must merge the share
+token's `[[CURRENCIES]]` entry into it rather than publish the generated file
+as is.
+
+`npm run sep1` also writes `scripts/harness/assetlist.<network>.json`, next to
+the `stellar.toml`, and git ignores both. It is a
+[SEP-42](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0042.md)
+asset list with one entry for the share token, and `stellar.toml` links to it
+under `ASSET_LISTS`. Set these fields in the operator file:
+
+- `ASSET_LIST_URL`: the https URL where you will host the list.
+- `domain`: the bare host that goes in the entry, for example `acme.example`.
+- `ORG_NAME`: becomes the entry's `org` and the list's `provider`. SEP-42 is
+  stricter than SEP-1: `ORG_NAME` and the token name need 5 to 30 plain ASCII
+  characters.
+- `image`: becomes the entry's `icon`.
+- `code` and `name`, when set, replace the token's `symbol()` and `name()` in
+  the entry too, as they do in `stellar.toml`. Set `code` when `symbol()` is not
+  1 to 12 letters or digits, which SEP-42 requires.
+
+Host the list over HTTPS, on the domain that serves `stellar.toml` or a
+subdomain of it. Serve it with `Content-Type: application/json` and
+`Access-Control-Allow-Origin: *`. The `version` follows the entry: the command
+raises it when the entry changes, so nobody edits it by hand. It reads the
+previous version from the local `assetlist.<network>.json` and starts at `1.0`
+when that file is missing. If a list is already hosted, save it at that path
+before you run the command. An invalid list is not written, and the command prints
+what is missing.
+
+[`docs/sep1/stellar.template.toml`](./docs/sep1/stellar.template.toml) is the
+template with every field open; [`docs/sep1/stellar.testnet.toml`](./docs/sep1/stellar.testnet.toml)
+is an example generated from the team's testnet deployment, with the operator
+fields still placeholders.
+
+### Showing the share token in wallets
+
+Publishing the file is not enough. Under SEP-1, a wallet finds the file through
+an account's `home_domain`, and the share token is a contract, which has none.
+No standard links a contract to a domain yet, so wallets and explorers use
+other sources. As of November 2026:
+
+- Varial (formerly Freighter) reads `name()`, `symbol()` and `decimals()` from
+  the contract, and takes the icon and the "Verified" label only from
+  [SEP-42](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0042.md)
+  asset lists. A token on none of the user's lists shows as "Unverified", with
+  no icon. The
+  [default mainnet lists](https://github.com/stellar/freighter/blob/master/%40shared/constants/soroban/asset-list.ts)
+  are StellarExpert's Top 50, which StellarExpert picks itself, the
+  [Soroswap token list](https://github.com/soroswap/token-list), which takes
+  pull requests, and LOBSTR's curated list, part of its
+  [listing program](https://lobstr.freshdesk.com/support/solutions/articles/151000169329-boost-visibility-of-your-assets-on-lobstr).
+- The operator can publish its own asset list. `npm run sep1` writes it, as
+  described above. Holders add its URL in the Varial browser extension's asset
+  list settings; the mobile app has no such setting. On testnet this is the only route the operator controls:
+  Varial's one default list there is StellarExpert's testnet Top 50.
+- [StellarExpert](https://stellar.expert) shows this file's organization and
+  currency details on the token's page once it knows the contract's domain. For
+  contracts it takes the domain from a
+  [list its maintainer keeps by hand](https://github.com/stellar-expert/toml-domain-mapping),
+  mainnet only, so ask the maintainer to add the share token.
+
+These do not help yet: a `home_domain` on the deployer or admin account (no
+wallet follows it from the token), a contract meta entry (it belongs to the
+Wasm, so every deployment shares it), and a `home_domain()` getter on the
+contract (only [proposed](https://github.com/orgs/stellar/discussions/1966)).
+
 ## Admin panel
 
 The operations console is at
 [strata-vault-kit-app.vercel.app/admin](https://strata-vault-kit-app.vercel.app/admin).
 It reads the contracts the console and the transactions below ran against, not
-the set under [Deployed addresses](#deployed-addresses):
+the set under [Deployed addresses](#deployed-addresses). They predate the
+identity contracts, so their console lists and delists with the old allowlist
+verifier's `allow`. The current console removes an investor with the
+registry's `remove_identity`, which also vetoes the wallet, and "Lift the
+veto" calls `lift_veto`; its allowlisted check shows a verifier fault as
+unreadable, never as not allowed. The app generates its clients from the
+contracts under [Deployed addresses](#deployed-addresses), which run the
+identity contracts. The contracts the console ran against:
 
 | Contract | Address |
 | --- | --- |
@@ -230,7 +477,7 @@ Two ways to get a working toolchain.
 
 ```sh
 nix develop              # pinned Rust + stellar-cli + wabt/twiggy/tlaplus + prek
-stellar contract build   # build the contract wasms (not `cargo build` — OZ spec-shaking)
+stellar contract build   # build the contract wasms (not `cargo build` — soroban-sdk spec shaking)
 cargo test               # run the workspace unit tests
 ```
 
@@ -247,8 +494,8 @@ stellar contract build && cargo test
 ```
 
 Formatting and secret-scanning run on commit via a `prek` hook — see
-`.pre-commit-config.yaml` and run `prek install` once. CI also scans every
-pull request's commits with the same gitleaks version.
+`.pre-commit-config.yaml` and run `prek install` once. CI also scans the
+commits of pull requests and pushes with the same gitleaks version.
 
 ### Console and script tests
 
@@ -262,6 +509,17 @@ stellar contract build && npm run build:clients
 npm run test        # stops and names any client that is missing
 npm run typecheck   # app, app-lib and the harness
 ```
+
+### Building the dApp
+
+The dApp signs for the network in the `PUBLIC_STELLAR_*` variables, read from
+`app/.env` or the shell, and for the local network when they are unset. Its
+contract ids come from `environments.toml`, for the environment named by
+`ADDRESSES_ENV`: `staging` (testnet) by default, `development` for a local
+network. The build reads `ADDRESSES_ENV` from the shell only, never from
+`app/.env`, so set it on the command line or in the host's build settings. When
+`PUBLIC_STELLAR_NETWORK_PASSPHRASE` differs from that environment's network
+passphrase, the build and the dev server stop and name both.
 
 ### Integration & On-Chain Tests
 
@@ -291,7 +549,10 @@ The first deploy writes a secret key for each harness account to
 `.env.keys.<network>` at the repository root, and later deploys reuse them. Back
 that file up and never commit it. The
 [harness README](./scripts/harness/README.md#account-keys) explains how to use a
-key you already hold for an account.
+key you already hold for an account. One of those accounts, `kyc-provider`
+(`KYC_PROVIDER_SECRET`), owns the test claim issuer and signs the suites'
+claims; a key file made before it existed gets it from
+`npm run keys -w scripts/harness`.
 
 Output of a real run from a fresh clone. Contract IDs differ on every run.
 
@@ -300,27 +561,42 @@ Output of a real run from a fresh clone. Contract IDs differ on every run.
 > tsx deploy.ts
 
 deploying to local (http://localhost:8000/rpc)
-account keys in .env.keys.local (13 new)
-funded 13 accounts; 0 already existed
-asset contract CCW7OKVOXBBBX3YK6O7F6TZPNIFG32OG4UY7R2K6NSWZUI4R75QCEPVT
+account keys in .env.keys.local (15 new)
+funded 15 accounts; 0 already existed
+asset contract CAVOIGEEWM7DNRZC3TJZ72AV4AIU3JYE4Z57AHXLNKDZMSMBWAW64ZUH
 returned the deposit asset of 0 accounts to its issuer
-compliance CDPCD2BQQKVQBQFAFI4YBLN3TRX34J5NZUQQMUBGHPYNY64LCEM63DTL
-identity_verifier CC4SRUIMKOBZSEO2GKGVQMDWPWCBJBBIMYYE7BBCUEZE6VMD3SFQDAMW
-share_token CDC7SRTDZIMJSLC5AONUD3FIFYZGMFOHRAS7LLYV2ATJRT7RMTMQO2DG
-nav_oracle CCUUBP3RGOIZZL4DUGRL4FBOSQJZKBPNQ7VUWIN6UOOYBJYYKGNT5E52
-async_vault CB2KVM2WHLXDZRHGCYPTGE7PZM6OORXCNVBUMC3L7GY5KX4BA6NMADXE
+compliance CA3Y7U6YVAQZZXD3UK2HWMQKWANPGNURZ7GIZTBCA6DJEUI6REBYA5LN
+investor_identity wasm a9a589679f968d5ad401b266605750519c091f195daf679f4c19eb774ff5c0f1
+claim_issuer wasm d681fadec29741dca3d4584eda9b704655c49d4cbbff4a5a3e6602d64ef2abb4
+claim_topics CBNYSAQXOXPOLFNQPMH725JKJ5HSDS5LXJU6NJO2ELVQ4QCWO35BQ44M
+identity_registry CCY5GAM2NGRM3KQ6GXTDLYJ6D6EIHFT56FTG2LYAIDF7SJLH4YMOCL6U
+identity_verifier CCDHI3LORDHM6M3WLDACNWQV6SATNJ2UEEFIQHVROJ63SMBKMRODHOFF
+claim_issuer CAIYHTPUGV23L4UF4P7LJ6EVIW3BUK66G3BBAYOPOMKBMMXFBRXA7JWJ
+share_token CCOMOPGDP6EZ3QTVRPVKWJTOITMH2WMMHYNWAK7S4OYQ73QW5KG55VN6
+nav_oracle CAMKCWZETCYY7A4VUEWKHEFBKQPWJLMFLWZ6FZVBVVFST2BB34UQ6F7C
+async_vault CBFPR64EHKCFPVW2TWO6O65CDB4EH5XPFGA2OJHBXO4SXQGLEL3OJWEE
+sep40_feed CBUK7DDAO454YLJKQYYJPODBACQ5BKGOBVSBRZ3F7BI4LMEWOU2PZ6QE
 commit <sha>
 clients generated
 vault holds share_token manager role
+share_token has a backup compliance holder
 share_token bound to the vault, setup finished
-vault is allowlisted
+claim_topics requires topic 1 from claim_issuer
+claim_issuer accepts claims signed by kyc-provider
+identity_registry checks claims with identity_verifier
+claim_topics bound to the vault, setup finished
+identity_registry bound to the vault, setup finished
+identity_verifier bound to the vault, setup finished
+vault is a protocol address of identity_verifier
+identity_verifier is ready for the vault
 share_token bound to compliance
 compliance bound to the vault, setup finished
 nav_oracle bound to the vault, setup finished
 vault notice set to 10 seconds
 vault minimum epoch duration set to 86400 seconds
 vault setup finished
-health {"addresses_distinct":true,"allowlisted":true,"compliance_bound":true,"custodian_set":true,"decimals_match":true,"feed_answers":true,"feed_valid":false,"freshness_covers_notice":true,"oracle_bound":true,"setup_open":false,"sole_token_manager":true,"token_bound":true,"vault_unfrozen":true}
+health {"addresses_distinct":true,"allowlisted":true,"compliance_bound":true,"compliance_governed":true,"custodian_set":true,"decimals_match":true,"feed_answers":true,"feed_valid":false,"freshness_covers_notice":true,"identity_ready":true,"min_epoch_duration_set":true,"oracle_bound":true,"setup_open":false,"sole_token_manager":true,"token_bound":true,"vault_unfrozen":true}
+sep40_feed follows the vault
 wrote deployed.local.json
 ```
 
@@ -356,28 +632,34 @@ Every contract extends its own storage when it is called, but a deployment
 nobody calls archives after 30 days. Keep the contracts callable with:
 
 ```sh
-STELLAR_ACCOUNT=<identity or secret> npm run extend -w scripts/harness
+STELLAR_ACCOUNT=<identity name> npm run extend -w scripts/harness
 ```
 
-It reads the testnet contracts from `environments.toml` and covers three kinds
-of entry: each contract instance, the Wasm it runs and each pending timelock
-change. It restores any of them that has archived, then extends each by 30
-days. Any funded account pays, since extending needs no authority. Use
-`--env <name>` for another environment, or `--config <record>` for a
-deployment record.
+Give `STELLAR_ACCOUNT` the name of a stellar CLI identity, never a secret key.
+The [harness README](./scripts/harness/README.md) says why, and how to add one.
 
-It extends nothing else. Other entries, such as epochs, requests, balances and
-roles, still archive when nobody uses them. Nothing in them is lost: the next
-call that needs an archived entry restores it, and the account that sends that
-call pays the restore fee. For a holder's balance or request, that is usually
-the holder, on their next call. The
+It reads the testnet contracts from `environments.toml` and covers four kinds
+of entry: each contract instance, the Wasm it runs, the Wasm the identity
+registry deploys investor identities from, and each pending timelock change.
+It restores any of them that has archived, then extends each by 30 days on
+the local network and testnet, and by 120 days on mainnet. `--days <n>` sets
+another length; it refuses one past the network's maximum entry lifetime (179
+days on the public networks). Any funded account pays, since extending needs
+no authority. Use `--env <name>` for another environment, or
+`--config <record>` for a deployment record.
+
+It extends nothing else. Other entries, such as investors' identity contracts,
+epochs, requests, balances and roles, still archive when nobody uses them.
+Nothing in them is lost: the next call that needs an archived entry restores
+it, and the account that sends that call pays the restore fee. For a holder's
+balance or request, that is usually the holder, on their next call. The
 [TTL policy](./docs/kit-spec.md#5-storage-lifetime-ttl-policy) says what each
 contract extends on its own and how a restore works.
 
-With `--config`, it uses the network the record names (`local` or `testnet`)
-unless `--env` names another environment, and it prints the network and RPC it
-uses before it sends anything. Put flags after `--`, or npm swallows them:
-`npm run extend -w scripts/harness -- --config <record>`.
+With `--config`, it uses the network the record names (`local`, `testnet` or
+`mainnet`) unless `--env` names another environment, and it prints the network
+and RPC it uses before it sends anything. Put flags after `--`, or npm
+swallows them: `npm run extend -w scripts/harness -- --config <record>`.
 
 ## Reference base
 

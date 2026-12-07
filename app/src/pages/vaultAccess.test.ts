@@ -301,7 +301,6 @@ describe("isSubscriptionOpen", () => {
 					closedAt: 0n,
 				},
 			],
-			archived: [],
 			unreadable: [],
 		}
 		expect(isSubscriptionOpen(requests)).toBe(true)
@@ -322,7 +321,6 @@ describe("isSubscriptionOpen", () => {
 					closedAt: 0n,
 				},
 			],
-			archived: [],
 			unreadable: [],
 		}
 		expect(isSubscriptionOpen(requests)).toBe(false)
@@ -343,7 +341,6 @@ describe("isSubscriptionOpen", () => {
 					closedAt: 0n,
 				},
 			],
-			archived: [],
 			unreadable: [],
 		}
 		expect(isSubscriptionOpen(requests)).toBe(false)

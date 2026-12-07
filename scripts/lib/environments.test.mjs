@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import { contractIds, networkOf, selectedEnvironment } from "./environments.mjs"
+import {
+	addressesModule,
+	contractIds,
+	networkOf,
+	selectedEnvironment,
+} from "./environments.mjs"
 
 const toml = `
 [staging.network]
@@ -97,6 +104,18 @@ describe("contractIds", () => {
 	})
 })
 
+describe("addressesModule", () => {
+	it("the generated addresses carry their network's passphrase", () => {
+		const repoToml = readFileSync(
+			resolve(import.meta.dirname, "../../environments.toml"),
+			"utf8",
+		)
+		expect(addressesModule(repoToml, "development", [])).toContain(
+			'passphrase: "Standalone Network ; February 2017"',
+		)
+	})
+})
+
 describe("networkOf", () => {
 	it("reads the rpc url and passphrase of the environment", () => {
 		expect(networkOf(toml, "staging")).toEqual({
@@ -108,6 +127,17 @@ describe("networkOf", () => {
 
 	it("allows plain http only for a local rpc url", () => {
 		expect(networkOf(toml, "development").allowHttp).toBe(true)
+	})
+
+	it("the repository's production environment is mainnet", () => {
+		const repoToml = readFileSync(
+			resolve(import.meta.dirname, "../../environments.toml"),
+			"utf8",
+		)
+		expect(networkOf(repoToml, "production")).toMatchObject({
+			networkPassphrase: "Public Global Stellar Network ; September 2015",
+			allowHttp: false,
+		})
 	})
 
 	it("fails when the environment has no network section", () => {

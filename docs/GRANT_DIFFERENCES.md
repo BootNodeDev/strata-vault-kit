@@ -9,6 +9,22 @@ repository that documents it: "the design doc" is
 [Product and architecture](./strata-product-and-architecture.md), and "the kit
 spec" is the [Kit specification](./kit-spec.md).
 
+## Status
+
+- **The identity stack is part of the final contract set:** the identity
+  registry, the claim topics contract, the claim issuer, the investor identity
+  and the identity verifier the share token consults. It replaces the allowlist
+  stub that earlier testnet deploys used.
+- **The kit creates no multisig account.** The local and testnet deploys give
+  each authority one key. On mainnet every role is an address the owner
+  supplies, governance included once the hand-over is done. Turning each
+  authority into a native Stellar multisig account is each implementer's step
+  (item 8).
+- **The review used self-service tools, not an independent audit.** The
+  contracts were checked with self-service security tools and a manual triage
+  of every finding. The [security scan](./SECURITY_SCAN.md) says which tool ran
+  on which code.
+
 ## Changed on purpose
 
 1. **Claims are priced once per epoch and paid in any order.** The proposal said
@@ -43,20 +59,21 @@ spec" is the [Kit specification](./kit-spec.md).
    not mention a timelock. An earlier version of the design planned to use
    OpenZeppelin's timelock. OpenZeppelin's timelock lacks four things the kit
    needs:
-   - one clock shared by the vault, the share token, the oracle and the
-     compliance contract;
+   - one clock shared by the vault, the share token, the oracle, the
+     compliance contract and the governed identity contracts;
    - paused time does not count, so a vault pause pushes back the time a
      queued change can apply;
    - a setup window in which changes are instant; it closes once and never
      reopens;
    - no change lands during a wind-down, except a grant of the share token's
-     `compliance` role, which still waits the full delay.
+     `compliance` role and removing a compliance module, a claim topic, a
+     trusted issuer or a protocol address, all of which still wait the full
+     delay.
 
    The delay is 7 to 90 days. See design doc
    [§9](./strata-product-and-architecture.md#9-relationship-to-existing-stellar-tooling).
 
-4. **Two cases hold a priced claim: a compliance freeze, and a delisted
-   holder's redemption that rounds to zero.** The proposal said exits are
+4. **One case holds a priced claim: a compliance freeze.** The proposal said exits are
    "never gated or pausable". In the kit, a vault pause, a delisting, or a
    stale or paused price never blocks a priced claim once the vault's cash,
    not counting deposits that can still be cancelled, covers it. A compliance
@@ -66,11 +83,11 @@ spec" is the [Kit specification](./kit-spec.md).
    generally treat frozen property. One edge case, a frozen holder's deposit
    too small to mint any shares, is described in the
    [compliance matrix](./COMPLIANCE_MATRIX.md#1-investor-states). There is one
-   more exception. A redemption so small that it rounds down to zero assets
-   pays no cash and gives the shares back, so the holder must be able to
-   receive shares. If the holder has been removed from the allowlist
-   (delisted), that claim waits until they are listed again. In a wind-down
-   the shares are burned instead. See kit spec
+   more case. A redemption so small that it rounds down to zero assets pays no
+   cash. It returns the shares to a holder who may take them back, and burns
+   them otherwise, always in a wind-down, under one asset unit, from the
+   holder's own signed claim. It waits only while the identity verifier fails
+   instead of answering. See kit spec
    [Invariant 4](./kit-spec.md#invariant-4-covered-claims-always-pay-exit-guarantee).
 
 5. **New deposits stop while the price cannot be trusted or the cash is
@@ -113,21 +130,27 @@ spec" is the [Kit specification](./kit-spec.md).
 
 ## Not built yet
 
-8. **Multisig authorities.** The proposal's first tranche included "Role
-   framework and multisig setup". Today the deploy script gives each authority
-   a single key, not a multisig. The scripted testnet deploy and CI sign every
-   setup step themselves, so each authority is one key there. The admin console
-   already collects the signatures for a privileged call and compares their
-   weight with the account's threshold; what is missing is the deploy creating
-   and checking the multisig accounts. The deploy checks that setup has
-   closed, that the vault's own wiring checks (its `health()` view) all pass,
-   that the vault holds the share token's `manager` role, and that the token's
-   `compliance` role has two holders. Still to come, before a mainnet
-   deployment: creating
-   the multisig accounts, checking that each authority is the intended
-   multisig, checking that no key used only to deploy keeps a role, and
-   reading the deposit asset's authorization flags (whether its issuer can
-   freeze or claw back balances). See design doc
+8. **Multisig authorities are each implementer's step.** The proposal's first
+   tranche included "Role framework and multisig setup". The kit creates no
+   multisig account. Turning each authority into a native Stellar multisig
+   account, with the threshold its quorum needs, is each implementer's step
+   before they rely on a deployment. Until then, one stolen key acts as that
+   authority. The scripted testnet deploy and CI sign every setup step
+   themselves, so each authority is one key there. On mainnet the deploy holds
+   two setup keys and takes every other role as an address the owner supplies,
+   and a hand-over moves governance to the owner. The admin console already
+   collects the signatures for a privileged call and compares their weight
+   with the account's threshold, so it works with a multisig the implementer
+   sets up. Every deploy checks that the vault holds the share token's
+   `manager` role and that the token's `compliance` role has two holders. On
+   the local network and testnet the deploy closes setup itself and checks
+   that the vault's own wiring checks (its `health()` view) all pass. A
+   mainnet deploy reads the deposit asset's authorization flags (whether its
+   issuer can freeze or claw back balances), reports them, and leaves setup
+   open for the owner. The hand-over then checks that every role holder and
+   setting matches the configuration, that no key used only to deploy keeps a
+   role, and, once the owner has closed setup, the vault's `health()`. No
+   script checks that an authority is a multisig. See design doc
    [§8.10](./strata-product-and-architecture.md#810-deployment).
 
 ## Delivered as its own document
@@ -148,26 +171,27 @@ spec" is the [Kit specification](./kit-spec.md).
 11. **An issuer clawback of the vault's cash is outside the kit's control.**
     The deposit asset's issuer can take back the vault's cash, and the kit
     cannot stop it. After a clawback the vault pays in a fixed order: first
-    deposits that can still be cancelled, then priced redemptions, and only
-    then anything else. A cancellation or a priced claim the cash cannot cover
-    is refused with a named error (`EscrowNotCovered` or `ClaimNotCovered`)
-    until the treasury authority sends cash to cover the gap. A wind-down claim
-    is the exception: it does not check coverage first. It can take cash held
-    for pending deposits, or fail with the asset's own error. The kit does not
+    deposits that can still be cancelled, then priced redemptions and
+    wind-down claims, and only then anything else. A cancellation or a claim
+    the cash cannot cover is refused with a named error (`EscrowNotCovered` or
+    `ClaimNotCovered`) until the treasury authority sends cash to cover the
+    gap. The kit does not
     insure the loss: it reaches holders through the NAV the attester reports.
     If the issuer freezes the vault's balance instead, every cash exit waits
     until the freeze is lifted. See threat model
     [X10](./THREAT_MODEL.md#x10-the-deposit-assets-issuer-freezes-or-claws-back-the-vaults-cash)
     and [X8](./THREAT_MODEL.md#x8-wind-down).
 
-12. **In a wind-down, a failing compliance module can block claims.** In a
-    wind-down, a holder collects their part of the cash by surrendering
-    shares, which the vault burns. The share token calls the compliance
-    contract on each burn. If a compliance module (a rule plugged into the
-    compliance contract) starts failing during a wind-down, those claims fail.
-    The module cannot be removed then: removing it waits for the timelock, and
-    no timelocked change lands in a wind-down except a `compliance` grant. A
-    frozen holder's wind-down payout also waits until the compliance authority
+12. **In a wind-down, a compliance module that runs out of budget can block
+    claims.** In a wind-down, a holder collects their part of the cash by
+    surrendering shares, which the vault burns. The share token calls the
+    compliance contract on each burn, and the kit's compliance contract
+    ignores a module's refusal or failure there. A compliance module (a rule
+    plugged into the compliance contract) that runs the transaction out of
+    budget or resource limits still makes those claims fail until it is
+    removed. Removing it still waits the normal timelock delay, the same way a
+    `compliance` grant does. A frozen holder's wind-down
+    payout also waits until the compliance authority
     (a holder of the share token's `compliance` role) lifts the freeze. If that
     key is lost, granting the role to a new account waits the full timelock
     delay, at least seven days. So each deployment keeps a second `compliance`
