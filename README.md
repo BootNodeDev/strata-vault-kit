@@ -159,22 +159,21 @@ Reference deployment on Stellar Public (`Public Global Stellar Network ; Septemb
   - `owner`, `leftoverTo`, `compliance-backup`, `kyc-provider`: `GAFSIUY5C5K7TSJO3ECCXXXE7EFQ7AZCHZGBKTDMLHGSP6QROPGVGRCQ`
   - `guardian`, `compliance`: `GDHWV3NP2VHM7UOCZTTDK2FRIM5PHBI3SUUMW7MYRS27ADBQHZVSZ7HA`
   - `manager`, `treasury`, `attester`, `custodian`: `GD3GTVVS5GO3EZXXFZIDJ44XGM75J7DV36PTAMFDDUQ7452XKYSAUNOF`
+- **Live dApp:** [strata-vault-kit-app.vercel.app](https://strata-vault-kit-app.vercel.app) ([`/admin`](https://strata-vault-kit-app.vercel.app/admin)), built with `ADDRESSES_ENV=production`.
 - **Verification:** all nine deployed contracts were fetched from mainnet via `stellar contract fetch` and matched `deployments/production.json` SHA-256 and byte length 9/9; the pinned container build matched `deployments/production.json` 10/10; and `ADDRESSES_ENV=production npm run build -w app` compiled cleanly against `[production.contracts]`.
-- **Lifecycle note:** governance hand-over (`npm run handover -- --network mainnet`) transfers contract admin control from the temporary deploy setup key to `owner` and closes setup, and the first `attest` posts the initial share price. Until setup closes and an initial NAV report is attested, deposits are refused and the SEP-40 feed has no price.
+- **Lifecycle note:** governance hand-over (`npm run handover -- --network mainnet`) completed (`setup_open: false`, setup keys merged) and `attester` (`GD3GTV...`) posted the initial `attest` ([`b39d52cc…b7ba`](https://stellar.expert/explorer/public/tx/b39d52cc245378ad611bf3755b8ade4d8ddd85653272dd09c54c35a96d01b7ba), `2026-12-09`, `1.00000000000000` at 14 decimals); `async_vault.health()` passed all 16 checks (`feed_valid: true`) during its 3600 s freshness window. Deposits require an active (unexpired) NAV report and KYC onboarding.
 
 ## Testnet flow verification
 
-One testnet transaction per investor-facing flow, executed through the
-[live dApp](https://strata-vault-kit-app.vercel.app) against the contract IDs
-above.
+One testnet transaction per investor-facing flow against the current testnet deployment (`CDU64RSNYW4AUNNHNFIRJXP5ZLBBM5F2LEEP2HHE5UTVGH6NAEL7KYS7`, [`deployments/staging.json`](./deployments/staging.json)), executed on 2026-11-30 by `holder-2` (`GD3UY5...`). The production Vercel deployment at [strata-vault-kit-app.vercel.app](https://strata-vault-kit-app.vercel.app) now points to Mainnet, while Vercel Preview builds serve `staging` on testnet.
 
 | Flow | Entrypoint | Transaction |
 | --- | --- | --- |
 | Connect wallet | — | n/a — no on-chain transaction |
-| Deposit (subscribe) | `request_deposit` | [`81e9c1a9…e590`](https://stellar.expert/explorer/testnet/tx/81e9c1a95c0ba932f5d9dca7be56aa508a2bb29abd186442928342048981e590) |
-| Claim shares | `claim_deposit` | [`fe59e77e…e029`](https://stellar.expert/explorer/testnet/tx/fe59e77ee68ca2849345515b5e2a8be0f80e517b49efeb22f0045a1df5a6e029) |
-| Redeem (request) | `request_redeem` | [`d6c02ee0…7524`](https://stellar.expert/explorer/testnet/tx/d6c02ee0868235fd12c280ba8c4e17fd6d63f4a117e9c48a897185c72dc97524) |
-| Withdraw (claim cash) | `claim_redeem` | [`27a81778…db64`](https://stellar.expert/explorer/testnet/tx/27a8177877ecac5a4c87c1b4bed12e5f8664ca387f13fd9c05f8062ec68bdb64) |
+| Deposit (subscribe) | `request_deposit` | [`3e8bddd2…3671`](https://stellar.expert/explorer/testnet/tx/3e8bddd222280913abd2a756ba7f4785731317878b61860a1f628fb1b4e13671) |
+| Claim shares | `claim_deposit` | [`46d7155e…0db3`](https://stellar.expert/explorer/testnet/tx/46d7155e987a37dd7e7faba0929e9935f01a17a3805cd404e78b9b04e42e0db3) |
+| Redeem (request) | `request_redeem` | [`ea18d823…89bc`](https://stellar.expert/explorer/testnet/tx/ea18d823c78a155e531b6073bc0133cd273872d146dd6880b30f3e0a8f5189bc) |
+| Withdraw (claim cash) | `claim_redeem` | [`e28d28a1…0fde`](https://stellar.expert/explorer/testnet/tx/e28d28a1330a008b0cb021b33b0074ae9ada76d025b1f33ce0b97d19d1940fde) |
 
 ## Redemption queue
 
@@ -232,7 +231,22 @@ HARNESS_NETWORK=testnet npm run test:sep40 -w scripts/harness
 | Call `record_price` against the feed | `sep40_consumer` | [`9f963059…a541`](https://stellar.expert/explorer/testnet/tx/9f9630595cfd306c174756b93e15266f952b43da5ebe53622afa6ead4566a541) |
 
 The call recorded a price of 2.00000000000000 (200000000000000 at 14
-decimals) on 2026-12-01. The mainnet run is tracked in #433.
+decimals) on 2026-12-01.
+
+On **Mainnet** (`production`), `sep40_consumer`
+(`target/reproducible/sep40_consumer.wasm`, SHA-256
+`4e1aba42aa75f015870b231f413450da6b64e142a1cf274eb803530cd7384d69`) read the
+mainnet `sep40_feed`
+(`CB7H6PPRFAAJHNNHBCITIB7ZOT7ODZVVKX25NJTRDLPF7SQMSF6O72JS`) on 2026-12-09 and
+emitted `price_recorded` with `1.00000000000000` (`100000000000000` at 14
+decimals, resolution `3600`, timestamp `1796832171`):
+
+| Step | Contract | Transaction |
+| --- | --- | --- |
+| Upload consumer Wasm | `4e1aba42…d469` | [`fee94d20…f7ec`](https://stellar.expert/explorer/public/tx/fee94d2004085f2aae663e2bdef12b420a57cf914f9a8eaabffa3515a988f7ec) |
+| Deploy the consumer | `sep40_consumer` `CBNYSJKSMTCDXLA36C3C7JAFWNOFTAW4DJDNKJXWRAPTBCZRIND2QXXQ` | [`7c222394…b616`](https://stellar.expert/explorer/public/tx/7c222394b0e6aab9af8123457e7f678a848c43b3423bc4ec32293fe3c4b9b616) |
+| Attest initial NAV | `nav_oracle` | [`b39d52cc…b7ba`](https://stellar.expert/explorer/public/tx/b39d52cc245378ad611bf3755b8ade4d8ddd85653272dd09c54c35a96d01b7ba) |
+| Call `record_price` against the feed | `sep40_consumer` | [`bc0f07bc…617e`](https://stellar.expert/explorer/public/tx/bc0f07bcdb5f1d3dbe1991c288b7de8bd6813e773989ac8fbbbc8344a33a617e) |
 
 ## Vault figures
 
@@ -385,30 +399,28 @@ contract (only [proposed](https://github.com/orgs/stellar/discussions/1966)).
 ## Admin panel
 
 The operations console is at
-[strata-vault-kit-app.vercel.app/admin](https://strata-vault-kit-app.vercel.app/admin).
-It reads the contracts the console and the transactions below ran against, not
-the set under [Deployed addresses](#deployed-addresses). They predate the
-identity contracts, so their console lists and delists with the old allowlist
-verifier's `allow`. The current console removes an investor with the
-registry's `remove_identity`, which also vetoes the wallet, and "Lift the
-veto" calls `lift_veto`; its allowlisted check shows a verifier fault as
-unreadable, never as not allowed. The app generates its clients from the
-contracts under [Deployed addresses](#deployed-addresses), which run the
-identity contracts. The contracts the console ran against:
+[strata-vault-kit-app.vercel.app/admin](https://strata-vault-kit-app.vercel.app/admin)
+(serving the Mainnet reference deployment; Vercel Preview builds serve
+`staging` on testnet). The transactions below ran against the current
+`[staging.contracts]` testnet deployment under
+[Deployed addresses](#deployed-addresses):
 
 | Contract | Address |
 | --- | --- |
-| `async_vault` | `CD5LYYXGOJ7R23P6D7YUN6DUJQYMI23KEUEOIFKXOSWOX3KHKTXRITED` |
-| `nav_oracle` | `CBKVMUMIX7MXYHX5K34N5HYZOP6S2VGWF7MN27RIWBV3A3WD3X3L63CO` |
-| `share_token` | `CDOISQTQRCYOTH6S3DFQ6UKJ2TEXLNO7NFIGOZS4RZL63IRCVXXCGP5N` |
-| `identity_verifier` | `CCTCCY7AVFAIRGEWWJZT2UDMBHS3NGNKVUWLY43CHDNN75AQEV6P3EOY` |
-| `compliance` | `CDEH6FJBK7NDFLALO3X3GDXZUREYHUSNC7ODPM64RBG3BBXW2USMW7OO` |
+| `async_vault` | `CDU64RSNYW4AUNNHNFIRJXP5ZLBBM5F2LEEP2HHE5UTVGH6NAEL7KYS7` |
+| `nav_oracle` | `CDFTH63GYL4LI3JVMN3WGKTZRXRIAUHBR5KBDHGPIJZYFGGUSDV4INV3` |
+| `share_token` | `CCW4N6DQNDI3XU2PDRYAPW3ALTO5RUHGQPEUH7S3WXRSM3RH4KSLBVEW` |
+| `identity_registry` | `CBCIN3TNKKZUVYUMVC55F2BSMLAJPVQ3ZOHENX4A6P3HYJYYE7VEQNWX` |
+| `identity_verifier` | `CA6IJ6CCTX5BTSZCX2A2E3GHQZBJ2TO36LA5RWNSQZRVGCWXA2YJWLFA` |
+| `compliance` | `CAQUZF6YRLPURPPHMNJAHTEZ56BVLOVU255IPCKJYKWDTJIJRU5FV7ZM` |
 
-One testnet transaction per privileged operation, each made through the console
-(not by script) and signed by the account that holds that authority, against
-those contracts. Every authority account has a single signer (weight 1) and the
-default thresholds, so each transaction carries one signature. Multisig is left
-to deployers. The transactions ran on 2026-11-02.
+One testnet transaction per privileged operation against those contracts,
+signed by the account that holds each authority (2026-11-30, 2026-12-01, and
+2026-12-07; paused states were immediately restored and the temporary test
+account and legal transfer balance were reverted). Every authority account has
+a single signer (weight 1) and the default thresholds, so each single-authority
+call carries one signature while `legal_transfer` is co-signed by Compliance
+and Governance. Multisig is left to deployers.
 
 | Authority | Account | Signers | Threshold |
 | --- | --- | --- | --- |
@@ -421,30 +433,28 @@ to deployers. The transactions ran on 2026-11-02.
 
 | Authority | Operation | Entrypoint | Transaction |
 | --- | --- | --- | --- |
-| Manager | Close an epoch | `close_epoch` | [`b245b6b7…ebb4`](https://stellar.expert/explorer/testnet/tx/b245b6b7e43a483397d76ac761ccc8c51dc2c6e0dfcbc92a3fec5ddc5ddfebb4) |
-| Attester | Attest the NAV | `attest` | [`2a5b9065…d2b3`](https://stellar.expert/explorer/testnet/tx/2a5b90652691e98ddb8e56900bf78409dcbe72b4e1d10b4cb595043e8a22d2b3) |
-| Treasury | Deploy to the custodian | `deploy_to_custodian` | [`42805dc6…f835`](https://stellar.expert/explorer/testnet/tx/42805dc6546c6d4fd9d63e19e92219007500c4850b8a0b9ff3f1dc56826ef835) |
-| Guardian | Pause the vault | `pause` | [`0ca2701c…0267`](https://stellar.expert/explorer/testnet/tx/0ca2701c9e33f9a7e6d015c716678fb78adb7166cf4c4efa6482849dc8850267) |
-| Guardian | Pause the NAV (raise the ripcord) | `raise_ripcord` | [`1c2a59e6…6152`](https://stellar.expert/explorer/testnet/tx/1c2a59e6eb9af567eeb012fc8470f101bab03776136a337f3c83d87906cb6152) |
-| Governance | Unpause the vault | `unpause` | [`2163860b…0292`](https://stellar.expert/explorer/testnet/tx/2163860bdd2988ad3110f399d5a465cd30c819158d7461263f0db2a44cdf0292) |
-| Governance | Lower the ripcord | `set_ripcord` | [`38fab33d…44f4`](https://stellar.expert/explorer/testnet/tx/38fab33dca6981b3889bcd5409cab29480364c56cbcd9d7177bcdb58a86f44f4) |
-| Governance | Pause the share token | `pause` | [`a0585500…1391`](https://stellar.expert/explorer/testnet/tx/a05855005867f9ea24af68bc5b06838f87ad3fdfef9d1b565dd646e01b241391) |
-| Governance | Unpause the share token | `unpause` | [`d16400cf…f07c`](https://stellar.expert/explorer/testnet/tx/d16400cf5125e3a147b0f985f474c0daf57a2966b8a54369d9c7e16a3d0df07c) |
-| Compliance | Allow an investor | `allow` | [`5671fb19…ea35`](https://stellar.expert/explorer/testnet/tx/5671fb19436534260fba1ec3f9be6a0d25e12ea93e3b7601ea60f802e011ea35) |
-| Compliance | Freeze an address | `set_address_frozen` | [`8e6556db…48fb`](https://stellar.expert/explorer/testnet/tx/8e6556dbf0d3a56efce4f115a34f70acdf048addba3c9592b579dd19377148fb) |
-| Compliance | Unfreeze an address | `set_address_frozen` | [`d4ee95a6…1469`](https://stellar.expert/explorer/testnet/tx/d4ee95a617d5a10e564e08e3f29dab56cbb06e4506b7a19aae512dbdb5a71469) |
-| Compliance | Remove an investor (Disallow in the console) | `allow` with `false` | [`d8154ca3…ab36`](https://stellar.expert/explorer/testnet/tx/d8154ca32e99304728a14f6edefdfa053b7ba542e84b77cdb21246b56855ab36) |
+| Manager | Close an epoch | `close_epoch` | [`9f0e2f57…bc10`](https://stellar.expert/explorer/testnet/tx/9f0e2f57ca591741a7b18c5b595aba17b46f1a97403ec9053a287a22b965bc10) |
+| Attester | Attest the NAV | `attest` | [`d297b5d3…3619`](https://stellar.expert/explorer/testnet/tx/d297b5d35d4f7287596dba8d88ef597530cecf53717726101fbdb4cb5a6f3619) |
+| Treasury | Deploy to the custodian | `deploy_to_custodian` | [`7781d498…26d0`](https://stellar.expert/explorer/testnet/tx/7781d4983c3a0114f7b8d7023d8f09a588688a505c67bc42806886816c3c26d0) |
+| Guardian | Pause the vault | `pause` | [`3e0b6eb4…38e2`](https://stellar.expert/explorer/testnet/tx/3e0b6eb490cf59f58db869253f3c64d484d81cd1d6cb3c06ba63d05b79ed38e2) |
+| Guardian | Pause the NAV | `pause_nav` | [`5324e680…3bbb`](https://stellar.expert/explorer/testnet/tx/5324e6802ea8509126dabe5e7f5d2de67bcf8fff6b8c586d1adb8a83012c3bbb) |
+| Governance | Unpause the vault | `unpause` | [`79747f3d…a8bc`](https://stellar.expert/explorer/testnet/tx/79747f3d2ff72eae5fef4e68948c88ca15521938474f884ff124fa1a5e82a8bc) |
+| Governance | Resume the NAV | `set_nav_paused` with `false` | [`a21dde6b…045b`](https://stellar.expert/explorer/testnet/tx/a21dde6b2ffc1e289959d4b0bef08edc60a861b2fc777a95a24c8569ae1c045b) |
+| Governance | Pause the share token | `pause` | [`588ef22b…197c`](https://stellar.expert/explorer/testnet/tx/588ef22bd5c21e8df693826018842a280f644bf7bef324b5639a0d7249be197c) |
+| Governance | Unpause the share token | `unpause` | [`a36c0fd4…50ac`](https://stellar.expert/explorer/testnet/tx/a36c0fd4518ff38b94c161edc7dafaf6dc483bc87b395dc6abb011ea194f50ac) |
+| Compliance | Freeze an address | `set_address_frozen` with `true` | [`9134eec6…daf5`](https://stellar.expert/explorer/testnet/tx/9134eec678aea95c112afa1559bdf308507db359db37f1c827192f7501a8daf5) |
+| Compliance | Unfreeze an address | `set_address_frozen` with `false` | [`e16d51f8…f442`](https://stellar.expert/explorer/testnet/tx/e16d51f89189e5d11f5b7e00357a4aa1566968e6a37d245ac41835e7224ef442) |
+| Compliance | Remove and veto an investor | `remove_identity` | [`74086645…c325`](https://stellar.expert/explorer/testnet/tx/7408664529e63ae37fe91a98e9837499989ad8d72f8327727593e1292618c325) |
+| Compliance | Lift a veto | `lift_veto` | [`fdcdb4b0…c419`](https://stellar.expert/explorer/testnet/tx/fdcdb4b0a8b413ffa0dfe4ab75639db8281c5e04eea7fe748e4a99d9f5f0c419) |
+| Compliance + Governance | Legal transfer (1 share, restored) | `legal_transfer` | [`8d574c68…efc6`](https://stellar.expert/explorer/testnet/tx/8d574c682ec0444a567f286ee996186447937e6ff0de7f2beb9cda11606cefc6) |
 
 Not recorded:
 
-- **A timelocked change, proposed and applied** (`propose_upgrade`,
-  `apply_upgrade`): the vault's upgrade delay is seven days, its minimum, longer
+- **A timelocked change, proposed and applied** (`propose_change`,
+  `apply_change`): the vault's upgrade delay is seven days, its minimum, longer
   than this verification.
-- **A wind-down proposal** (`propose_wind_down`): the deployment's
-  `wind_down_delay` is zero, so anyone could activate the wind-down in the next
-  ledger, and activation cannot be undone.
-- **`legal_transfer`, co-signed by governance:** the contracts above predate
-  it. Their console offers `forced_transfer`.
+- **A wind-down proposal** (`propose_wind_down`): activation cannot be undone on
+  a live reference deployment.
 
 The share token is paused by governance, not the guardian: the guardian holds no
 role on the token.
