@@ -161,7 +161,7 @@ Reference deployment on Stellar Public (`Public Global Stellar Network ; Septemb
   - `manager`, `treasury`, `attester`, `custodian`: `GD3GTVVS5GO3EZXXFZIDJ44XGM75J7DV36PTAMFDDUQ7452XKYSAUNOF`
 - **Live dApp:** [strata-vault-kit-app.vercel.app](https://strata-vault-kit-app.vercel.app) ([`/admin`](https://strata-vault-kit-app.vercel.app/admin)), built with `ADDRESSES_ENV=production`.
 - **Verification:** all nine deployed contracts were fetched from mainnet via `stellar contract fetch` and matched `deployments/production.json` SHA-256 and byte length 9/9; the pinned container build matched `deployments/production.json` 10/10; and `ADDRESSES_ENV=production npm run build -w app` compiled cleanly against `[production.contracts]`.
-- **Lifecycle note:** governance hand-over (`npm run handover -- --network mainnet`) completed (`setup_open: false`, setup keys merged); `async_vault.health()` passes all wiring and governance checks, leaving only `feed_valid: false` until `attester` (`GD3GTV...`) posts the initial `attest`. Until an initial NAV report is attested, deposits are refused and the SEP-40 feed has no price.
+- **Lifecycle note:** governance hand-over (`npm run handover -- --network mainnet`) completed (`setup_open: false`, setup keys merged) and `attester` (`GD3GTV...`) posted the initial `attest` ([`b39d52cc…b7ba`](https://stellar.expert/explorer/public/tx/b39d52cc245378ad611bf3755b8ade4d8ddd85653272dd09c54c35a96d01b7ba), `2026-12-09`, `1.00000000000000` at 14 decimals); `async_vault.health()` passed all 16 checks (`feed_valid: true`) during its 3600 s freshness window. Deposits require an active (unexpired) NAV report and KYC onboarding.
 
 ## Testnet flow verification
 
@@ -233,14 +233,20 @@ HARNESS_NETWORK=testnet npm run test:sep40 -w scripts/harness
 The call recorded a price of 2.00000000000000 (200000000000000 at 14
 decimals) on 2026-12-01.
 
-On **Mainnet**, `sep40_consumer` (`target/reproducible/sep40_consumer.wasm`,
-SHA-256 `4e1aba42aa75f015870b231f413450da6b64e142a1cf274eb803530cd7384d69`) is
-deployed at
-[`CBNYSJKSMTCDXLA36C3C7JAFWNOFTAW4DJDNKJXWRAPTBCZRIND2QXXQ`](https://stellar.expert/explorer/public/contract/CBNYSJKSMTCDXLA36C3C7JAFWNOFTAW4DJDNKJXWRAPTBCZRIND2QXXQ)
-(upload [`fee94d20…f7ec`](https://stellar.expert/explorer/public/tx/fee94d2004085f2aae663e2bdef12b420a57cf914f9a8eaabffa3515a988f7ec),
-deploy [`7c222394…b616`](https://stellar.expert/explorer/public/tx/7c222394b0e6aab9af8123457e7f678a848c43b3423bc4ec32293fe3c4b9b616)).
-Calling `record_price` against mainnet `sep40_feed` awaits the initial mainnet
-`attest` in #433.
+On **Mainnet** (`production`), `sep40_consumer`
+(`target/reproducible/sep40_consumer.wasm`, SHA-256
+`4e1aba42aa75f015870b231f413450da6b64e142a1cf274eb803530cd7384d69`) read the
+mainnet `sep40_feed`
+(`CB7H6PPRFAAJHNNHBCITIB7ZOT7ODZVVKX25NJTRDLPF7SQMSF6O72JS`) on 2026-12-09 and
+emitted `price_recorded` with `1.00000000000000` (`100000000000000` at 14
+decimals, resolution `3600`, timestamp `1796832171`):
+
+| Step | Contract | Transaction |
+| --- | --- | --- |
+| Upload consumer Wasm | `4e1aba42…d469` | [`fee94d20…f7ec`](https://stellar.expert/explorer/public/tx/fee94d2004085f2aae663e2bdef12b420a57cf914f9a8eaabffa3515a988f7ec) |
+| Deploy the consumer | `sep40_consumer` `CBNYSJKSMTCDXLA36C3C7JAFWNOFTAW4DJDNKJXWRAPTBCZRIND2QXXQ` | [`7c222394…b616`](https://stellar.expert/explorer/public/tx/7c222394b0e6aab9af8123457e7f678a848c43b3423bc4ec32293fe3c4b9b616) |
+| Attest initial NAV | `nav_oracle` | [`b39d52cc…b7ba`](https://stellar.expert/explorer/public/tx/b39d52cc245378ad611bf3755b8ade4d8ddd85653272dd09c54c35a96d01b7ba) |
+| Call `record_price` against the feed | `sep40_consumer` | [`bc0f07bc…617e`](https://stellar.expert/explorer/public/tx/bc0f07bcdb5f1d3dbe1991c288b7de8bd6813e773989ac8fbbbc8344a33a617e) |
 
 ## Vault figures
 
