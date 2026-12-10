@@ -17,19 +17,18 @@ Out of scope:
 
 ## Status
 
-The code is pre-release and runs on testnet only. It has not been audited by an
-independent firm.
+The contracts run on Stellar mainnet as a reference deployment, and on testnet.
+The mainnet deployment is for demonstration: it takes no outside investor
+funds, and its only investors are the team's own accounts. The
+[README](./README.md#mainnet-reference-deployment) lists its contracts.
 
 The team ran the self-service security tools Stellar lists for developers on
-five of the contracts and three of the crates, on an earlier commit than the
-current code.
-Every finding was checked by hand. This is not an independent audit. The
-[security scan](./docs/SECURITY_SCAN.md) names each tool, the commit each one
-ran on and how each finding was triaged. It does not cover the dApp or the
-deploy harness.
-
-A reference deployment on mainnet is planned. It will have a low deposit cap,
-and its only investors will be the team's own accounts. It does not exist yet.
+the final contracts and shared crates: Scout, Almanax, the Soroban Security
+Portal check and Certora Sunbeam. Every finding was checked by hand. This is a
+tool sweep with a manual triage, not an independent audit. The
+[security scan](./docs/SECURITY_SCAN.md) names each tool, the commit it ran on
+and how each finding was triaged. It does not cover the dApp or the deploy
+harness.
 
 ## Known limits
 
