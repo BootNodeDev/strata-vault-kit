@@ -50,6 +50,9 @@ than its pending deposits, and once a wind-down is proposed.
 - [Security scan](./docs/SECURITY_SCAN.md) — what the self-service security
   tools found in the contracts, how each finding was triaged, and the plan for
   what stays open.
+- [Verification summary](./docs/VERIFICATION_SUMMARY.md) — what was verified
+  on the final contracts, how, the results, what is not verified, and where
+  the remediation report is.
 - [Monitoring plan](./docs/MONITORING_PLAN.md) — what an operator watches on
   chain, where each signal comes from, and what to do when it fires.
 - [Grant differences](./docs/GRANT_DIFFERENCES.md) — where the built kit
