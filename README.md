@@ -166,6 +166,37 @@ Reference deployment on Stellar Public (`Public Global Stellar Network ; Septemb
 - **Verification:** all nine deployed contracts were fetched from mainnet via `stellar contract fetch` and matched `deployments/production.json` SHA-256 and byte length 9/9; the pinned container build matched `deployments/production.json` 10/10; and `ADDRESSES_ENV=production npm run build -w app` compiled cleanly against `[production.contracts]`.
 - **Lifecycle note:** governance hand-over (`npm run handover -- --network mainnet`) completed (`setup_open: false`, setup keys merged) and `attester` (`GD3GTV...`) posted the initial `attest` ([`b39d52cc…b7ba`](https://stellar.expert/explorer/public/tx/b39d52cc245378ad611bf3755b8ade4d8ddd85653272dd09c54c35a96d01b7ba), `2026-12-09`, `1.00000000000000` at 14 decimals); `async_vault.health()` passed all 16 checks (`feed_valid: true`) during its 3600 s freshness window. Deposits require an active (unexpired) NAV report and KYC onboarding.
 
+## Mainnet flow verification
+
+One full investor cycle against the mainnet reference deployment
+(`CCBQN5EIEX6IHS6HKNIHELTIULSDGLJLHVBQXW7JX6CTKTY2VX7USTB7`,
+[`deployments/production.json`](./deployments/production.json)), run through
+the [live dApp](https://strata-vault-kit-app.vercel.app) on 2026-12-10. The
+investor (`GDWF75...`) is an allowlisted wallet made for this run. The manager
+and the attester are the operator account (`GD3GTV...`). Both epochs were
+priced at `1.00000000000000` after the 120-second notice.
+
+| Step | Account | Entrypoint | Transaction |
+| --- | --- | --- | --- |
+| Report the share price (1.00) | attester | `attest` | [`b2228bcd…3f3e`](https://stellar.expert/explorer/public/tx/b2228bcdf4dab4375b1cc95d5dac4c176902fca5b3e2ce4b7832c1a5367d3f3e) |
+| Subscribe with 5 USDC | investor | `request_deposit` | [`8f70b6df…80ec`](https://stellar.expert/explorer/public/tx/8f70b6df93bc23ccd4b28571839fe73956d76471f3570f3f77c57995ff8880ec) |
+| Close epoch 1 | manager | `close_epoch` | [`6e3f6378…b5dc`](https://stellar.expert/explorer/public/tx/6e3f63786ffc9506d165bfe80d55c29cffce131ab1e20a9ae39447d7826eb5dc) |
+| Report the price for epoch 1 | attester | `attest` | [`0c6648c4…17b5`](https://stellar.expert/explorer/public/tx/0c6648c4f543f35bcd0e3691da562b76546aa6f7ce746cb0547e24601eb217b5) |
+| Price epoch 1 | manager | `fulfill_epoch` | [`e2026080…f4de`](https://stellar.expert/explorer/public/tx/e2026080ddfb269579c889ecf934cb48b8c6d56290704ee2d6d7666193bdf4de) |
+| Claim 5 shares | investor | `claim_deposit` | [`b5bf4c72…f0cb`](https://stellar.expert/explorer/public/tx/b5bf4c72a883423ad3a1b553c052ad5f5e3f045b3700b307674f294d1b32f0cb) |
+| Ask to redeem 5 shares | investor | `request_redeem` | [`09e95bd1…d072`](https://stellar.expert/explorer/public/tx/09e95bd1a80632b265895c77ca00bb819ac40906497eb43d943652845339d072) |
+| Close epoch 2 | manager | `close_epoch` | [`e141e060…565f`](https://stellar.expert/explorer/public/tx/e141e06000a017395bdbcdb497006fc2690b49a7a505d199133abebb3813565f) |
+| Report the price for epoch 2 | attester | `attest` | [`a32c6a54…5987`](https://stellar.expert/explorer/public/tx/a32c6a5462754fe2fd29dd9e0fff7ee32d1d160a708564584306e8c3a4225987) |
+| Price epoch 2 | manager | `fulfill_epoch` | [`050ea9ee…c145`](https://stellar.expert/explorer/public/tx/050ea9ee60c25d275431b8e8314c32b82f654edabe504bd0cd5eac58c900c145) |
+| Withdraw 5 USDC | investor | `claim_redeem` | [`6e4ac8b5…8660`](https://stellar.expert/explorer/public/tx/6e4ac8b55e579327d80ce4c83390233f7e0fb94cc42dd247febb506e9b6c8660) |
+
+After the last step `liquid_reserve()` is 0 and the 5 USDC is back in the
+investor's wallet.
+
+This run is the standard cycle. The cancelled request, the short reserve and
+the pause and compliance controls are recorded on testnet, under
+[Redemption queue](#redemption-queue) and [Admin panel](#admin-panel).
+
 ## Testnet flow verification
 
 One testnet transaction per investor-facing flow against the current testnet deployment (`CDU64RSNYW4AUNNHNFIRJXP5ZLBBM5F2LEEP2HHE5UTVGH6NAEL7KYS7`, [`deployments/staging.json`](./deployments/staging.json)), executed on 2026-11-30 by `holder-2` (`GD3UY5...`). The production Vercel deployment at [strata-vault-kit-app.vercel.app](https://strata-vault-kit-app.vercel.app) now points to Mainnet, while Vercel Preview builds serve `staging` on testnet.
