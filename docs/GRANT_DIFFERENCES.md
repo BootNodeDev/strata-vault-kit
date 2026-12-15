@@ -18,8 +18,8 @@ spec" is the [Kit specification](./kit-spec.md).
 - **The kit creates no multisig account.** The local and testnet deploys give
   each authority one key. On mainnet every role is an address the owner
   supplies, governance included once the hand-over is done. Turning each
-  authority into a native Stellar multisig account is each implementer's step
-  (item 8).
+  authority into a native Stellar multisig account is the script's job
+  (item 8), and the mainnet deploy refuses until four of the five are one.
 - **The review used self-service tools, not an independent audit.** The
   contracts were checked with self-service security tools and a manual triage
   of every finding. The [security scan](./SECURITY_SCAN.md) says which tool ran
@@ -128,29 +128,33 @@ spec" is the [Kit specification](./kit-spec.md).
    shares by minting, burning and forced transfer, which the pause does not
    stop. See kit spec [Transfer Modes](./kit-spec.md#transfer-modes).
 
-## Not built yet
+## Delivered as a script
 
-8. **Multisig authorities are each implementer's step.** The proposal's first
-   tranche included "Role framework and multisig setup". The kit creates no
-   multisig account. Turning each authority into a native Stellar multisig
-   account, with the threshold its quorum needs, is each implementer's step
-   before they rely on a deployment. Until then, one stolen key acts as that
-   authority. The scripted testnet deploy and CI sign every setup step
+8. **Multisig authorities are set up and checked by a script.** The
+   proposal's first tranche included "Role framework and multisig setup".
+   `npm run multisig` sets each authority up as a native Stellar multisig
+   account from `multisig.json`, and `verify` checks that each one is a
+   multisig with the threshold policy of its role
+   ([CONFIGURATION](./CONFIGURATION.md#13-the-five-authorities)). The mainnet
+   deploy runs that check on guardian, treasury, attester and compliance before
+   it deploys anything, and refuses unless all four pass; a dry run reports the
+   same. Governance is converted after the hand-over. On testnet, `"create"`
+   funds a new account from friendbot when no funder is set. The deploy itself
+   creates no multisig account. The scripted testnet deploy and CI sign every setup step
    themselves, so each authority is one key there. On mainnet the deploy holds
    two setup keys and takes every other role as an address the owner supplies,
    and a hand-over moves governance to the owner. The admin console already
    collects the signatures for a privileged call and compares their weight
-   with the account's threshold, so it works with a multisig the implementer
-   sets up. Every deploy checks that the vault holds the share token's
-   `manager` role and that the token's `compliance` role has two holders. On
-   the local network and testnet the deploy closes setup itself and checks
-   that the vault's own wiring checks (its `health()` view) all pass. A
-   mainnet deploy reads the deposit asset's authorization flags (whether its
-   issuer can freeze or claw back balances), reports them, and leaves setup
-   open for the owner. The hand-over then checks that every role holder and
-   setting matches the configuration, that no key used only to deploy keeps a
-   role, and, once the owner has closed setup, the vault's `health()`. No
-   script checks that an authority is a multisig. See design doc
+   with the account's threshold, so it works with a multisig the script sets
+   up. Every deploy checks that the vault holds the share token's `manager`
+   role and that the token's `compliance` role has two holders. On the local
+   network and testnet the deploy closes setup itself and checks that the
+   vault's own wiring checks (its `health()` view) all pass. A mainnet deploy
+   reads the deposit asset's authorization flags (whether its issuer can
+   freeze or claw back balances), reports them, and leaves setup open for the
+   owner. The hand-over then checks that every role holder and setting matches
+   the configuration, that no key used only to deploy keeps a role, and, once
+   the owner has closed setup, the vault's `health()`. See design doc
    [§8.10](./strata-product-and-architecture.md#810-deployment).
 
 ## Delivered as its own document

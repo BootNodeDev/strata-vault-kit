@@ -109,9 +109,26 @@ Other accounts you choose, none of them an authority:
   role afterwards.
 
 **Multisig.** The contracts see addresses only. The quorum lives on the
-Stellar account: its signers, their weights and its thresholds. The deploy
-script gives each authority one key and does not create multisig accounts
-([design §8.10](./strata-product-and-architecture.md#810-deployment)).
+Stellar account: its signers, their weights and its thresholds. `npm run
+multisig` sets each authority up from `multisig.json` and checks it
+([runbook section 8](./DEPLOYMENT_RUNBOOK.md#8-making-each-authority-a-multisig)).
+Every authority has master weight 0, and the signers left after losing any
+one key must still reach its high threshold. Low equals medium. The rest
+depends on the authority:
+
+| Authority | Low and medium | High |
+| --- | --- | --- |
+| Governance (`owner`) | a majority of the signer weight | equal to medium |
+| Guardian | 1: any one signer can pause | above half the signer weight |
+| Treasury, attester, compliance | a majority of the signer weight | any value the signers left after one lost key can reach |
+
+With medium 1, any one guardian signer can also send the account's own
+payments and change its trustlines and home domain, so the guardian account
+holds only the XLM its reserve and fees need and no other asset.
+
+Two authorities with different policies cannot share an account: governance,
+the guardian and the other three are three groups. A deploy setup key cannot
+be a signer.
 
 **What the contracts check.** The vault's constructor refuses four pairs of
 equal addresses with `RolesNotDistinct` (6000): treasury and guardian,

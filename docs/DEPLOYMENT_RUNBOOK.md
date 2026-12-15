@@ -1170,12 +1170,17 @@ that commit builds with that toolchain.
 
 ## 8. Making each authority a multisig
 
-The kit deploys each authority as one key. Making it a multisig is your step.
-The contracts see only addresses. The quorum lives on the Stellar account: its
-signers, their weights and its thresholds. Adding signers changes nothing in
-the contracts and waits for no timelock. The commands below were checked only
-against `stellar` 27.0.0's help and have not been run: run the drill in 8.4 on
-testnet before you touch a mainnet authority.
+The kit deploys each authority as one key. `npm run multisig` sets each one
+up as a native Stellar multisig account and checks it
+([README](../scripts/harness/README.md#multisig)). The contracts see only
+addresses. The quorum lives on the Stellar account: its signers, their weights
+and its thresholds. Adding signers changes nothing in the contracts and waits
+for no timelock. Set up and verify guardian, treasury, attester and compliance
+before the mainnet deploy: the deploy runs the same check on them and refuses
+if any fails, and a dry run lists the failure as not ready. Governance is converted after the hand-over
+(8.1). The `stellar` commands in 8.4 were checked only against
+`stellar` 27.0.0's help and have not been run. Run the drill in 8.4 on testnet
+before you touch a mainnet authority.
 
 ### 8.1 Multisig and the hand-over: which first
 
@@ -1197,10 +1202,16 @@ Why:
 The cost: until the multisig step, one key controls governance. Keep the gap
 short. If your owner must be a multisig from the start, rehearse a contract
 call signed by its full quorum on testnet, collected within 30 minutes, before
-the hand-over. The other authorities can become multisigs at any time before
-the first report.
+the hand-over. The script can create that owner account before the deploy
+(`"account": "create"`, see 8.3). The other authorities can become multisigs at
+any time before the first report. The script refuses to change the owner while
+a deploy setup account still exists, so a single-signer owner becomes a
+multisig only after the hand-over is complete.
 
 ### 8.2 What to set
+
+[Configuration, section 1.3](./CONFIGURATION.md#13-the-five-authorities) gives
+the threshold policy of each authority, and `verify` checks it. In short:
 
 - **Signers.** Add each person's own key as a signer, with a weight from 1 to
   255. Weight 1 each is the simplest.
@@ -1212,87 +1223,118 @@ the first report.
 - **High threshold.** Needed to change signers, weights or thresholds, and to
   merge the account
   ([list of operations](https://developers.stellar.org/docs/learn/fundamentals/transactions/list-of-operations)).
-  Set it at least as high as the medium threshold.
-- **Low threshold.** At most the medium threshold.
-- **The master key** is the account's own key. Its weight starts at 1. Set it
-  to 0 at the end if the original key should no longer sign at all.
+- **Low threshold.** Equal to the medium threshold.
+- **The master key** is the account's own key. Its weight starts at 1. The
+  script sets it to 0 in the same transaction that sets the thresholds, and
+  `verify` fails while it is above 0.
 
 Each extra signer raises the account's minimum balance by one base reserve,
-0.5 XLM. One transaction carries at most 20 signatures.
+0.5 XLM. A dry run prints the XLM an account needs. One account holds at most
+20 signers.
 
-### 8.3 The order, so the account cannot be locked
+A threshold that no group of signers can reach locks the account. If it is
+the medium threshold, the authority can never sign a contract call again. If it
+is the high threshold, the account's signers can never change again. So the
+signers left after you lose any one key must still reach the high threshold.
+The script refuses a setup that fails this, or any other rule of the policy,
+before it sends anything.
 
-A threshold that no group of signers can reach locks the account. If it is the
-medium threshold, the authority can never sign a contract call again. If it is
-the high threshold, the account's signers can never change again.
+### 8.3 Set it up with the script
 
-1. **Add the signers first,** while the master key alone still meets every
-   threshold. A new account has master weight 1 and every threshold at 0. One
-   transaction per signer, signed by the master key:
+1. **Write the file.** Copy `scripts/harness/multisig.example.json` to
+   `scripts/harness/multisig.json`. For each authority, give `account` as its
+   address or `"create"`, the signers' public keys with weights, and the three
+   thresholds. The file holds public keys only. An existing `account` must be
+   the address `mainnet.json` names for that authority.
 
-   ```sh
-   stellar tx new set-options --source-account <authority identity> \
-     --signer <signer address> --signer-weight 1 \
-     --rpc-url "$RPC" --network-passphrase "$PASS"
-   ```
-
-2. **Read the account back** and check every signer and weight:
-
-   ```sh
-   stellar ledger entry fetch account --account <authority address> \
-     --rpc-url "$RPC" --network-passphrase "$PASS" --output json-formatted
-   ```
-
-   `signers` lists each key and weight. `thresholds` is four bytes in hex:
-   the master key's weight, then the low, medium and high thresholds.
-
-3. **Do the arithmetic before you set the thresholds.** Count only the signers
-   that will remain: if step 5 will set the master weight to 0, leave the
-   master key out of the sum. The signers left after you lose any one key must
-   still reach the high threshold. If they cannot, one lost key locks the
-   account's settings. For example, the drill in 8.4 is a 2-of-3 that counts
-   the master key. With the master key at 0 it would be a 2-of-2, and one lost
-   key would lock it.
-
-4. **Set the thresholds,** in one transaction signed by the master key:
+2. **Dry run.** Nothing is sent without `--send`:
 
    ```sh
-   stellar tx new set-options --source-account <authority identity> \
-     --low-threshold 1 --med-threshold <quorum> --high-threshold <quorum or more> \
-     --rpc-url "$RPC" --network-passphrase "$PASS"
+   npm run multisig -w scripts/harness -- apply --network mainnet
    ```
 
-5. **Lower the master key's weight last,** if you planned to, with
-   `--master-weight 0`. From step 4 on, this needs signatures that reach the
-   high threshold: build it with `--build-only`, add one signature per signer
-   with `stellar tx sign`, and send it with `stellar tx send`.
+   It prints each account's signers and thresholds before and after, and the
+   XLM each account needs. It refuses, naming the authority and the rule, a
+   setup that breaks the policy. It also refuses an account with a signer the
+   file does not name (it never removes a signer) and a change to the owner
+   while a deploy setup account still exists.
 
-Setting the master weight to 0 before the other signers exist locks the
-account for good.
+3. **Send.** The master key signs, so its secret goes in the environment, one
+   variable per authority (`MULTISIG_SECRET_GOVERNANCE`,
+   `MULTISIG_SECRET_GUARDIAN`, `MULTISIG_SECRET_TREASURY`,
+   `MULTISIG_SECRET_ATTESTER`, `MULTISIG_SECRET_COMPLIANCE`), never in an
+   argument or a file. On mainnet, `CONFIRM_MAINNET` is the first eight
+   characters of the checked-out commit, as for the hand-over:
+
+   ```sh
+   CONFIRM_MAINNET=<eight characters> MULTISIG_SECRET_GOVERNANCE=<secret> \
+     npm run multisig -w scripts/harness -- apply --network mainnet --send
+   ```
+
+   One transaction per account adds the signers, sets the thresholds and sets
+   the master weight to 0. The network checks the signatures against the
+   account as it was before the transaction, so the order inside it cannot lock
+   the account. Afterwards the script runs `verify` on the accounts it changed
+   and fails on any problem.
+
+4. **An account that is already a multisig.** If its master key cannot reach
+   the high threshold, the script refuses it and sends nothing. Change it
+   with its signers, for example in Stellar Lab.
+
+5. **Before a deploy: `"create"`.** `"account": "create"` makes a new account
+   in one transaction: it funds the account, adds the signers, sets the
+   thresholds and sets the master weight to 0. The funder's secret is
+   `MULTISIG_FUNDER_SECRET`; on testnet, without it, friendbot funds the
+   account and the new key signs the setup. On mainnet the funder is always
+   required. The new key is random and is discarded. The script
+   writes the new address into `mainnet.json` (`owner` for governance). It
+   refuses once `deployed.<network>.json` exists.
+
+6. **Check at any time.** `verify` reads each authority's account from
+   `mainnet.json` and writes nothing:
+
+   ```sh
+   npm run multisig -w scripts/harness -- verify --network mainnet
+   ```
+
+   It exits non-zero, naming the authority and the rule, when: a master weight
+   is above 0; the signers left after losing any one key cannot reach the high
+   threshold; an account misses its authority's policy; two authorities with
+   different policies share an account; or a deploy setup key is a signer.
 
 ### 8.4 Rehearse it on testnet first
 
 Make a testnet account with the same signers, weights and thresholds you plan
 for mainnet. Check that the quorum works and that one signature fewer does
-not. For a 2-of-3 with the master key as one of the three:
+not. The drill sets up an existing, funded account, the same path as an
+existing mainnet account. For a 2-of-3:
 
 ```sh
 stellar keys generate drill --network testnet --fund
-stellar keys generate signer-a --network testnet --fund
+stellar keys generate signer-a --network testnet
 stellar keys generate signer-b --network testnet
-stellar tx new set-options --network testnet --source-account drill \
-  --signer "$(stellar keys address signer-a)" --signer-weight 1
-stellar tx new set-options --network testnet --source-account drill \
-  --signer "$(stellar keys address signer-b)" --signer-weight 1
-stellar tx new set-options --network testnet --source-account drill \
-  --low-threshold 1 --med-threshold 2 --high-threshold 2
+stellar keys generate signer-c --network testnet
+
+# A roles file of its own, and a multisig file that names the drill account
+echo "{\"owner\": \"$(stellar keys address drill)\"}" > /tmp/drill-config.json
+cat > /tmp/drill-multisig.json <<EOF
+{ "governance": { "account": "$(stellar keys address drill)",
+  "signers": [
+    { "address": "$(stellar keys address signer-a)", "weight": 1 },
+    { "address": "$(stellar keys address signer-b)", "weight": 1 },
+    { "address": "$(stellar keys address signer-c)", "weight": 1 } ],
+  "thresholds": { "low": 2, "medium": 2, "high": 2 } } }
+EOF
+MULTISIG_SECRET_GOVERNANCE="$(stellar keys show drill)" \
+  npm run multisig -w scripts/harness -- apply --network testnet --send \
+  --config /tmp/drill-config.json --file /tmp/drill-multisig.json
 
 # A payment of one stroop is a medium-threshold operation, like a contract call
 stellar tx new payment --network testnet --source-account "$(stellar keys address drill)" \
   --destination "$(stellar keys address signer-a)" --amount 1 --build-only > pay.xdr
-stellar tx sign --network testnet --sign-with-key drill pay.xdr > pay-1.xdr
+stellar tx sign --network testnet --sign-with-key signer-a pay.xdr > pay-1.xdr
 stellar tx send --network testnet pay-1.xdr     # one signature: refused
-stellar tx sign --network testnet --sign-with-key signer-a pay-1.xdr > pay-2.xdr
+stellar tx sign --network testnet --sign-with-key signer-b pay-1.xdr > pay-2.xdr
 stellar tx send --network testnet pay-2.xdr     # two signatures: accepted
 ```
 
@@ -1304,6 +1346,10 @@ Then rehearse one privileged call of the kit with the quorum, on a testnet
 vault, through the path you will use on mainnet. The admin console builds the
 call and gives a `/sign` link that each signer opens to add a signature
 ([threat model R12](./THREAT_MODEL.md#r12-a-crafted-transaction-on-the-consoles-signing-page)).
+
+`npm run test:multisig -w scripts/harness` does the same on testnet with a
+contract call: a 2-of-3 account passes `require_auth` with two signatures and
+fails with one.
 
 ### 8.5 Which authorities matter most
 
