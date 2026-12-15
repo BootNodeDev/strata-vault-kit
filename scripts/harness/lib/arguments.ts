@@ -32,6 +32,13 @@ export const EXTEND_ARGUMENTS: KnownArguments = {
 	options: ["--config", "--env", "--days"],
 }
 
+export const MULTISIG_ARGUMENTS: KnownArguments = {
+	usage:
+		"npm run multisig -w scripts/harness -- verify|apply [--network <testnet|mainnet>] [--config <mainnet.json>] [--file <multisig.json>] [--send]",
+	flags: ["--send"],
+	options: ["--network", "--config", "--file"],
+}
+
 // A mistyped --dry-run must never pass for a real run, so anything unknown stops the command first.
 export function refuseUnknownArguments(
 	args: readonly string[],
