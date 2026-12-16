@@ -64,6 +64,7 @@ import {
 import { WIRING_FLAGS } from "./lib/handover.js"
 import { ensureKeys } from "./lib/keys.js"
 import {
+	DryRunNotReadyError,
 	readMainnetConfig,
 	runMainnet,
 	type AssetFacts,
@@ -899,7 +900,9 @@ const invokedDirectly =
 
 if (invokedDirectly) {
 	main().catch((error: unknown) => {
-		console.error(error instanceof Error ? error.message : error)
+		if (!(error instanceof DryRunNotReadyError)) {
+			console.error(error instanceof Error ? error.message : error)
+		}
 		process.exitCode = 1
 	})
 }

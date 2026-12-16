@@ -470,7 +470,18 @@ function describeDeploy(
 	]
 }
 
-// Refuses before the first transaction, then creates the governance account; a dry run only prints.
+/** Raised after a mainnet dry run prints a `not ready:` report, so the CLI exits non-zero without repeating it. */
+export class DryRunNotReadyError extends Error {
+	readonly problems: readonly string[]
+
+	constructor(problems: readonly string[]) {
+		super("the mainnet deploy dry run is not ready")
+		this.name = "DryRunNotReadyError"
+		this.problems = problems
+	}
+}
+
+// Refuses before the first transaction, then creates the governance account; a dry run prints the report and throws DryRunNotReadyError if anything is not ready.
 export async function startMainnet(
 	start: MainnetStart,
 ): Promise<SetStart | undefined> {
@@ -549,6 +560,7 @@ export async function startMainnet(
 			reads,
 		))
 			log(line)
+		if (reads.problems.length > 0) throw new DryRunNotReadyError(reads.problems)
 		return undefined
 	}
 	if (assetId === undefined || flags === undefined || read.length > 0) {
