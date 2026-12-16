@@ -133,6 +133,11 @@ spec" is the [Kit specification](./kit-spec.md).
 
 8. **Multisig authorities are set up and checked by a script.** The
    proposal's first tranche included "Role framework and multisig setup".
+   The role matrix is [AUTHORIZATION_MATRIX](./AUTHORIZATION_MATRIX.md),
+   tested in
+   [`role_checks.rs`](../crates/strata-bindings/tests/role_checks.rs) and,
+   with live multisig accounts, in
+   [`multisig-auth.test.ts`](../scripts/harness/multisig-auth.test.ts).
    `npm run multisig` sets each authority up as a native Stellar multisig
    account from `multisig.json`, and `verify` checks that each one is a
    multisig with the threshold policy of its role
