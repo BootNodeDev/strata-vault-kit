@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from "node:fs"
 import { resolve } from "node:path"
 
 import {
@@ -6,6 +7,7 @@ import {
 	Operation,
 	StrKey,
 	TransactionBuilder,
+	type Transaction,
 	type rpc,
 	type xdr,
 } from "@stellar/stellar-sdk"
@@ -63,13 +65,20 @@ const classOf = (authority: Authority): PolicyClass =>
 const sum = (weights: readonly number[]): number =>
 	weights.reduce((total, weight) => total + weight, 0)
 
+// Links and a case-blind disk give the same file more than one spelling.
+const isSameFile = (a: string, b: string): boolean =>
+	resolve(a) === resolve(b) ||
+	(existsSync(a) &&
+		existsSync(b) &&
+		realpathSync.native(a) === realpathSync.native(b))
+
 export function rolesFileFor(
 	network: Network["name"],
 	given: string | undefined,
 	mainnetFile: string,
 ): string {
 	if (network === "mainnet") return given ?? mainnetFile
-	if (given === undefined || resolve(given) === resolve(mainnetFile))
+	if (given === undefined || isSameFile(given, mainnetFile))
 		throw new Error(
 			`on ${network}, name a roles file of its own with --config: mainnet.json holds the mainnet addresses`,
 		)
@@ -599,8 +608,20 @@ async function sendExisting(
 	operationsOf(plan, address).forEach((op) => builder.addOperation(op))
 	const tx = builder.build()
 	tx.sign(master)
-	await submit(run.server, tx)
-	run.log(`${plan.authority}: sent`)
+	const { txHash } = await submit(run.server, tx)
+	run.log(`${plan.authority}: sent ${txHash}`)
+}
+
+// A transaction that did not confirm may still land, and a rerun would create a second account.
+async function submitCreate(run: ApplyRun, tx: Transaction, address: string) {
+	try {
+		return await submit(run.server, tx)
+	} catch (error) {
+		throw new Error(
+			`${error instanceof Error ? error.message : String(error)}: check ${address} on chain: if it has the signers, put it in place of "create" in the multisig file and in the roles file before any rerun, or the rerun creates a second account`,
+			{ cause: error },
+		)
+	}
 }
 
 async function sendCreate(run: ApplyRun, plan: Plan, funder: Keypair) {
@@ -618,7 +639,8 @@ async function sendCreate(run: ApplyRun, plan: Plan, funder: Keypair) {
 	const tx = builder.build()
 	tx.sign(funder, created)
 	run.log(`${plan.authority}: creating ${created.publicKey()}`)
-	await submit(run.server, tx)
+	const { txHash } = await submitCreate(run, tx, created.publicKey())
+	run.log(`${plan.authority}: sent ${txHash}`)
 	run.saveAddress(plan.authority, created.publicKey())
 	return created.publicKey()
 }
@@ -633,7 +655,8 @@ async function sendFaucetCreate(run: ApplyRun, plan: Plan) {
 	const tx = builder.build()
 	tx.sign(created)
 	run.log(`${plan.authority}: funded ${created.publicKey()} from the faucet`)
-	await submit(run.server, tx)
+	const { txHash } = await submitCreate(run, tx, created.publicKey())
+	run.log(`${plan.authority}: sent ${txHash}`)
 	run.saveAddress(plan.authority, created.publicKey())
 	return created.publicKey()
 }

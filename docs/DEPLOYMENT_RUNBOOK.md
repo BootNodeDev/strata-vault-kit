@@ -113,14 +113,14 @@ The whole path on one page. Each step links to its section.
 | 2. [Choose the commit and build](#22-the-commit-the-tools-and-the-build) | The operator | Git, Node.js and Docker (container build). Minutes | None | CI built that commit green, and `build:reproducible --compare` installs matching Wasm |
 | 3. Rehearse: [the hand-over scenario](#what-can-be-rehearsed-and-where) on a local network; on testnet [a deploy](#3-deploy-to-testnet), [the owner's signing](#44-rehearse-the-owners-signing), [the multisig drill](#84-rehearse-it-on-testnet-first), [a keep-alive run](#102-keep-alive) | The operator, the owner, each authority's signers | A local network and testnet. Hours to days, before the mainnet deploy | Testnet XLM, free | Each rehearsal passes or lands as its section says |
 | 4. [Dry run](#41-the-dry-run) | The operator. The first run creates the setup key file | The same machine. Minutes | None | No problem listed but the deployer's shortfall |
-| 5. [Set up guardian, treasury, attester, compliance and compliance-backup as multisigs](#8-making-each-authority-a-multisig) | Each authority's signers; the operator runs the command, with each master key's secret if the account exists | Mainnet. Hours. After the dry run, which creates the setup keys it checks signers against | 0.5 more minimum balance per extra signer; a funder for each `"create"` | `npm run multisig -- verify --network mainnet` lists no problem for these five (governance stays listed until step 12), and the dry run no longer lists them as not ready |
+| 5. [Set up guardian, treasury, attester, compliance and compliance-backup as multisigs](#8-making-each-authority-a-multisig) | Each authority's signers; the operator runs the command, with each master key's secret if the account exists | Mainnet. Hours. After the dry run, which creates the setup keys it checks signers against | 0.5 more minimum balance per extra signer; a funder for each `"create"` | `npm run multisig -w scripts/harness -- verify --network mainnet` lists no problem for these five (governance stays listed until step 12), and the dry run no longer lists them as not ready |
 | 6. [Back up the setup key file](#back-up-the-setup-key-file-now) | The operator, and a second person who keeps the backup | Offline. Minutes, before any XLM is sent | None | The copy matches the file byte for byte |
 | 7. [Pay the deployer](#42-pay-the-deployer) | Whoever funds the deploy, from any wallet | Minutes | 350 (2.7) | The dry run ends `ready: the deploy would start now` |
 | 8. [Deploy](#43-the-deploy) | The operator, with the setup keys | The same machine. Not measured on mainnet; under six minutes on testnet | Paid by the deployer | The last line merges the deployer's leftover into `leftoverTo` |
 | 9. [Commit the deploy's two records](#43-the-deploy) and back up `deployed.mainnet.json` | The operator | Minutes | None | `git status` no longer lists them |
 | 10. [Hand-over](#45-the-hand-over) | The operator runs the command with the setup key; the owner signs fourteen transactions | Both at once, possibly in different places. Within about 7 days of step 8. The tool and a local network take about a minute; the owner's signing is the rest (4.5) | Fees only (2.7) | The command reports every contract under the owner, then merges the governance account, and the deployer if it still exists, into `leftoverTo` |
 | 11. [Delete the setup key file](#45-the-hand-over) and its copies | The operator, and whoever keeps the backup | Minutes | None | `deleted .env.keys.mainnet` |
-| 12. [Make governance a multisig](#81-multisig-and-the-hand-over-which-first) | The owner's signers | Mainnet. Hours | 0.5 more minimum balance per extra signer | `npm run multisig -- verify --network mainnet` passes, for all six |
+| 12. [Make governance a multisig](#81-multisig-and-the-hand-over-which-first) | The owner's signers | Mainnet. Hours | 0.5 more minimum balance per extra signer | `npm run multisig -w scripts/harness -- verify --network mainnet` passes, for all six |
 | 13. [Set the deposit cap and the wind-down delay](#46-after-the-hand-over-the-deposit-cap-and-the-wind-down-delay), if you want them | The owner, as governance | Minutes | Fees only | `deposit_cap()` and `wind_down_delay()` read back your values |
 | 14. [Onboard the demonstration wallets](#47-demonstration-wallets), if any | The operator runs the command; `kyc-provider` signs one `allow_key`; each wallet's holder signs its own transaction | Operator and `kyc-provider` together for up to 30 minutes; each holder within a week | Reserves and a fee (2.7) | The command reads each wallet as accepted |
 | 15. [First report](#51-the-first-report) | The attester | When the fund is ready to take deposits | Fees only | `health()` shows `feed_valid` true |
@@ -1189,9 +1189,9 @@ and its thresholds. Adding signers changes nothing in the contracts and waits
 for no timelock. Set up and verify guardian, treasury, attester, compliance and
 compliance-backup before the mainnet deploy: the deploy runs the same check on them and refuses
 if any fails, and a dry run lists the failure as not ready. Governance is
-converted after the hand-over (8.1). The `stellar` commands in 8.4 were checked only against
-`stellar` 27.0.0's help and have not been run. Run the drill in 8.4 on testnet
-before you touch a mainnet authority.
+converted after the hand-over (8.1). The `stellar` commands in 8.4 were run on
+testnet with `stellar` 27.0.0: one signature gives `TxBadAuth`, two give
+`SUCCESS`. Run the drill in 8.4 on testnet before you touch a mainnet authority.
 
 ### 8.1 Multisig and the hand-over: which first
 
@@ -1260,7 +1260,8 @@ before it sends anything.
    address or `"create"`, the signers' public keys with weights, and the three
    thresholds. The keys are the authorities' names, with `"compliance-backup"`
    for the second compliance holder. The file holds public keys only. An existing `account` must be
-   the address `mainnet.json` names for that authority, and no two authorities
+   the address the roles file names for that authority (`mainnet.json` on
+   mainnet, the `--config` file elsewhere), and no two authorities
    may name the same account.
 
 2. **Dry run.** Nothing is sent without `--send`:
@@ -1306,9 +1307,15 @@ before it sends anything.
    `MULTISIG_FUNDER_SECRET`; on testnet, without it, friendbot funds the
    account and the new key signs the setup. On mainnet the funder is always
    required. The new key is random and is discarded. The script
-   writes the new address into `mainnet.json` (`owner` for governance): commit
-   the file before the deploy, which refuses uncommitted changes. On mainnet it
+   writes the new address into the roles file (`owner` for governance):
+   `mainnet.json` on mainnet, the `--config` file elsewhere. Commit
+   `mainnet.json` before the deploy, which refuses uncommitted changes. On mainnet it
    refuses once `deployed.mainnet.json` or `deployed.mainnet.incomplete.json` exists.
+   Then replace `"create"` in `multisig.json` with the address it wrote before
+   any rerun: a rerun with `"create"` funds a second account. If the send
+   fails after it prints `creating <address>`, the transaction may still land:
+   check that address on chain and, if it has the signers, put it in both files
+   in place of `"create"`.
 
 6. **Check at any time.** `verify` reads each authority's account from
    `mainnet.json` and writes nothing:
@@ -1367,7 +1374,7 @@ vault, through the path you will use on mainnet. The admin console builds the
 call and gives a `/sign` link that each signer opens to add a signature
 ([threat model R12](./THREAT_MODEL.md#r12-a-crafted-transaction-on-the-consoles-signing-page)).
 
-`npm run test:multisig -w scripts/harness` does the same on testnet with a
+`HARNESS_NETWORK=testnet npm run test:multisig -w scripts/harness` does the same on testnet with a
 contract call: a 2-of-3 account passes `require_auth` with two signatures and
 fails with one.
 

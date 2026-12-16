@@ -939,6 +939,19 @@ describe("runMainnet", () => {
 		expect(sent).toEqual([])
 	})
 
+	it("refuses an authority that a setup key signs for", async () => {
+		const { ran, keys, config, plans, sent } = run(false)
+		const signers = multisigFor(false).signers
+		signers[0] = { key: keys.deployer.publicKey(), weight: 1 }
+		multisigs.set(config.roles.treasury, { thresholds: [0, 2, 2, 2], signers })
+
+		await expect(ran).rejects.toThrow(
+			/the deploy did not start:[\s\S]*is a setup key and a signer/,
+		)
+		expect(plans).toEqual([])
+		expect(sent).toEqual([])
+	})
+
 	it("a dry run with a single-key guardian reports it and is not ready", async () => {
 		const { ran, config, log, sent } = run(true, { argv: [], env: {} })
 		multisigs.set(config.roles.guardian, {
