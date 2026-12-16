@@ -1,11 +1,21 @@
 import {
+	existsSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import {
 	Account,
 	Keypair,
 	StrKey,
 	xdr,
 	type Transaction,
 } from "@stellar/stellar-sdk"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest"
 
 import { type MainnetConfig } from "./mainnet.js"
 import {
@@ -139,6 +149,24 @@ describe("policyProblems", () => {
 		])
 	})
 
+	it("puts the majority line just above half the signer weight", () => {
+		const four = [keyOf(), keyOf(), keyOf(), keyOf()].map((address) => ({
+			address,
+			weight: 1,
+		}))
+		const guardian = { signers: four, low: 1, medium: 1 }
+		expect(problemsOf("guardian", { ...guardian, high: 2 })).toEqual([
+			expect.stringContaining("guardian needs a high threshold above half"),
+		])
+		expect(problemsOf("guardian", { ...guardian, high: 3 })).toEqual([])
+		expect(
+			problemsOf("treasury", { signers: four, low: 2, medium: 2, high: 3 }),
+		).toEqual([expect.stringContaining("not a majority")])
+		expect(
+			problemsOf("treasury", { signers: four, low: 3, medium: 3, high: 3 }),
+		).toEqual([])
+	})
+
 	it("holds compliance-backup to the compliance policy", () => {
 		expect(problemsOf("compliance-backup", {})).toEqual([])
 		expect(problemsOf("compliance-backup", { high: 1 })).toEqual([
@@ -202,6 +230,36 @@ describe("rolesFileFor", () => {
 		expect(rolesFileFor("testnet", "/tmp/drill.json", mainnetFile)).toBe(
 			"/tmp/drill.json",
 		)
+	})
+
+	describe("on disk", () => {
+		const dir = mkdtempSync(join(tmpdir(), "roles-file-"))
+		const real = join(dir, "mainnet.json")
+		writeFileSync(real, "{}")
+		afterAll(() => rmSync(dir, { recursive: true }))
+
+		it("refuses a link to the mainnet file", () => {
+			const link = join(dir, "link.json")
+			symlinkSync(real, link)
+			expect(() => rolesFileFor("testnet", link, real)).toThrow(
+				"mainnet.json holds the mainnet addresses",
+			)
+		})
+
+		it.skipIf(!existsSync(join(dir, "MAINNET.json")))(
+			"refuses the mainnet file in another case on a case-blind disk",
+			() => {
+				expect(() =>
+					rolesFileFor("testnet", join(dir, "Mainnet.json"), real),
+				).toThrow("mainnet.json holds the mainnet addresses")
+			},
+		)
+
+		it("takes a separate file next to it", () => {
+			const drill = join(dir, "drill.json")
+			writeFileSync(drill, "{}")
+			expect(rolesFileFor("testnet", drill, real)).toBe(drill)
+		})
 	})
 })
 
@@ -437,9 +495,13 @@ function fakeChain(initial: Record<string, Partial<FakeAccount>> = {}) {
 		sendTransaction: (tx: Transaction) => {
 			sent.push(tx)
 			apply(tx)
-			return Promise.resolve({ status: "PENDING", hash: "hash" })
+			return Promise.resolve({
+				status: "PENDING",
+				hash: tx.hash().toString("hex"),
+			})
 		},
-		pollTransaction: () => Promise.resolve({ status: "SUCCESS" }),
+		pollTransaction: (hash: string) =>
+			Promise.resolve({ status: "SUCCESS", txHash: hash }),
 	} as unknown as MultisigServer
 	return { server, sent, accounts, put }
 }
@@ -519,7 +581,7 @@ describe("applyMultisig on an existing account", () => {
 
 	it("sends one transaction signed by the master and then verifies", async () => {
 		const { server, sent, accounts } = fakeChain({ [governance]: {} })
-		const { run } = runOf({
+		const { run, log } = runOf({
 			server,
 			config: config(governance),
 			file: fileFor(governance),
@@ -530,6 +592,7 @@ describe("applyMultisig on an existing account", () => {
 		await applyMultisig(run)
 
 		expect(sent).toHaveLength(1)
+		expect(log).toContain(`governance: sent ${sent[0]?.hash().toString("hex")}`)
 		expect(sent[0]?.operations).toHaveLength(4)
 		expect(sent[0]?.signatures).toHaveLength(1)
 		expect(accounts.get(governance)).toMatchObject({
@@ -722,6 +785,47 @@ describe("applyMultisig on an existing account", () => {
 		expect(log.join("\n")).toContain("nothing to change")
 	})
 
+	it("still has a change for the right signers while the master key weighs", async () => {
+		const file = fileFor(governance)
+		const signers = file.governance?.signers ?? []
+		const { server, sent } = fakeChain({
+			[governance]: { masterWeight: 2, low: 2, medium: 2, high: 2, signers },
+		})
+		const { run, log } = runOf({ server, config: config(governance), file })
+
+		await applyMultisig(run)
+
+		expect(sent).toEqual([])
+		expect(log).toContain(
+			"governance: would be signed with MULTISIG_SECRET_GOVERNANCE",
+		)
+	})
+
+	it.each([
+		["a weight under the high threshold", 1, 2],
+		["no weight", 0, 0],
+	])(
+		"refuses changes the master key cannot sign with %s",
+		async (_, masterWeight, high) => {
+			const signers = [keyOf(), keyOf()].map((address) => ({
+				address,
+				weight: 1,
+			}))
+			const { server } = fakeChain({
+				[governance]: { masterWeight, low: high, medium: high, high, signers },
+			})
+			const { run } = runOf({
+				server,
+				config: config(governance),
+				file: fileFor(governance),
+			})
+
+			await expect(applyMultisig(run)).rejects.toThrow(
+				"its master key cannot reach the high threshold",
+			)
+		},
+	)
+
 	it("refuses an account that the configuration does not name", async () => {
 		const other = keyOf()
 		const { server } = fakeChain({ [governance]: {}, [other]: {} })
@@ -795,7 +899,7 @@ describe("applyMultisig with create", () => {
 		const { server, sent, accounts } = fakeChain({
 			[funder.publicKey()]: {},
 		})
-		const { run, saved } = runOf({
+		const { run, log, saved } = runOf({
 			server,
 			config: config(keyOf()),
 			file: fileFor("create"),
@@ -808,6 +912,7 @@ describe("applyMultisig with create", () => {
 		const [tx] = sent
 		expect(tx?.operations[0]?.type).toBe("createAccount")
 		expect(tx?.signatures).toHaveLength(2)
+		expect(log).toContain(`governance: sent ${tx?.hash().toString("hex")}`)
 		const [[authority, address]] = saved as [[Authority, string]]
 		expect(authority).toBe("governance")
 		expect(accounts.get(address)).toMatchObject({ masterWeight: 0, high: 2 })
@@ -845,7 +950,7 @@ describe("applyMultisig with create", () => {
 		it("on testnet the faucet funds the account, which then signs its own setup", async () => {
 			const { server, sent, accounts, put } = fakeChain()
 			const asked = faucet(put)
-			const { run, saved } = runOf({
+			const { run, log, saved } = runOf({
 				server,
 				config: config(keyOf()),
 				file: fileFor("create"),
@@ -861,7 +966,29 @@ describe("applyMultisig with create", () => {
 			expect(tx?.source).toBe(address)
 			expect(tx?.operations.map((op) => op.type)).not.toContain("createAccount")
 			expect(tx?.signatures).toHaveLength(1)
+			expect(log).toContain(`governance: sent ${tx?.hash().toString("hex")}`)
 			expect(accounts.get(address)).toMatchObject({ masterWeight: 0, high: 2 })
+		})
+
+		it("names the faucet account when its setup does not confirm", async () => {
+			const { server, put } = fakeChain()
+			const asked = faucet(put)
+			server.pollTransaction = () =>
+				Promise.resolve({ status: "NOT_FOUND" } as never)
+			const { run, saved } = runOf({
+				server,
+				config: config(keyOf()),
+				file: fileFor("create"),
+				send: true,
+			})
+
+			const failed = applyMultisig(run)
+
+			await expect(failed).rejects.toThrow(/ended NOT_FOUND/)
+			await expect(failed).rejects.toThrow(
+				`check ${asked[0]} on chain: if it has the signers`,
+			)
+			expect(saved).toEqual([])
 		})
 
 		it("on mainnet the funder stays required and nothing is sent", async () => {
@@ -881,6 +1008,29 @@ describe("applyMultisig with create", () => {
 			expect(asked).toEqual([])
 			expect(sent).toEqual([])
 		})
+	})
+
+	it("names the account it created when the transaction does not confirm", async () => {
+		const { server, accounts } = fakeChain({ [funder.publicKey()]: {} })
+		server.pollTransaction = () =>
+			Promise.resolve({ status: "NOT_FOUND" } as never)
+		const { run, log, saved } = runOf({
+			server,
+			config: config(keyOf()),
+			file: fileFor("create"),
+			send: true,
+			env: withFunder,
+		})
+
+		const failed = applyMultisig(run)
+
+		await expect(failed).rejects.toThrow(/ended NOT_FOUND/)
+		const created = [...accounts.keys()].find((a) => a !== funder.publicKey())
+		expect(log.join("\n")).toContain(`creating ${created}`)
+		await expect(failed).rejects.toThrow(
+			`check ${created} on chain: if it has the signers, put it in place of "create" in the multisig file and in the roles file before any rerun, or the rerun creates a second account`,
+		)
+		expect(saved).toEqual([])
 	})
 
 	it("names the variable of a malformed funder secret", async () => {

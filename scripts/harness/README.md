@@ -30,11 +30,14 @@ npm run multisig -- verify --network mainnet
 npm run multisig -- apply --network mainnet [--send]
 npm run multisig -- verify --network testnet --config <roles file>
 
-# Unit tests of the harness itself, no network needed
+# Unit tests of the harness itself, no network needed; from a fresh clone, run
+# `stellar contract build && npm run build:clients` at the repo root first
 npm run test:unit
 ```
 
-CI runs these in the `js` job through the root `npm run test`.
+CI runs these in the `js` job through the root `npm run test`. The unit tests
+read the generated TypeScript clients; see
+[Console and script tests](../../README.md#console-and-script-tests).
 
 `npm run deploy:feed` adds a SEP-40 feed to a set deployed before the feed
 existed. A set deployed by the current harness already has its feed, and
@@ -419,7 +422,11 @@ address or `"create"`, `signers` (public keys and weights, at most 20) and
   funds a new account from `MULTISIG_FUNDER_SECRET` (on a network other than
   mainnet, without it, friendbot funds the account and the new key signs the
   setup), sets it up in the same transaction, discards the new key and writes
-  the address into the roles file (`owner` for governance);
+  the address into the roles file (`owner` for governance). Replace `"create"`
+  in `multisig.json` with that address before any rerun, or the rerun funds a
+  second account. If the send fails after `creating <address>`, the transaction
+  may still land: check the address on chain and, if it has the signers, put it
+  in both files;
 - refuses to change the owner while a deploy setup account still exists on
   mainnet, so the hand-over comes first, and refuses two authorities named on one
   existing account;
