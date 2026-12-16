@@ -104,7 +104,9 @@ Other accounts you choose, none of them an authority:
 - **KYC provider.** Owns its claim issuer contract for good and signs
   investors' claims (section 1.5).
 - **Second compliance holder.** A cold spare of the share token's `compliance`
-  role (section 2.6).
+  role (section 2.6). It can act as compliance alone, so `npm run multisig`
+  holds it to the compliance policy as the sixth account it checks
+  (`compliance-backup` in `multisig.json`).
 - **Deployer.** Pays for the uploads and the contract creations and holds no
   role afterwards.
 
@@ -113,21 +115,24 @@ Stellar account: its signers, their weights and its thresholds. `npm run
 multisig` sets each authority up from `multisig.json` and checks it
 ([runbook section 8](./DEPLOYMENT_RUNBOOK.md#8-making-each-authority-a-multisig)).
 Every authority has master weight 0, and the signers left after losing any
-one key must still reach its high threshold. Low equals medium. The rest
-depends on the authority:
+one key must still reach its high threshold. Low equals medium, and high is
+at least medium: a change of signers or thresholds needs only the high
+threshold, so a lower one would let fewer keys than the quorum rewrite the
+account. The rest depends on the authority:
 
 | Authority | Low and medium | High |
 | --- | --- | --- |
 | Governance (`owner`) | a majority of the signer weight | equal to medium |
 | Guardian | 1: any one signer can pause | above half the signer weight |
-| Treasury, attester, compliance | a majority of the signer weight | any value the signers left after one lost key can reach |
+| Treasury, attester, compliance, compliance backup | a majority of the signer weight | at least medium, and a value the signers left after one lost key can reach |
 
 With medium 1, any one guardian signer can also send the account's own
 payments and change its trustlines and home domain, so the guardian account
 holds only the XLM its reserve and fees need and no other asset.
 
-Two authorities with different policies cannot share an account: governance,
-the guardian and the other three are three groups. A deploy setup key cannot
+Two authorities cannot be named on one existing account in `multisig.json`, and
+two with different policies cannot share an account at all: governance,
+the guardian and the other four are three groups. A deploy setup key cannot
 be a signer.
 
 **What the contracts check.** The vault's constructor refuses four pairs of

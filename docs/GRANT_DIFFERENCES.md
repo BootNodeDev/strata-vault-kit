@@ -15,11 +15,12 @@ spec" is the [Kit specification](./kit-spec.md).
   registry, the claim topics contract, the claim issuer, the investor identity
   and the identity verifier the share token consults. It replaces the allowlist
   stub that earlier testnet deploys used.
-- **The kit creates no multisig account.** The local and testnet deploys give
+- **The deploy creates no multisig account.** The local and testnet deploys give
   each authority one key. On mainnet every role is an address the owner
   supplies, governance included once the hand-over is done. Turning each
   authority into a native Stellar multisig account is the script's job
-  (item 8), and the mainnet deploy refuses until four of the five are one.
+  (item 8), and the mainnet deploy refuses until guardian, treasury, attester, compliance and
+  the second compliance holder are one.
 - **The review used self-service tools, not an independent audit.** The
   contracts were checked with self-service security tools and a manual triage
   of every finding. The [security scan](./SECURITY_SCAN.md) says which tool ran
@@ -136,8 +137,10 @@ spec" is the [Kit specification](./kit-spec.md).
    account from `multisig.json`, and `verify` checks that each one is a
    multisig with the threshold policy of its role
    ([CONFIGURATION](./CONFIGURATION.md#13-the-five-authorities)). The mainnet
-   deploy runs that check on guardian, treasury, attester and compliance before
-   it deploys anything, and refuses unless all four pass; a dry run reports the
+   deploy runs that check on guardian, treasury, attester, compliance and the
+   second compliance holder (`compliance-backup`, which holds the share
+   token's `compliance` role too) before it deploys anything, and refuses
+   unless all five pass; a dry run reports the
    same. Governance is converted after the hand-over. On testnet, `"create"`
    funds a new account from friendbot when no funder is set. The deploy itself
    creates no multisig account. The scripted testnet deploy and CI sign every setup step

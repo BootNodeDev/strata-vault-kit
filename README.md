@@ -66,10 +66,12 @@ Reference deployment on Stellar mainnet and testnet. Not audited; demonstration 
 - The final contract set includes the identity stack: the identity registry,
   claim topics, claim issuer, investor identity and identity verifier
   contracts.
-- The kit creates no multisig account. Its local and testnet deploys give
+- The deploy creates no multisig account. Its local and testnet deploys give
   each authority one key; on mainnet every role is an address the owner
-  supplies. Turning each into a native Stellar multisig account is each
-  implementer's step before they rely on a deployment.
+  supplies. `npm run multisig` sets each authority up as a native Stellar
+  multisig account from signer keys you name, and the mainnet deploy refuses
+  unless guardian, treasury, attester, compliance and compliance-backup pass
+  its policy; governance follows after the hand-over.
 - The contracts were reviewed with self-service security tools and a manual
   triage, not an independent audit. See the
   [security scan](./docs/SECURITY_SCAN.md).

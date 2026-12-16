@@ -89,11 +89,12 @@ or legal solution, and not a vault for on-chain RWA tokens.
 | Custodian | Not an authority | Off-chain party holding the real-world structure; a genesis-configured slot rotatable only by governance |
 
 The authorities are meant to be native Stellar multisig accounts, assigned at
-deploy, and each contract grants its own roles to them. The kit creates no
+deploy, and each contract grants its own roles to them. The deploy creates no
 multisig account: on the local network and testnet it deploys each authority
-as one key, and on mainnet each ends as an address the owner supplies.
-Turning each into a multisig is the implementer's step before they rely on
-the deployment (§8.10). The
+as one key, and on mainnet each ends as an address the owner supplies. The
+`multisig` script sets accounts up as multisigs from signer keys the
+implementer names, and the mainnet deploy refuses unless guardian, treasury,
+attester, compliance and compliance-backup pass its policy (§8.10). The
 vault makes governance its admin and grants the manager, treasury and guardian
 roles. At construction it refuses a treasury equal to guardian or governance,
 and a compliance equal to governance or treasury; governance and guardian may be
@@ -336,8 +337,9 @@ removing the feed takes nothing away from the vault.
 Each authority's threshold is meant to match the quorum that authority
 requires. The console collects the signatures for a privileged call and
 compares their weight with the account's threshold. No test signs through
-multisig authorities on the network, because the kit creates no multisig
-account and the multisig is the implementer's step (§8.10).
+multisig authorities on the mainnet path, because the deploy creates no
+multisig account; the `multisig` script and one testnet test of a 2-of-3
+account passing `require_auth` cover that setup (§8.10).
 
 ### 8.4 Request lifecycle
 
@@ -455,8 +457,8 @@ negative, and the cap then admits more than its own amount. After a loss it
 stays above the vault's value, and the cap refuses deposits sooner.
 
 **Attestation guardrails:** the reporter is meant to be a multisig, never a
-single key; the kit creates no multisig account, and making it a multisig is
-the implementer's step before they rely on the deployment (§8.10). Attestations
+single key; the deploy creates no multisig account, and the mainnet deploy
+refuses unless the attester is one (§8.10). Attestations
 are ordered by their acceptance time on the ledger. The price must
 stay within configured bounds, a minimum cooldown bounds frequency, and the
 deviation cap is directional: the upward bound is mandatory and non-zero, the
@@ -1070,7 +1072,7 @@ public surface given the vault address.
 
 | Boundary               | Risk                                           | Mitigation                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Attestation authority  | Wrong or compromised reports misprice requests | The reporter is meant to be a multisig, never a single key; the kit creates no multisig account, and making it a multisig is the implementer's step (§8.10). The deviation cap bounds a single report in both directions, and a downward cap of 100% leaves `min_answer` as the only floor; the cooldown bounds frequency; a sustained sequence of biased reports within the cap remains possible, is bounded in speed, and is the monitoring plan's primary alert, with the guardian pause as the reactive control. Residual risk: value transfer between entry and exit cohorts. A compromised attester is replaced in this order: pause the NAV, revoke the attester (instant), grant a replacement (through the timelock after setup, so the NAV stays paused that long), clear the stored report, which would otherwise price epochs again once the pause lifts, then lift the pause ([`kit-spec.md`](./kit-spec.md) §3) |
+| Attestation authority  | Wrong or compromised reports misprice requests | The reporter is meant to be a multisig, never a single key; the deploy creates no multisig account, and the mainnet deploy refuses unless the attester is one (§8.10). The deviation cap bounds a single report in both directions, and a downward cap of 100% leaves `min_answer` as the only floor; the cooldown bounds frequency; a sustained sequence of biased reports within the cap remains possible, is bounded in speed, and is the monitoring plan's primary alert, with the guardian pause as the reactive control. Residual risk: value transfer between entry and exit cohorts. A compromised attester is replaced in this order: pause the NAV, revoke the attester (instant), grant a replacement (through the timelock after setup, so the NAV stays paused that long), clear the stored report, which would otherwise price epochs again once the pause lifts, then lift the pause ([`kit-spec.md`](./kit-spec.md) §3) |
 | Governance keys        | Malicious upgrade                              | Timelock on every code change and on the delay itself: at least seven days, never shorter than the standing notice, at most 90 days. The delay is an announcement period. A pause freezes the timelock clock and pushes the ETA back by the time paused, so the whole delay runs unpaused, and applying while paused is refused. The delay does not guarantee an exit before a change lands: an exit also needs a sealed epoch, a valid price accepted after the seal, and cash in the reserve to pay the claim. Nothing but a grant of the share token's `compliance` role, or removing a compliance module, a claim topic, a trusted issuer or a verifier protocol address, is proposed or applied while the vault winds down, and no admin hand-over is accepted then. The vault's own custodian, role grants, `manager` revocations, admin handovers, lowering of the notice or the wind-down delay, and the minimum epoch duration in either direction wait on that clock once its one-time setup closes, and before then it takes no request, seals or prices no epoch, and proposes no wind-down; revoking its treasury or guardian stays instant. Setup closes only once the token and the oracle run on the vault's clock with their own setup closed, the vault is the token's only minter, no shares exist yet (shares minted earlier would redeem against depositors' money), the vault passes the identity check, the identity stack is ready (governance administers the topics, registry and verifier, each is bound to the vault with its setup closed, every required topic has a trusted issuer, and the registry asks this verifier), its address is not frozen on the token, the token is bound to its compliance contract and governance administers that contract, the asset has the token's decimals, the asset, the token, the oracle and the vault are four different addresses, the oracle answers the feed interface, a custodian other than the vault is set, and the vault's own books are empty, with nothing requested, committed or owed in shares (a request booked earlier would be paid from depositors' money); the kit's own compliance contract must also run on the vault's clock with its setup closed. The share token's upgrades, grants, `manager` revocations, admin handovers and compliance or verifier swaps wait on the same clock once its setup closes; new rules must also list the token and, if they answer `VaultBinding`, run on that clock (an external module that does not answer is taken on trust, as at setup), and a new verifier must accept the vault. So do the oracle's upgrades, grants, admin handovers and every guardrail change except a shorter freshness window; its NAV pause, `clear_latest` and revoking its attester or guardian stay instant. On the kit's compliance contract, adding or removing a module, binding or unbinding a token and handing over the admin wait on the same clock once its setup closes; removing a module still lands during a wind-down, after the normal delay, while every other change there is refused for the rest of it. On the identity stack, the required topics, the trusted issuers and the issuer code (topics contract), the identity code, the verifier and the compliance authority (registry), the protocol addresses, the registry and the topics contract (verifier), and each admin hand-over wait on the same clock once each one's setup closes; delisting, vetoing and lifting a veto stay instant. |
 | Mis-wired deployment   | A vault goes live without every binding wired  | `health()` reports each wiring step; `finish_setup` refuses until all hold and its own books are empty, and the vault takes no request and moves no epoch before that                                                                                                                                                                                                                                                                                              |
 | Treasury keys          | Reserve drained                                | Only free reserve is movable, only to the genesis-configured custodian, verified on-chain; outbound transfers are blocked while anything is uncovered, and escrowed subscriptions never leave the vault                                                                                                                                                                                                                                                          |
@@ -1105,15 +1107,17 @@ from outside the kit and itself answers that it is ready.
 
 ### 8.10 Deployment
 
-Deployment is scripted. The kit creates no multisig account. On the local
+Deployment is scripted. The deploy creates no multisig account. On the local
 network and testnet it deploys each authority as one key it holds. On mainnet
 it holds two setup keys, a deployer and a setup governance key; every other
 role is an address the owner supplies, and a hand-over moves governance from
-the setup key to the owner. Turning each authority into a native Stellar
-multisig account, with the threshold its quorum needs, is the implementer's
-step before they rely on the deployment, so that no single key holds
-governance. No contract can check that an authority is a multisig. Until
-then, trust in the deployment is trust in each key's holder: one stolen key
+the setup key to the owner. The `multisig` script sets each authority up as a
+native Stellar multisig account from the signer keys the implementer names
+(it never generates a signer key) and checks its threshold policy. The mainnet
+deploy runs that check on guardian, treasury, attester, compliance and
+compliance-backup and refuses unless all pass; governance becomes a multisig
+after the hand-over with the same script. No contract can check that an
+authority is a multisig. Until an authority is one, trust in the deployment is trust in each key's holder: one stolen key
 acts as that authority, within what that authority can do, and a lost key
 leaves that authority unable to act until governance replaces it, or for good
 if it is governance's own key. The deployment's target, verified on chain, is

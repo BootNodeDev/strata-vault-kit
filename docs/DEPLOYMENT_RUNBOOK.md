@@ -14,9 +14,9 @@ tooling ([section 6](#6-onboarding-real-investors)).
 value in angle brackets, brackets included. Commands that sign take
 `--source-account <identity name>` for a key the Stellar CLI holds; for a
 Ledger, give the account's `G...` address as `--source-account` and add
-`--sign-with-ledger`. The deploy, the hand-over, the claims command and
-`extend` refuse any argument they do not know before they read or send
-anything, so a mistyped `--dry-run` never runs for real. The `stellar` commands for mainnet
+`--sign-with-ledger`. The deploy, the hand-over, the claims command,
+`multisig` and `extend` refuse any argument they do not know before they read
+or send anything, so a mistyped `--dry-run` never runs for real. The `stellar` commands for mainnet
 use two shell variables:
 
 ```sh
@@ -113,41 +113,42 @@ The whole path on one page. Each step links to its section.
 | 2. [Choose the commit and build](#22-the-commit-the-tools-and-the-build) | The operator | Git, Node.js and Docker (container build). Minutes | None | CI built that commit green, and `build:reproducible --compare` installs matching Wasm |
 | 3. Rehearse: [the hand-over scenario](#what-can-be-rehearsed-and-where) on a local network; on testnet [a deploy](#3-deploy-to-testnet), [the owner's signing](#44-rehearse-the-owners-signing), [the multisig drill](#84-rehearse-it-on-testnet-first), [a keep-alive run](#102-keep-alive) | The operator, the owner, each authority's signers | A local network and testnet. Hours to days, before the mainnet deploy | Testnet XLM, free | Each rehearsal passes or lands as its section says |
 | 4. [Dry run](#41-the-dry-run) | The operator. The first run creates the setup key file | The same machine. Minutes | None | No problem listed but the deployer's shortfall |
-| 5. [Back up the setup key file](#back-up-the-setup-key-file-now) | The operator, and a second person who keeps the backup | Offline. Minutes, before any XLM is sent | None | The copy matches the file byte for byte |
-| 6. [Pay the deployer](#42-pay-the-deployer) | Whoever funds the deploy, from any wallet | Minutes | 350 (2.7) | The dry run ends `ready: the deploy would start now` |
-| 7. [Deploy](#43-the-deploy) | The operator, with the setup keys | The same machine. Not measured on mainnet; under six minutes on testnet | Paid by the deployer | The last line merges the deployer's leftover into `leftoverTo` |
-| 8. [Commit the deploy's two records](#43-the-deploy) and back up `deployed.mainnet.json` | The operator | Minutes | None | `git status` no longer lists them |
-| 9. [Hand-over](#45-the-hand-over) | The operator runs the command with the setup key; the owner signs fourteen transactions | Both at once, possibly in different places. Within about 7 days of step 7. The tool and a local network take about a minute; the owner's signing is the rest (4.5) | Fees only (2.7) | The command reports every contract under the owner, then merges the governance account, and the deployer if it still exists, into `leftoverTo` |
-| 10. [Delete the setup key file](#45-the-hand-over) and its copies | The operator, and whoever keeps the backup | Minutes | None | `deleted .env.keys.mainnet` |
-| 11. [Make each authority a multisig](#8-making-each-authority-a-multisig) | Each authority's signers | Mainnet. Hours | 0.5 more minimum balance per extra signer | Each account, read back, shows its signers and thresholds |
-| 12. [Set the deposit cap and the wind-down delay](#46-after-the-hand-over-the-deposit-cap-and-the-wind-down-delay), if you want them | The owner, as governance | Minutes | Fees only | `deposit_cap()` and `wind_down_delay()` read back your values |
-| 13. [Onboard the demonstration wallets](#47-demonstration-wallets), if any | The operator runs the command; `kyc-provider` signs one `allow_key`; each wallet's holder signs its own transaction | Operator and `kyc-provider` together for up to 30 minutes; each holder within a week | Reserves and a fee (2.7) | The command reads each wallet as accepted |
-| 14. [First report](#51-the-first-report) | The attester | When the fund is ready to take deposits | Fees only | `health()` shows `feed_valid` true |
-| 15. [Checks](#52-the-checks) | Anyone, with any existing account | Minutes | None | Every `health()` flag as expected |
-| 16. [Keep-alive and watching](#10-running-it-afterwards) | A person you name for each | Keep-alive every 30 days; watching all the time | Rent (2.7) | `extend` prints each entry's new end of life |
+| 5. [Set up guardian, treasury, attester, compliance and compliance-backup as multisigs](#8-making-each-authority-a-multisig) | Each authority's signers; the operator runs the command, with each master key's secret if the account exists | Mainnet. Hours. After the dry run, which creates the setup keys it checks signers against | 0.5 more minimum balance per extra signer; a funder for each `"create"` | `npm run multisig -- verify --network mainnet` lists no problem for these five (governance stays listed until step 12), and the dry run no longer lists them as not ready |
+| 6. [Back up the setup key file](#back-up-the-setup-key-file-now) | The operator, and a second person who keeps the backup | Offline. Minutes, before any XLM is sent | None | The copy matches the file byte for byte |
+| 7. [Pay the deployer](#42-pay-the-deployer) | Whoever funds the deploy, from any wallet | Minutes | 350 (2.7) | The dry run ends `ready: the deploy would start now` |
+| 8. [Deploy](#43-the-deploy) | The operator, with the setup keys | The same machine. Not measured on mainnet; under six minutes on testnet | Paid by the deployer | The last line merges the deployer's leftover into `leftoverTo` |
+| 9. [Commit the deploy's two records](#43-the-deploy) and back up `deployed.mainnet.json` | The operator | Minutes | None | `git status` no longer lists them |
+| 10. [Hand-over](#45-the-hand-over) | The operator runs the command with the setup key; the owner signs fourteen transactions | Both at once, possibly in different places. Within about 7 days of step 8. The tool and a local network take about a minute; the owner's signing is the rest (4.5) | Fees only (2.7) | The command reports every contract under the owner, then merges the governance account, and the deployer if it still exists, into `leftoverTo` |
+| 11. [Delete the setup key file](#45-the-hand-over) and its copies | The operator, and whoever keeps the backup | Minutes | None | `deleted .env.keys.mainnet` |
+| 12. [Make governance a multisig](#81-multisig-and-the-hand-over-which-first) | The owner's signers | Mainnet. Hours | 0.5 more minimum balance per extra signer | `npm run multisig -- verify --network mainnet` passes, for all six |
+| 13. [Set the deposit cap and the wind-down delay](#46-after-the-hand-over-the-deposit-cap-and-the-wind-down-delay), if you want them | The owner, as governance | Minutes | Fees only | `deposit_cap()` and `wind_down_delay()` read back your values |
+| 14. [Onboard the demonstration wallets](#47-demonstration-wallets), if any | The operator runs the command; `kyc-provider` signs one `allow_key`; each wallet's holder signs its own transaction | Operator and `kyc-provider` together for up to 30 minutes; each holder within a week | Reserves and a fee (2.7) | The command reads each wallet as accepted |
+| 15. [First report](#51-the-first-report) | The attester | When the fund is ready to take deposits | Fees only | `health()` shows `feed_valid` true |
+| 16. [Checks](#52-the-checks) | Anyone, with any existing account | Minutes | None | Every `health()` flag as expected |
+| 17. [Keep-alive and watching](#10-running-it-afterwards) | A person you name for each | Keep-alive every 30 days; watching all the time | Rent (2.7) | `extend` prints each entry's new end of life |
 
 **Who must be present at the same time:**
 
-- Step 9. The operator runs the command; the owner signs each printed
+- Step 10. The operator runs the command; the owner signs each printed
   transaction within 30 minutes. The command builds each transaction only
   after the previous one has landed, so the fourteen signatures come one at a
   time. Book a session with the operator and the owner together. The owner can
   be elsewhere: the command prints a Stellar Lab link and the transaction
   itself, and the operator passes them on.
-- Step 13. The operator and `kyc-provider`, for one `allow_key`, which is valid
+- Step 14. The operator and `kyc-provider`, for one `allow_key`, which is valid
   for 30 minutes.
 
 **What can be days apart, and the limits:**
 
-- Steps 1 to 6 come before the deploy and can be spread out; take step 5
-  before step 6. Finish the rehearsals (step 3) before you deploy: step 9 must
-  start within about 7 days of step 7, because the hand-over reads the
+- Steps 1 to 7 come before the deploy and can be spread out; take step 6
+  before step 7. Finish the rehearsals (step 3) before you deploy: step 10 must
+  start within about 7 days of step 8, because the hand-over reads the
   deploy's events and an RPC keeps them for about that long. The offers it
   makes last about 7 days too.
-- From step 7 to the end of step 9, change nothing on the set and post no
+- From step 8 to the end of step 10, change nothing on the set and post no
   report.
 - A demonstration wallet's transaction stays valid for a week.
-- After step 14, the attester must report again before each report expires,
+- After step 15, the attester must report again before each report expires,
   or deposits close.
 
 ### What can be rehearsed, and where
@@ -211,7 +212,7 @@ differs:
 | Demonstration wallets | `npm run seed` onboards the test holders | `npm run claims`; each wallet signs its own transaction |
 | Records written | `deployed.testnet.json`, `[staging.contracts]`, `deployments/staging.json`, the README addresses | `deployed.mainnet.json`, `[production.contracts]`, `deployments/production.json` |
 | Keep-alive default | 30 days | 120 days |
-| Commands that run | All of them | Only `deploy`, `handover`, `claims` and `extend` |
+| Commands that run | All of them | Only `deploy`, `handover`, `claims`, `multisig` and `extend` |
 
 A testnet deployment keeps every authority's key in one file on your machine.
 It is for trying the kit, never for holding value.
@@ -576,7 +577,11 @@ npm run deploy -w scripts/harness -- --network mainnet --dry-run
 It needs no confirmation and sends nothing. The first time, it creates
 `.env.keys.mainnet` with the two setup keys. Git ignores the file, and only
 your user can read it. The dry run reads the deployer's balance, the asset's
-contract, the issuer's flags and whether `leftoverTo` exists.
+contract, the issuer's flags, whether `leftoverTo` exists and whether the
+guardian, treasury, attester, compliance and compliance-backup accounts are
+multisigs that pass
+the policy (section 8). Until they are, it ends `not ready:` and lists them;
+set them up next (step 5), then run it again.
 
 **You should see,** on the first run, something like this (the flags are an
 example, and some lines are shortened):
@@ -668,14 +673,16 @@ the dry run again. It should end `ready: the deploy would start now`.
 
 ### 4.3 The deploy
 
-**The confirmation value.** Three mainnet commands send transactions: the
-deploy, the hand-over and the claims command. Each needs `--network mainnet`
+**The confirmation value.** Four mainnet commands send transactions: the
+deploy, the hand-over, the claims command and `multisig apply --send` (which
+asks only when an account has a change to send). Each needs `--network mainnet`
 on its command line, and `CONFIRM_MAINNET` set to the first eight characters
 of the commit checked out when it runs. It checks both before it reads a key.
 Dry runs skip the check. Read the value with `git rev-parse --short=8 HEAD`
 each time: once you commit the deploy's records, it is no longer the deploy's
-commit. The deploy refuses uncommitted changes; the hand-over and the claims
-command do not.
+commit. The deploy refuses uncommitted changes; the hand-over, the claims command and
+`multisig` do not. After `multisig` writes a created address into
+`mainnet.json`, commit the file before the deploy.
 
 ```sh
 git rev-parse --short=8 HEAD
@@ -684,7 +691,9 @@ CONFIRM_MAINNET=<eight characters> npm run deploy -w scripts/harness -- --networ
 
 **What it checks first.** It refuses to start if the configuration has a
 problem, the asset does not match, the issuer's account cannot be read,
-`leftoverTo` does not exist, or the deployer holds less than 350 XLM. Nothing
+`leftoverTo` does not exist, guardian, treasury, attester, compliance or compliance-backup is not
+a multisig that passes the policy (governance is not checked: it becomes one
+after the hand-over), or the deployer holds less than 350 XLM. Nothing
 is sent before these pass. It then prints what is fixed for good, the
 issuer's flags and the oracle and vault settings, as the dry run does.
 
@@ -1175,10 +1184,10 @@ up as a native Stellar multisig account and checks it
 ([README](../scripts/harness/README.md#multisig)). The contracts see only
 addresses. The quorum lives on the Stellar account: its signers, their weights
 and its thresholds. Adding signers changes nothing in the contracts and waits
-for no timelock. Set up and verify guardian, treasury, attester and compliance
-before the mainnet deploy: the deploy runs the same check on them and refuses
-if any fails, and a dry run lists the failure as not ready. Governance is converted after the hand-over
-(8.1). The `stellar` commands in 8.4 were checked only against
+for no timelock. Set up and verify guardian, treasury, attester, compliance and
+compliance-backup before the mainnet deploy: the deploy runs the same check on them and refuses
+if any fails, and a dry run lists the failure as not ready. Governance is
+converted after the hand-over (8.1). The `stellar` commands in 8.4 were checked only against
 `stellar` 27.0.0's help and have not been run. Run the drill in 8.4 on testnet
 before you touch a mainnet authority.
 
@@ -1203,8 +1212,9 @@ The cost: until the multisig step, one key controls governance. Keep the gap
 short. If your owner must be a multisig from the start, rehearse a contract
 call signed by its full quorum on testnet, collected within 30 minutes, before
 the hand-over. The script can create that owner account before the deploy
-(`"account": "create"`, see 8.3). The other authorities can become multisigs at
-any time before the first report. The script refuses to change the owner while
+(`"account": "create"`, see 8.3). Guardian, treasury, attester, compliance and compliance-backup
+must be multisigs before the mainnet deploy: the deploy refuses otherwise. The
+script refuses to change the owner while
 a deploy setup account still exists, so a single-signer owner becomes a
 multisig only after the hand-over is complete.
 
@@ -1223,7 +1233,9 @@ the threshold policy of each authority, and `verify` checks it. In short:
 - **High threshold.** Needed to change signers, weights or thresholds, and to
   merge the account
   ([list of operations](https://developers.stellar.org/docs/learn/fundamentals/transactions/list-of-operations)).
-- **Low threshold.** Equal to the medium threshold.
+- **Low threshold.** Equal to the medium threshold. The high threshold is at
+  least the medium one, for every authority: changing signers needs only high,
+  so a lower value would let fewer keys than the quorum take the account over.
 - **The master key** is the account's own key. Its weight starts at 1. The
   script sets it to 0 in the same transaction that sets the thresholds, and
   `verify` fails while it is above 0.
@@ -1244,8 +1256,10 @@ before it sends anything.
 1. **Write the file.** Copy `scripts/harness/multisig.example.json` to
    `scripts/harness/multisig.json`. For each authority, give `account` as its
    address or `"create"`, the signers' public keys with weights, and the three
-   thresholds. The file holds public keys only. An existing `account` must be
-   the address `mainnet.json` names for that authority.
+   thresholds. The keys are the authorities' names, with `"compliance-backup"`
+   for the second compliance holder. The file holds public keys only. An existing `account` must be
+   the address `mainnet.json` names for that authority, and no two authorities
+   may name the same account.
 
 2. **Dry run.** Nothing is sent without `--send`:
 
@@ -1262,12 +1276,15 @@ before it sends anything.
 3. **Send.** The master key signs, so its secret goes in the environment, one
    variable per authority (`MULTISIG_SECRET_GOVERNANCE`,
    `MULTISIG_SECRET_GUARDIAN`, `MULTISIG_SECRET_TREASURY`,
-   `MULTISIG_SECRET_ATTESTER`, `MULTISIG_SECRET_COMPLIANCE`), never in an
-   argument or a file. On mainnet, `CONFIRM_MAINNET` is the first eight
-   characters of the checked-out commit, as for the hand-over:
+   `MULTISIG_SECRET_ATTESTER`, `MULTISIG_SECRET_COMPLIANCE`,
+   `MULTISIG_SECRET_COMPLIANCE_BACKUP`), never in an
+   argument or a file. Read it with `read -rs` so it stays out of the shell
+   history. On mainnet, `CONFIRM_MAINNET` is the first eight characters of the
+   checked-out commit, as for the hand-over:
 
    ```sh
-   CONFIRM_MAINNET=<eight characters> MULTISIG_SECRET_GOVERNANCE=<secret> \
+   read -rs MULTISIG_SECRET_GOVERNANCE && export MULTISIG_SECRET_GOVERNANCE
+   CONFIRM_MAINNET=<eight characters> \
      npm run multisig -w scripts/harness -- apply --network mainnet --send
    ```
 
@@ -1287,8 +1304,9 @@ before it sends anything.
    `MULTISIG_FUNDER_SECRET`; on testnet, without it, friendbot funds the
    account and the new key signs the setup. On mainnet the funder is always
    required. The new key is random and is discarded. The script
-   writes the new address into `mainnet.json` (`owner` for governance). It
-   refuses once `deployed.<network>.json` exists.
+   writes the new address into `mainnet.json` (`owner` for governance): commit
+   the file before the deploy, which refuses uncommitted changes. On mainnet it
+   refuses once `deployed.mainnet.json` or `deployed.mainnet.incomplete.json` exists.
 
 6. **Check at any time.** `verify` reads each authority's account from
    `mainnet.json` and writes nothing:
@@ -1299,7 +1317,7 @@ before it sends anything.
 
    It exits non-zero, naming the authority and the rule, when: a master weight
    is above 0; the signers left after losing any one key cannot reach the high
-   threshold; an account misses its authority's policy; two authorities with
+   threshold; high is below medium; an account misses its authority's policy; two authorities with
    different policies share an account; or a deploy setup key is a signer.
 
 ### 8.4 Rehearse it on testnet first
@@ -1311,7 +1329,7 @@ existing mainnet account. For a 2-of-3:
 
 ```sh
 stellar keys generate drill --network testnet --fund
-stellar keys generate signer-a --network testnet
+stellar keys generate signer-a --network testnet --fund
 stellar keys generate signer-b --network testnet
 stellar keys generate signer-c --network testnet
 
@@ -1617,7 +1635,8 @@ It stops with an error, and prints no configuration, when the Wasm is not
 built (`no wasm for ...`), when `deployed.mainnet.incomplete.json` exists
 (A.3), when the checkout has uncommitted changes, or when the network is not
 mainnet (`--dry-run` is for mainnet only). Everything else it lists under
-`not ready:`, and the deploy refuses to start on any of these:
+`not ready:`, and the deploy refuses to start on any of these. When an authority's address is
+empty or not a `G...` address, only the `roles.<name>` line appears:
 
 | Message | Fix |
 |---|---|
@@ -1632,6 +1651,11 @@ mainnet (`--dry-run` is for mainnet only). Everything else it lists under
 | `roles.<a> and roles.<b> are one address, which the vault's constructor refuses` | Use two accounts (2.6) |
 | `roles.compliance-backup is roles.compliance` | Name a second account |
 | `owner is not an account address` / `is a setup key` / `is roles.treasury` / `is roles.compliance` | Name another account (2.6) |
+| `guardian: not a multisig: only the master key signs` (or `treasury:`, `attester:`, `compliance:`, `compliance-backup:`) | Set the account up with `npm run multisig` (8.3) |
+| `<authority>: <address> is not an account that exists on mainnet` | Create the account first (`"create"` in 8.3), or fix the address |
+| `<authority>: locked out: no signer and the master key has weight 0` | The account can no longer sign: use another account (8.3) |
+| `<authority>: the master key has weight N`, `losing the heaviest key ...`, `the medium threshold ...`, `the high threshold ... is below the medium threshold ...`, `the low threshold ...`, `guardian needs ...`, `... is a setup key and a signer` | Change the signers or thresholds to the policy (8.2) |
+| `<a> and <b> share <address> but need different policies` | Give each its own account |
 | `the deployer <deployer> holds ... XLM, and a mainnet deploy needs ... XLM: pay it ... XLM more` | Pay the deployer (4.2) |
 | `the wasm was built on this machine and not compared with any reference...` | Build in the container and install with `--compare` (2.2) |
 
