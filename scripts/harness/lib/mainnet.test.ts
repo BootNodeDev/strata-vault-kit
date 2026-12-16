@@ -47,15 +47,44 @@ const usdcIssuer = Keypair.random().publicKey()
 const usdc = new Asset("USDC", usdcIssuer).contractId(Networks.PUBLIC)
 const usdcFacts: AssetFacts = { name: `USDC:${usdcIssuer}`, decimals: 7 }
 
-const configFor = (): MainnetConfig => ({
-	depositAsset: { code: "USDC", issuer: usdcIssuer },
-	owner: Keypair.random().publicKey(),
-	leftoverTo: Keypair.random().publicKey(),
-	wallets: [],
-	roles: Object.fromEntries(
-		ROLE_NAMES.map((name) => [name, Keypair.random().publicKey()]),
-	) as Record<RoleName, string>,
+interface Multisig {
+	thresholds: number[]
+	signers: Array<{ key: string; weight: number }>
+}
+
+// The multisig account of each authority the mainnet gate reads, by address.
+const multisigs = new Map<string, Multisig>()
+
+const multisigFor = (guardian: boolean): Multisig => ({
+	thresholds: guardian ? [0, 1, 1, 2] : [0, 2, 2, 2],
+	signers: Array.from({ length: 3 }, () => ({
+		key: Keypair.random().publicKey(),
+		weight: 1,
+	})),
 })
+
+const GATED = [
+	"guardian",
+	"treasury",
+	"attester",
+	"compliance",
+	"compliance-backup",
+] as const
+
+const configFor = (): MainnetConfig => {
+	const config: MainnetConfig = {
+		depositAsset: { code: "USDC", issuer: usdcIssuer },
+		owner: Keypair.random().publicKey(),
+		leftoverTo: Keypair.random().publicKey(),
+		wallets: [],
+		roles: Object.fromEntries(
+			ROLE_NAMES.map((name) => [name, Keypair.random().publicKey()]),
+		) as Record<RoleName, string>,
+	}
+	for (const role of GATED)
+		multisigs.set(config.roles[role], multisigFor(role === "guardian"))
+	return config
+}
 
 const setupKeys = () => ({
 	deployer: Keypair.random(),
@@ -63,7 +92,12 @@ const setupKeys = () => ({
 })
 
 // An account entry as the network encodes it, decoded back from its XDR.
-const accountEntryFor = (address: string, balance: bigint, flags = 0) =>
+const accountEntryFor = (
+	address: string,
+	balance: bigint,
+	flags = 0,
+	multisig?: Multisig,
+) =>
 	xdr.LedgerEntryData.fromXDR(
 		xdr.LedgerEntryData.account(
 			new xdr.AccountEntry({
@@ -74,8 +108,16 @@ const accountEntryFor = (address: string, balance: bigint, flags = 0) =>
 				inflationDest: null,
 				flags,
 				homeDomain: "",
-				thresholds: Buffer.from([1, 0, 0, 0]),
-				signers: [],
+				thresholds: Buffer.from(multisig?.thresholds ?? [1, 0, 0, 0]),
+				signers: (multisig?.signers ?? []).map(
+					({ key, weight }) =>
+						new xdr.Signer({
+							key: xdr.SignerKey.signerKeyTypeEd25519(
+								Keypair.fromPublicKey(key).rawPublicKey(),
+							),
+							weight,
+						}),
+				),
 				ext: new xdr.AccountEntryExt(0),
 			}),
 		).toXDR(),
@@ -100,11 +142,16 @@ function fakeMainnet(
 			reads.push(address)
 			const balance = balances.get(address)
 			const flags = issuers.get(address)
+			const multisig = multisigs.get(address)
 			return Promise.resolve({
 				entries:
-					balance === undefined && flags === undefined
+					balance === undefined && flags === undefined && multisig === undefined
 						? []
-						: [{ val: accountEntryFor(address, balance ?? 0n, flags) }],
+						: [
+								{
+									val: accountEntryFor(address, balance ?? 0n, flags, multisig),
+								},
+							],
 			})
 		},
 		getAccount(address: string) {
@@ -235,6 +282,27 @@ describe("startMainnet", () => {
 		expect(sent).toEqual([])
 	})
 
+	it.each([true, false])(
+		"throws, and does not pass the gate, when a gated authority's read errors (dry run %s)",
+		async (dryRun) => {
+			const keys = setupKeys()
+			const config = configFor()
+			const { server, sent } = fakeMainnet(fundedFor(keys, config))
+			const read = server.getLedgerEntries.bind(server)
+			server.getLedgerEntries = (ledgerKey: xdr.LedgerKey) =>
+				StrKey.encodeEd25519PublicKey(
+					ledgerKey.account().accountId().ed25519(),
+				) === config.roles.treasury
+					? Promise.reject(new Error("503 from the RPC"))
+					: read(ledgerKey)
+
+			const { started } = start(config, keys, server, dryRun)
+
+			await expect(started).rejects.toThrow("503 from the RPC")
+			expect(sent).toEqual([])
+		},
+	)
+
 	it("a dry run prints what the configuration still lacks", async () => {
 		const { server, sent } = fakeMainnet(new Map())
 		const config = {
@@ -248,6 +316,19 @@ describe("startMainnet", () => {
 		expect(await started).toBeUndefined()
 		expect(sent).toEqual([])
 		expect(log.join("\n")).toMatch(/depositAsset.*\n.*leftoverTo/)
+	})
+
+	it("a dry run names an unset authority once, not again from the multisig check", async () => {
+		const { server } = fakeMainnet(new Map())
+		const config = configFor()
+		config.roles.guardian = ""
+
+		const { started, log } = start(config, setupKeys(), server, true)
+
+		await started
+		const text = log.join("\n")
+		expect(text).toContain("roles.guardian is not an address")
+		expect(text).not.toMatch(/guardian:\s+is not an account that exists/)
 	})
 
 	it("a dry run lists an asset with no contract at its id among the problems", async () => {
@@ -786,6 +867,70 @@ describe("runMainnet", () => {
 		await expect(ran).rejects.toThrow(
 			`the deployer account ${keys.deployer.publicKey()} holds 400.0000000 XLM; the governance account ${keys.governance.publicKey()} holds 0.0000000 XLM: the account that sent this transaction could not pay its fee. Pay it a few XLM from any wallet, then follow the harness README for a deploy that stopped half-way`,
 		)
+	})
+
+	it("refuses a single-key guardian before anything is deployed", async () => {
+		const { ran, config, steps, sent, plans } = run(false)
+		multisigs.set(config.roles.guardian, {
+			thresholds: [1, 0, 0, 0],
+			signers: [],
+		})
+
+		await expect(ran).rejects.toThrow(
+			/the deploy did not start:[\s\S]*guardian/,
+		)
+		expect(steps).not.toContain("deploy after 0 sent")
+		expect(plans).toEqual([])
+		expect(sent).toEqual([])
+	})
+
+	it("refuses a single-key compliance-backup before anything is deployed", async () => {
+		const { ran, config, plans, sent } = run(false)
+		multisigs.set(config.roles["compliance-backup"], {
+			thresholds: [1, 0, 0, 0],
+			signers: [],
+		})
+
+		await expect(ran).rejects.toThrow(
+			/the deploy did not start:[\s\S]*compliance-backup: not a multisig/,
+		)
+		expect(plans).toEqual([])
+		expect(sent).toEqual([])
+	})
+
+	it("refuses an authority that a setup key signs for", async () => {
+		const { ran, keys, config, plans, sent } = run(false)
+		const signers = multisigFor(false).signers
+		signers[0] = { key: keys.deployer.publicKey(), weight: 1 }
+		multisigs.set(config.roles.treasury, { thresholds: [0, 2, 2, 2], signers })
+
+		await expect(ran).rejects.toThrow(
+			/the deploy did not start:[\s\S]*is a setup key and a signer/,
+		)
+		expect(plans).toEqual([])
+		expect(sent).toEqual([])
+	})
+
+	it("a dry run with a single-key guardian reports it and is not ready", async () => {
+		const { ran, config, log, sent } = run(true, { argv: [], env: {} })
+		multisigs.set(config.roles.guardian, {
+			thresholds: [1, 0, 0, 0],
+			signers: [],
+		})
+
+		await ran
+		const text = log.join("\n")
+		expect(text).toMatch(/not ready:[\s\S]*guardian: not a multisig/)
+		expect(text).not.toContain("the deploy would start now")
+		expect(sent).toEqual([])
+	})
+
+	it("does not gate on the owner, which is converted after the hand-over", async () => {
+		const { ran, config, plans } = run(false)
+
+		await ran
+		expect(multisigs.has(config.owner)).toBe(false)
+		expect(plans).toHaveLength(1)
 	})
 
 	it("a confirmed deploy funds, deploys, then merges the deployer's leftover", async () => {

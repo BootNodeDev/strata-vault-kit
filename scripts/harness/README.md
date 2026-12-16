@@ -24,11 +24,20 @@ npm run deploy
 # Generate the share token's SEP-1 stellar.toml and SEP-42 asset list from a deployment (reads only)
 npm run sep1
 
-# Unit tests of the harness itself, no network needed
+# Check each authority's multisig, or set it up from multisig.json (a dry run unless --send);
+# --network <local|testnet|mainnet> picks the network; off mainnet, --config <roles file> is required
+npm run multisig -- verify --network mainnet
+npm run multisig -- apply --network mainnet [--send]
+npm run multisig -- verify --network testnet --config <roles file>
+
+# Unit tests of the harness itself, no network needed; from a fresh clone, run
+# `stellar contract build && npm run build:clients` at the repo root first
 npm run test:unit
 ```
 
-CI runs these in the `js` job through the root `npm run test`.
+CI runs these in the `js` job through the root `npm run test`. The unit tests
+read the generated TypeScript clients; see
+[Console and script tests](../../README.md#console-and-script-tests).
 
 `npm run deploy:feed` adds a SEP-40 feed to a set deployed before the feed
 existed. A set deployed by the current harness already has its feed, and
@@ -77,12 +86,16 @@ npm run test:wind-down
 # A hand-over, the onboarding with claims and their renewal, on a set it
 # deploys for itself that leaves setup open; local network only
 npm run test:handover
+
+# A 2-of-3 account passes a contract require_auth with two signers and fails
+# with one; testnet (HARNESS_NETWORK=testnet)
+npm run test:multisig
 ```
 
 `HARNESS_NETWORK` or `--network` picks the network: `local` (the default),
 `testnet` or `mainnet`. When both are given they must agree. On `mainnet` only
-the deploy, the hand-over, `claims` and `extend` run (see [Mainnet](#mainnet)).
-The deploy, the hand-over, `claims` and `extend` refuse an argument they do not
+the deploy, the hand-over, `multisig`, `claims` and `extend` run (see [Mainnet](#mainnet)).
+The deploy, the hand-over, `multisig`, `claims` and `extend` refuse an argument they do not
 know, so a mistyped `--dry-run` never runs for real. The seed, `keys`, `sep1`,
 `deploy:feed` and the scenarios do not check their arguments. `HARNESS_RPC_URL` replaces the RPC of whichever network
 is picked, so the mainnet commands and `extend` first check that the RPC serves
@@ -366,6 +379,69 @@ On the local network the hand-over runs in its own scenario,
 `npm run test:handover`, on a throwaway set that leaves setup open. The
 command refuses testnet, where the deploy closes every setup under the
 harness's governance key, which the scenarios sign with.
+
+### Multisig
+
+`npm run multisig -- verify|apply` makes each authority a native Stellar
+multisig account and checks that it is one. The authorities are governance
+(`owner` in `mainnet.json`), guardian, treasury, attester, compliance and
+`compliance-backup` (`roles["compliance-backup"]`, held to the compliance
+policy). Both
+commands read their addresses from `mainnet.json` on mainnet. Off mainnet they
+refuse to run without `--config <roles file>`, and refuse `mainnet.json` itself,
+so a created address never overwrites it. Both take `--network` (`local`, the
+default, `testnet` or `mainnet`); `--file` and `--send` belong to `apply`, and
+`verify` refuses them.
+
+`verify` reads each account from the chain and writes nothing. It exits
+non-zero, naming the authority and the rule, when: the master weight is above
+0; the signers left after losing any one key cannot reach the high threshold;
+the account misses its authority's policy (high is at least medium for all of
+them); two authorities with different policies share an account; or a deploy
+setup key is a signer. Setup keys are checked on mainnet only: those of
+`deployed.mainnet.json` and of `.env.keys.mainnet`. The policy is in
+[docs/CONFIGURATION.md](../../docs/CONFIGURATION.md#13-the-five-authorities).
+
+`apply` reads `multisig.json` (`--file <file>` names another; copy
+`multisig.example.json`). Per authority it holds `account`, an existing
+address or `"create"`, `signers` (public keys and weights, at most 20) and
+`thresholds` (`low`, `medium`, `high`). It holds no secret. `apply`:
+
+- refuses a setup that fails `verify`'s rules, and an account that has a signer
+  the file does not name: it never removes a signer;
+- prints each account's signers and thresholds before and after, and the XLM it
+  needs. It sends nothing without `--send`; on mainnet `--send` also asks for
+  `CONFIRM_MAINNET`, as the hand-over does;
+- sends one transaction per account that adds the signers, sets the
+  thresholds and sets the master weight to 0. The master key signs it, with its
+  secret in `MULTISIG_SECRET_<AUTHORITY>` (for example
+  `MULTISIG_SECRET_GOVERNANCE`). If the master key cannot reach the high
+  threshold, the account is already a multisig: the command refuses it, and its
+  signers change it (for example in Stellar Lab);
+- with `"create"`, only before a deploy (on mainnet, neither `deployed.mainnet.json` nor `deployed.mainnet.incomplete.json` present),
+  funds a new account from `MULTISIG_FUNDER_SECRET` (on a network other than
+  mainnet, without it, friendbot funds the account and the new key signs the
+  setup), sets it up in the same transaction, discards the new key and writes
+  the address into the roles file (`owner` for governance). Replace `"create"`
+  in `multisig.json` with that address before any rerun, or the rerun funds a
+  second account. If the send fails after `creating <address>`, the transaction
+  may still land: check the address on chain and, if it has the signers, put it
+  in both files;
+- refuses to change the owner while a deploy setup account still exists on
+  mainnet, so the hand-over comes first, and refuses two authorities named on one
+  existing account;
+- runs `verify` on the accounts it changed after sending, and skips the mainnet
+  confirmation when no account has a change to send;
+- writes each created address into the roles file and says so.
+
+[Runbook section 8](../../docs/DEPLOYMENT_RUNBOOK.md#8-making-each-authority-a-multisig)
+gives the order and a testnet drill.
+
+The mainnet deploy runs `verify` on guardian, treasury, attester,
+compliance and compliance-backup before it deploys anything, and refuses unless
+all five pass; its
+dry run lists the failures as not ready. Governance is left out: it becomes a
+multisig after the hand-over.
 
 ### Onboarding the demonstration wallets
 

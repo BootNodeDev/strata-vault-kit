@@ -1,0 +1,68 @@
+{
+	"governance": {
+		"account": "GAFSIUY5C5K7TSJO3ECCXXXE7EFQ7AZCHZGBKTDMLHGSP6QROPGVGRCQ",
+		"signers": [
+			{
+				"address": "GBNAVLTZTWQDNJNDJ5EDJRTZWGG2GQEHO6EPEZIK7VYCAC5QUYFVZLNW",
+				"weight": 1
+			},
+			{
+				"address": "GAOG3IVUPQ4NNVSUBTZGADNIWNHXSGDY3ZC64O7ZR6K36F3E2CBGVXCA",
+				"weight": 1
+			},
+			{
+				"address": "GBXEETVW6JAKXIGOGLD3HJ7HZKOWNJI2VYUN2JVCQXY4UO7L356PHKL6",
+				"weight": 1
+			}
+		],
+		"thresholds": {
+			"low": 2,
+			"medium": 2,
+			"high": 2
+		}
+	},
+	"guardian": {
+		"account": "create",
+		"signers": [
+			{
+				"address": "GDDXHRDWOBFUC6VJX4RVRSZD7AZNPXKAZPPHGRWUXRWUWISVFU2VAP7P",
+				"weight": 1
+			},
+			{
+				"address": "GBEYETZMP5Q3OQM3KJUQLSEQRBKQP4FHYATTYHZOTDQC2MOCUIB2XJ2Q",
+				"weight": 1
+			},
+			{
+				"address": "GD2R5L7WQIP2MMALB3USF33Q5T3WT3ONLEAGDR4LZ5UZ5Y5AB3BMQL6H",
+				"weight": 1
+			}
+		],
+		"thresholds": {
+			"low": 1,
+			"medium": 1,
+			"high": 2
+		}
+	},
+	"compliance-backup": {
+		"account": "create",
+		"signers": [
+			{
+				"address": "GB54FTYWI7T6CCZ5KPX5EEJYGC64XV62YICNPMXERH4GGOD4LQI4ZFYI",
+				"weight": 1
+			},
+			{
+				"address": "GBRR76H4HIJBVUZXQHTMMBZJGZ4EE7XPYTVQGOQVPLTRIKSFOOVGPXAE",
+				"weight": 1
+			},
+			{
+				"address": "GAHEUNP7I4KSEEOAKRR5PIHNAHD37C7ESGUD3OADES2VQSJJYVUMLRZC",
+				"weight": 1
+			}
+		],
+		"thresholds": {
+			"low": 2,
+			"medium": 2,
+			"high": 2
+		}
+	}
+}

@@ -8,6 +8,7 @@
     "deploy": "tsx deploy.ts",
     "deploy:feed": "tsx deploy-feed.ts",
     "handover": "tsx handover.ts",
+    "multisig": "tsx multisig.ts",
     "claims": "tsx onboard-wallets.ts",
     "extend": "tsx extend.ts",
     "sep1": "tsx sep1.ts",
@@ -22,6 +23,7 @@
     "test:queue": "vitest run redemption-queue.test.ts",
     "test:sep40": "vitest run sep40-consumer.test.ts",
     "test:handover": "vitest run owner-handover.test.ts",
+    "test:multisig": "vitest run multisig-auth.test.ts",
     "seed": "tsx seed.ts"
   },
   "dependencies": {

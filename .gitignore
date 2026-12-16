@@ -66,3 +66,6 @@ skills-lock.json
 /spec/
 # Generated from environments.toml on every build.
 app/src/config/addresses.ts
+
+# Operator copy of multisig.example.json
+scripts/harness/multisig.json

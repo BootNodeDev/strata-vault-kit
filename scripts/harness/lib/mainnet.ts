@@ -34,6 +34,7 @@ import {
 	type SetPlan,
 	type SetStart,
 } from "./deployment.js"
+import { addressOf, verifyAuthorities, type Authority } from "./multisig.js"
 import { assertRpcServes, networkNamed, type Network } from "./network.js"
 
 export const MAINNET_CONFIG_FILE = join(PACKAGE_ROOT, "mainnet.json")
@@ -41,6 +42,15 @@ const CONFIG_NAME = relative(REPO_ROOT, MAINNET_CONFIG_FILE)
 
 // The share token's decimals: the vault refuses an asset with other decimals.
 const SHARE_DECIMALS = 7
+
+// Governance is converted to a multisig after the hand-over, so the deploy does not gate on it.
+const GATED_AUTHORITIES: readonly Authority[] = [
+	"guardian",
+	"treasury",
+	"attester",
+	"compliance",
+	"compliance-backup",
+]
 
 /** Public values only: the deposit asset and the owner's addresses. */
 export interface MainnetConfig {
@@ -249,7 +259,7 @@ export function confirmMainnet(
 }
 
 // Reads the entry itself: the SDK's account reads turn any failure into "not found".
-async function accountEntry(
+export async function accountEntry(
 	server: Pick<rpc.Server, "getLedgerEntries">,
 	address: string,
 ): Promise<xdr.AccountEntry | undefined> {
@@ -495,7 +505,17 @@ export async function startMainnet(
 		},
 		claimIssuerOwner: config.roles["kyc-provider"],
 	}
+	const { problems: multisigProblems } = await verifyAuthorities(
+		net,
+		server,
+		config,
+		[deployer, keys.governance.publicKey()],
+		GATED_AUTHORITIES.filter((authority) =>
+			StrKey.isValidEd25519PublicKey(addressOf(config, authority)),
+		),
+	)
 	const read = [
+		...multisigProblems,
 		...(assetId === undefined
 			? []
 			: assetProblems(config.depositAsset, assetId, assetFacts)),

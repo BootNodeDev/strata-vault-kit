@@ -66,10 +66,12 @@ Reference deployment on Stellar mainnet and testnet. Not audited; demonstration 
 - The final contract set includes the identity stack: the identity registry,
   claim topics, claim issuer, investor identity and identity verifier
   contracts.
-- The kit creates no multisig account. Its local and testnet deploys give
+- The deploy creates no multisig account. Its local and testnet deploys give
   each authority one key; on mainnet every role is an address the owner
-  supplies. Turning each into a native Stellar multisig account is each
-  implementer's step before they rely on a deployment.
+  supplies. `npm run multisig` sets each authority up as a native Stellar
+  multisig account from signer keys you name, and the mainnet deploy refuses
+  unless guardian, treasury, attester, compliance and compliance-backup pass
+  its policy; governance follows after the hand-over.
 - The contracts were reviewed with self-service security tools and a manual
   triage, not an independent audit. See the
   [security scan](./docs/SECURITY_SCAN.md).
@@ -208,6 +210,89 @@ One testnet transaction per investor-facing flow against the current testnet dep
 | Claim shares | `claim_deposit` | [`46d7155e…0db3`](https://stellar.expert/explorer/testnet/tx/46d7155e987a37dd7e7faba0929e9935f01a17a3805cd404e78b9b04e42e0db3) |
 | Redeem (request) | `request_redeem` | [`ea18d823…89bc`](https://stellar.expert/explorer/testnet/tx/ea18d823c78a155e531b6073bc0133cd273872d146dd6880b30f3e0a8f5189bc) |
 | Withdraw (claim cash) | `claim_redeem` | [`e28d28a1…0fde`](https://stellar.expert/explorer/testnet/tx/e28d28a1330a008b0cb021b33b0074ae9ada76d025b1f33ce0b97d19d1940fde) |
+
+## Multisig setup verification
+
+One run of `npm run multisig` on testnet on 2026-12-16, on branch
+`feat/538-multisig-authorities` at `f1a8182`. Four authorities started as single-key accounts and two as
+`"create"`; the funder (`GB53SR...`, from `MULTISIG_FUNDER_SECRET`) paid for
+both new accounts. `roles.json` is the `--config` roles file and `multisig.json`
+the setup file. Each account has three signers of weight 1 and master weight 0
+afterwards.
+
+```sh
+npm run multisig -w scripts/harness -- verify --network testnet --config roles.json
+npm run multisig -w scripts/harness -- apply --network testnet --config roles.json --file multisig.json
+read -rs MULTISIG_FUNDER_SECRET && export MULTISIG_FUNDER_SECRET   # plus one MULTISIG_SECRET_<AUTHORITY> per existing account
+npm run multisig -w scripts/harness -- apply --network testnet --config roles.json --file multisig.json --send
+# replace "create" in multisig.json with the two written addresses
+npm run multisig -w scripts/harness -- verify --network testnet --config roles.json
+npm run multisig -w scripts/harness -- apply --network testnet --config roles.json --file multisig.json
+```
+
+Trimmed output, in the same order. The dry run ran without the funder
+variable, so it says the faucet would fund the two new accounts; the `--send`
+ran with it. Written file paths are shortened to `roles.json`.
+
+```text
+verify fails:
+  governance: not a multisig: only the master key signs
+  guardian: is not an account that exists on testnet
+  treasury: not a multisig: only the master key signs
+  attester: not a multisig: only the master key signs
+  compliance: not a multisig: only the master key signs
+  compliance-backup: is not an account that exists on testnet
+exit=1
+
+treasury GCM7UWTCE6LEPBKSV5CTC6UU4MIDVQSRQHBPJHRRXT7N7BWC4MZWO4TK
+  before: thresholds: low 0, medium 0, high 0; master key weight 1
+  after:  thresholds: low 2, medium 2, high 2; master key weight 0
+  after:  signer GBWJFSKJOA6FI6UUVAMNSHHTO4RCIK7FZ2TQPZUK6T2BPTHDJIYFUDSO weight 1
+  after:  signer GBYADTLISLRHS55VORI5RTY2WDIFSGJCHQRP3MN7OOIXRBC3NWFZCTTE weight 1
+  after:  signer GBCN2IBTPTY2UYX7IGGBCDNNYM5EVWP5RWP5EHXEBSEUFYXY6IA3YK3L weight 1
+  needs 1.5000000 XLM more reserve, plus the fee
+…
+dry run: nothing was sent; add --send to apply
+
+governance: sent 5b3850ed5ed6485351b44b54fc3ee485c3ad0a0d44c59c4a0e1d7e71bc97ad2b
+guardian: creating GBQ3ZLZEQH3Z5ZRSKTIYY2VLPDB7XW6FDBVCIE7D5P6PZJQSA2XESVNM
+guardian: sent 7dc11987fb97695dfb2570619e2bba000816b8550e73d73ee40b7622b873a558
+guardian: wrote GBQ3ZLZEQH3Z5ZRSKTIYY2VLPDB7XW6FDBVCIE7D5P6PZJQSA2XESVNM to roles.json
+treasury: sent 633bf846498766a6e989fbc9a64498c259485e0c3290c83069b382552424d4d5
+attester: sent b78501988c7e4512b3b3c6cb82d90b8c2fec5b6470dcd955353fecaf2cc2533e
+compliance: sent a3fc1915aa64a337c0bc43458df3a756b23222f8d06093d891e7ef93dba278cd
+compliance-backup: creating GBEZDBZZVSI7Q7Y7JM5DZ2RHO3EIJDERKTSQ7FG7BT2DSVXRUEMP2DFH
+compliance-backup: sent eb64d9c9adb0fc4ad7ba80e2ccb4f5ce080d268649c25085c348a77250a66801
+compliance-backup: wrote GBEZDBZZVSI7Q7Y7JM5DZ2RHO3EIJDERKTSQ7FG7BT2DSVXRUEMP2DFH to roles.json
+verify passes for the accounts changed
+
+verify passes
+exit=0
+
+governance: nothing to send
+…
+compliance-backup: nothing to send
+dry run: nothing was sent; add --send to apply
+```
+
+| Authority | Account | Before | Thresholds (low/medium/high) | Transaction |
+| --- | --- | --- | --- | --- |
+| governance | [`GABXNN...`](https://stellar.expert/explorer/testnet/account/GABXNNDL2B4CLJBVTUOF6YD24QW4WRB4ACJRTFFSNR6KQIJNTPFB4DOQ) | existing | 2/2/2 | [`5b3850ed…ad2b`](https://stellar.expert/explorer/testnet/tx/5b3850ed5ed6485351b44b54fc3ee485c3ad0a0d44c59c4a0e1d7e71bc97ad2b) |
+| guardian | [`GBQ3ZL...`](https://stellar.expert/explorer/testnet/account/GBQ3ZLZEQH3Z5ZRSKTIYY2VLPDB7XW6FDBVCIE7D5P6PZJQSA2XESVNM) | created | 1/1/2 | [`7dc11987…a558`](https://stellar.expert/explorer/testnet/tx/7dc11987fb97695dfb2570619e2bba000816b8550e73d73ee40b7622b873a558) |
+| treasury | [`GCM7UW...`](https://stellar.expert/explorer/testnet/account/GCM7UWTCE6LEPBKSV5CTC6UU4MIDVQSRQHBPJHRRXT7N7BWC4MZWO4TK) | existing | 2/2/2 | [`633bf846…d4d5`](https://stellar.expert/explorer/testnet/tx/633bf846498766a6e989fbc9a64498c259485e0c3290c83069b382552424d4d5) |
+| attester | [`GDVNIF...`](https://stellar.expert/explorer/testnet/account/GDVNIFJEJDHT7RKHKFDWZALCH7JPPVRM5DRZ3LVYAEM6JEXJ4JAPNFZZ) | existing | 2/2/2 | [`b7850198…533e`](https://stellar.expert/explorer/testnet/tx/b78501988c7e4512b3b3c6cb82d90b8c2fec5b6470dcd955353fecaf2cc2533e) |
+| compliance | [`GA22YX...`](https://stellar.expert/explorer/testnet/account/GA22YXLLHWFVJYILG4J2VOJCEN2XKPQBT5TIGMDXYE4AQ7JEGNZOH2GF) | existing | 2/2/2 | [`a3fc1915…78cd`](https://stellar.expert/explorer/testnet/tx/a3fc1915aa64a337c0bc43458df3a756b23222f8d06093d891e7ef93dba278cd) |
+| compliance-backup | [`GBEZDB...`](https://stellar.expert/explorer/testnet/account/GBEZDBZZVSI7Q7Y7JM5DZ2RHO3EIJDERKTSQ7FG7BT2DSVXRUEMP2DFH) | created | 2/2/2 | [`eb64d9c9…6801`](https://stellar.expert/explorer/testnet/tx/eb64d9c9adb0fc4ad7ba80e2ccb4f5ce080d268649c25085c348a77250a66801) |
+
+The guardian transaction
+[`7dc11987…a558`](https://stellar.expert/explorer/testnet/tx/7dc11987fb97695dfb2570619e2bba000816b8550e73d73ee40b7622b873a558)
+is one transaction signed by the funder
+[`GB53SR...`](https://stellar.expert/explorer/testnet/account/GB53SRXAKKYVCONXRJ7YQR3UEI57W7BIRQHZ4LFGFHYGT6GJL5SVEXOO):
+`createAccount` with 3.5 XLM plus four `setOptions`, leaving master weight 0
+and thresholds 1/1/2 (checked on Horizon). That a 2-of-3 account passes
+`require_auth` with two signatures and fails with one is shown by
+`HARNESS_NETWORK=testnet npm run test:multisig -w scripts/harness`
+([`multisig-auth.test.ts`](./scripts/harness/multisig-auth.test.ts)).
 
 ## Redemption queue
 
