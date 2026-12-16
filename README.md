@@ -367,6 +367,13 @@ decimals, resolution `3600`, timestamp `1796832171`):
 | Attest initial NAV | `nav_oracle` | [`b39d52cc…b7ba`](https://stellar.expert/explorer/public/tx/b39d52cc245378ad611bf3755b8ade4d8ddd85653272dd09c54c35a96d01b7ba) |
 | Call `record_price` against the feed | `sep40_consumer` | [`bc0f07bc…617e`](https://stellar.expert/explorer/public/tx/bc0f07bcdb5f1d3dbe1991c288b7de8bd6813e773989ac8fbbbc8344a33a617e) |
 
+A contract deployed outside the Strata team also read the mainnet feed. On
+2026-12-14 Roberson C. Dresch of The Aha Company deployed his own
+`defindex-oracle-reader`
+(`CBIQY2JZ336276M5UARLTWROC2UGIVAMCZW23KRLY2HMN7W2GDEUSTR2`) from his own
+account and read a share price of 1.05. Addresses and transactions are in
+[External mainnet consumer](./docs/evidence/external-mainnet-consumer/README.md).
+
 ## Vault figures
 
 The [live dApp](https://strata-vault-kit-app.vercel.app) shows Withdrawable and
@@ -539,7 +546,9 @@ signed by the account that holds each authority (2026-11-30, 2026-12-01, and
 account and legal transfer balance were reverted). Every authority account has
 a single signer (weight 1) and the default thresholds, so each single-authority
 call carries one signature while `legal_transfer` is co-signed by Compliance
-and Governance. Multisig is left to deployers.
+and Governance. `npm run multisig` turns each authority into a native Stellar
+multisig account; see
+[Multisig setup verification](#multisig-setup-verification).
 
 | Authority | Account | Signers | Threshold |
 | --- | --- | --- | --- |
