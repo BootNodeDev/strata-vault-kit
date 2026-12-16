@@ -32,9 +32,16 @@ export const EXTEND_ARGUMENTS: KnownArguments = {
 	options: ["--config", "--env", "--days"],
 }
 
-export const MULTISIG_ARGUMENTS: KnownArguments = {
+export const MULTISIG_VERIFY_ARGUMENTS: KnownArguments = {
 	usage:
-		"npm run multisig -w scripts/harness -- verify|apply [--network <testnet|mainnet>] [--config <mainnet.json>] [--file <multisig.json>] [--send]",
+		"npm run multisig -w scripts/harness -- verify [--network <local|testnet|mainnet>] [--config <mainnet.json>]",
+	flags: [],
+	options: ["--network", "--config"],
+}
+
+export const MULTISIG_APPLY_ARGUMENTS: KnownArguments = {
+	usage:
+		"npm run multisig -w scripts/harness -- apply [--network <local|testnet|mainnet>] [--config <mainnet.json>] [--file <multisig.json>] [--send]",
 	flags: ["--send"],
 	options: ["--network", "--config", "--file"],
 }

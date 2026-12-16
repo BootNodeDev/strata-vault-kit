@@ -12,6 +12,7 @@ import {
 	applyMultisig,
 	parseMultisigFile,
 	policyProblems,
+	rolesFileFor,
 	sharedAddressProblems,
 	verifyAuthorities,
 	type AccountPolicy,
@@ -69,9 +70,11 @@ describe("policyProblems", () => {
 
 	it("refuses a medium threshold the signers cannot reach", () => {
 		const problems = problemsOf("treasury", { low: 4, medium: 4, high: 2 })
-		expect(problems).toEqual([
-			expect.stringContaining("medium threshold 4 cannot be reached"),
-		])
+		expect(problems).toEqual(
+			expect.arrayContaining([
+				expect.stringContaining("medium threshold 4 cannot be reached"),
+			]),
+		)
 	})
 
 	it("refuses a low threshold that differs from medium", () => {
@@ -84,7 +87,39 @@ describe("policyProblems", () => {
 		expect(problemsOf("governance", { high: 1 })).toEqual([
 			expect.stringContaining("governance needs medium = high, found 2 and 1"),
 		])
-		expect(problemsOf("treasury", { high: 1 })).toEqual([])
+	})
+
+	it("needs high at least medium for every authority", () => {
+		for (const authority of ["treasury", "attester", "compliance"] as const)
+			expect(problemsOf(authority, { high: 1 })).toEqual([
+				expect.stringContaining("the high threshold 1 is below the medium"),
+			])
+	})
+
+	it("refuses a high threshold of 0", () => {
+		expect(problemsOf("treasury", { low: 1, medium: 1, high: 0 })).toEqual(
+			expect.arrayContaining([
+				expect.stringContaining("the high threshold 0 is below the medium"),
+			]),
+		)
+	})
+
+	it("counts the signers alone, never the master key, for lockout", () => {
+		const two = twoOfThree().signers.slice(0, 2)
+		const problems = problemsOf("governance", { signers: two, masterWeight: 1 })
+		expect(problems).toEqual(
+			expect.arrayContaining([
+				expect.stringContaining("the master key has weight 1"),
+				expect.stringContaining("losing the heaviest key"),
+			]),
+		)
+	})
+
+	it("says an account with no signers and no master weight is locked out", () => {
+		const locked = { masterWeight: 0, low: 0, medium: 0, high: 0, signers: [] }
+		expect(policyProblems("treasury", locked, [])).toEqual([
+			"treasury: locked out: no signer and the master key has weight 0",
+		])
 	})
 
 	it("needs a guardian that one key can act as, with a majority at high", () => {
@@ -101,6 +136,17 @@ describe("policyProblems", () => {
 	it("needs medium to be a majority outside the guardian", () => {
 		expect(problemsOf("attester", { low: 1, medium: 1 })).toEqual([
 			expect.stringContaining("not a majority"),
+		])
+	})
+
+	it("holds compliance-backup to the compliance policy", () => {
+		expect(problemsOf("compliance-backup", {})).toEqual([])
+		expect(problemsOf("compliance-backup", { high: 1 })).toEqual([
+			expect.stringContaining("the high threshold 1 is below the medium"),
+		])
+		const single = { masterWeight: 1, low: 0, medium: 0, high: 0, signers: [] }
+		expect(policyProblems("compliance-backup", single, [])).toEqual([
+			"compliance-backup: not a multisig: only the master key signs",
 		])
 	})
 
@@ -126,6 +172,39 @@ describe("policyProblems", () => {
 	})
 })
 
+describe("rolesFileFor", () => {
+	const mainnetFile = "/repo/scripts/harness/mainnet.json"
+
+	it("defaults to the mainnet file on mainnet", () => {
+		expect(rolesFileFor("mainnet", undefined, mainnetFile)).toBe(mainnetFile)
+	})
+
+	it.each(["local", "testnet"] as const)(
+		"needs a file of its own on %s",
+		(name) => {
+			expect(() => rolesFileFor(name, undefined, mainnetFile)).toThrow(
+				`on ${name}, name a roles file of its own with --config: mainnet.json holds the mainnet addresses`,
+			)
+		},
+	)
+
+	it("refuses the mainnet file off mainnet, however it is spelt", () => {
+		for (const given of [
+			mainnetFile,
+			"/repo/scripts/../scripts/harness/mainnet.json",
+		])
+			expect(() => rolesFileFor("testnet", given, mainnetFile)).toThrow(
+				"mainnet.json holds the mainnet addresses",
+			)
+	})
+
+	it("takes another file off mainnet", () => {
+		expect(rolesFileFor("testnet", "/tmp/drill.json", mainnetFile)).toBe(
+			"/tmp/drill.json",
+		)
+	})
+})
+
 describe("sharedAddressProblems", () => {
 	const shared = keyOf()
 
@@ -136,6 +215,15 @@ describe("sharedAddressProblems", () => {
 		expect(
 			sharedAddressProblems({ guardian: shared, compliance: shared }),
 		).toEqual([expect.stringContaining("guardian and compliance share")])
+	})
+
+	it("ignores addresses that are empty or not accounts", () => {
+		expect(
+			sharedAddressProblems({ guardian: "", treasury: "", attester: "x" }),
+		).toEqual([])
+		expect(
+			sharedAddressProblems({ guardian: "x", treasury: "x", compliance: "" }),
+		).toEqual([])
 	})
 
 	it("lets authorities with one policy share an account", () => {
@@ -164,6 +252,40 @@ describe("parseMultisigFile", () => {
 			"governance",
 			"treasury",
 		])
+	})
+
+	it.each([
+		["null", null],
+		["a number", 3],
+		["a list", []],
+		["a string", "x"],
+	])("names an authority entry that is %s instead of throwing", (_, value) => {
+		expect(() =>
+			parseMultisigFile(JSON.stringify({ governance: value })),
+		).toThrow("governance is not an object")
+	})
+
+	it("refuses two authorities on one existing account", () => {
+		const text = JSON.stringify({
+			treasury: entry,
+			attester: entry,
+		})
+		expect(() => parseMultisigFile(text)).toThrow(
+			`treasury and attester name the same account ${entry.account}`,
+		)
+	})
+
+	it("accepts compliance-backup in the file", () => {
+		const text = JSON.stringify({ "compliance-backup": entry })
+		expect(Object.keys(parseMultisigFile(text))).toEqual(["compliance-backup"])
+	})
+
+	it("lets two authorities create their own accounts", () => {
+		const text = JSON.stringify({
+			treasury: { ...entry, account: "create" },
+			attester: { ...entry, account: "create" },
+		})
+		expect(Object.keys(parseMultisigFile(text))).toHaveLength(2)
 	})
 
 	it.each([
@@ -496,6 +618,110 @@ describe("applyMultisig on an existing account", () => {
 		)
 	})
 
+	it("fails when the setup account read errors instead of passing the guard", async () => {
+		const setup = keyOf()
+		const { server } = fakeChain({ [governance]: {} })
+		const read = server.getLedgerEntries.bind(server)
+		server.getLedgerEntries = (...keys) => {
+			const [key] = keys
+			const address = StrKey.encodeEd25519PublicKey(
+				key?.account().accountId().ed25519() ?? Buffer.alloc(32),
+			)
+			return address === setup
+				? Promise.reject(new Error("503 from the RPC"))
+				: read(...keys)
+		}
+		const { run } = runOf({
+			server,
+			config: config(governance),
+			file: fileFor(governance),
+			setupKeys: [setup],
+		})
+
+		await expect(applyMultisig(run)).rejects.toThrow("503 from the RPC")
+	})
+
+	it("counts only new signers in the reserve it asks for", async () => {
+		const file = fileFor(governance)
+		const entry = file.governance
+		const [first, ...rest] = entry?.signers ?? []
+		if (entry === undefined || first === undefined) throw new Error("no entry")
+		entry.signers = [first, ...rest].map((signer) => ({ ...signer, weight: 2 }))
+		entry.thresholds = { low: 4, medium: 4, high: 4 }
+		const { server } = fakeChain({
+			[governance]: { signers: [{ address: first.address, weight: 1 }] },
+		})
+		const { run, log } = runOf({ server, config: config(governance), file })
+
+		await applyMultisig(run)
+
+		expect(log.join("\n")).toContain("1.0000000 XLM more reserve")
+	})
+
+	it("asks for compliance-backup's secret under a name with underscores", async () => {
+		const backup = Keypair.random()
+		const { server, sent } = fakeChain({ [backup.publicKey()]: {} })
+		const settings = config(governance)
+		settings.roles["compliance-backup"] = backup.publicKey()
+		const file: MultisigFile = {
+			"compliance-backup": {
+				...fileFor(backup.publicKey()).governance!,
+				account: backup.publicKey(),
+			},
+		}
+		const { run } = runOf({ server, config: settings, file, send: true })
+
+		await expect(applyMultisig(run)).rejects.toThrow(
+			"set MULTISIG_SECRET_COMPLIANCE_BACKUP",
+		)
+		expect(sent).toEqual([])
+	})
+
+	it("names the variable of a malformed secret before sending", async () => {
+		const { server, sent } = fakeChain({ [governance]: {} })
+		const { run } = runOf({
+			server,
+			config: config(governance),
+			file: fileFor(governance),
+			send: true,
+			env: { MULTISIG_SECRET_GOVERNANCE: "not a secret" },
+		})
+
+		await expect(applyMultisig(run)).rejects.toThrow(
+			"MULTISIG_SECRET_GOVERNANCE is not a valid Stellar secret key",
+		)
+		expect(sent).toEqual([])
+	})
+
+	it("skips the mainnet confirmation when nothing will be sent", async () => {
+		const file = fileFor(governance)
+		const entry = file.governance
+		const { server, sent } = fakeChain({
+			[governance]: {
+				masterWeight: 0,
+				low: 2,
+				medium: 2,
+				high: 2,
+				signers: entry?.signers ?? [],
+			},
+		})
+		const { run, log } = runOf({
+			net: networkNamed("mainnet"),
+			server,
+			config: config(governance),
+			file,
+			send: true,
+			confirm: () => {
+				throw new Error("confirm first")
+			},
+		})
+
+		await applyMultisig(run)
+
+		expect(sent).toEqual([])
+		expect(log.join("\n")).toContain("nothing to change")
+	})
+
 	it("refuses an account that the configuration does not name", async () => {
 		const other = keyOf()
 		const { server } = fakeChain({ [governance]: {}, [other]: {} })
@@ -657,6 +883,22 @@ describe("applyMultisig with create", () => {
 		})
 	})
 
+	it("names the variable of a malformed funder secret", async () => {
+		const { server, sent } = fakeChain()
+		const { run } = runOf({
+			server,
+			config: config(keyOf()),
+			file: fileFor("create"),
+			send: true,
+			env: { MULTISIG_FUNDER_SECRET: "nope" },
+		})
+
+		await expect(applyMultisig(run)).rejects.toThrow(
+			"MULTISIG_FUNDER_SECRET is not a valid Stellar secret key",
+		)
+		expect(sent).toEqual([])
+	})
+
 	it("refuses to create when the configuration already names a live account", async () => {
 		const named = keyOf()
 		const { server, sent } = fakeChain({
@@ -704,6 +946,7 @@ describe("verifyAuthorities", () => {
 			[settings.roles.guardian]: { ...good, low: 1, medium: 1, high: 2 },
 			[settings.roles.attester]: good,
 			[settings.roles.compliance]: good,
+			[settings.roles["compliance-backup"]]: good,
 		})
 
 		const { problems } = await verifyAuthorities(
@@ -719,6 +962,30 @@ describe("verifyAuthorities", () => {
 		expect(sent).toEqual([])
 	})
 
+	it("fails a single-key compliance-backup and passes one with the compliance policy", async () => {
+		const governance = keyOf()
+		const settings = config(governance)
+		const backup = settings.roles["compliance-backup"]
+		const good = twoOfThree()
+		const single = { masterWeight: 1, low: 0, medium: 0, high: 0, signers: [] }
+		const run = async (policy: Partial<AccountPolicy>) => {
+			const { server } = fakeChain({ [backup]: policy })
+			const { problems } = await verifyAuthorities(
+				networkNamed("testnet"),
+				server,
+				settings,
+				[],
+				["compliance-backup"],
+			)
+			return problems
+		}
+
+		expect(await run(single)).toEqual([
+			"compliance-backup: not a multisig: only the master key signs",
+		])
+		expect(await run(good)).toEqual([])
+	})
+
 	it("fails an authority that has no account", async () => {
 		const governance = keyOf()
 		const { server } = fakeChain()
@@ -731,5 +998,21 @@ describe("verifyAuthorities", () => {
 		)
 
 		expect(problems[0]).toContain(`governance: ${governance} is not an account`)
+	})
+
+	it("does not leave a double space when an address is empty", async () => {
+		const { server } = fakeChain()
+
+		const { problems } = await verifyAuthorities(
+			networkNamed("testnet"),
+			server,
+			{ ...config(keyOf()), roles: { ...config(keyOf()).roles, guardian: "" } },
+			[],
+			["guardian"],
+		)
+
+		expect(problems).toEqual([
+			"guardian: is not an account that exists on testnet",
+		])
 	})
 })

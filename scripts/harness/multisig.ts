@@ -1,22 +1,23 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { rpc } from "@stellar/stellar-sdk"
 
-import { MULTISIG_ARGUMENTS, refuseUnknownArguments } from "./lib/arguments.js"
 import {
-	deploymentFile,
-	loadDeployment,
-	PACKAGE_ROOT,
-	REPO_ROOT,
-} from "./lib/deployment.js"
+	MULTISIG_APPLY_ARGUMENTS,
+	MULTISIG_VERIFY_ARGUMENTS,
+	refuseUnknownArguments,
+} from "./lib/arguments.js"
+import { PACKAGE_ROOT, REPO_ROOT } from "./lib/deployment.js"
 import {
 	confirmMainnet,
 	MAINNET_CONFIG_FILE,
 	readMainnetConfig,
 } from "./lib/mainnet.js"
+import { deployStarted, setupKeysOf } from "./lib/multisig-setup.js"
 import {
 	applyMultisig,
+	rolesFileFor,
 	parseMultisigFile,
 	verifyAuthorities,
 	type Authority,
@@ -34,14 +35,6 @@ function optionValue(
 	return at === -1 ? undefined : args[at + 1]
 }
 
-function setupKeysOf(name: Parameters<typeof deploymentFile>[0]): string[] {
-	if (!existsSync(deploymentFile(name))) return []
-	const { accounts } = loadDeployment(name)
-	return [accounts.deployer?.public, accounts.governance?.public].filter(
-		(key): key is string => key !== undefined,
-	)
-}
-
 function saveAddress(
 	file: string,
 	authority: Authority,
@@ -54,19 +47,29 @@ function saveAddress(
 	if (authority === "governance") raw.owner = address
 	else raw.roles = { ...raw.roles, [authority]: address }
 	writeFileSync(file, `${JSON.stringify(raw, null, "\t")}\n`)
+	console.log(`${authority}: wrote ${address} to ${file}`)
 }
 
 async function main(): Promise<void> {
 	const [command, ...args] = process.argv.slice(2)
 	if (command !== "verify" && command !== "apply")
 		throw new Error(
-			`name verify or apply first. Use ${MULTISIG_ARGUMENTS.usage}`,
+			`name verify or apply first. Use ${MULTISIG_APPLY_ARGUMENTS.usage}`,
 		)
-	refuseUnknownArguments(args, MULTISIG_ARGUMENTS)
+	refuseUnknownArguments(
+		args,
+		command === "verify" ? MULTISIG_VERIFY_ARGUMENTS : MULTISIG_APPLY_ARGUMENTS,
+	)
 	const net = network()
-	const server = new rpc.Server(net.rpcUrl)
+	const server = new rpc.Server(net.rpcUrl, {
+		allowHttp: net.name === "local",
+	})
 	await assertRpcServes(server, net)
-	const configFile = optionValue(args, "--config") ?? MAINNET_CONFIG_FILE
+	const configFile = rolesFileFor(
+		net.name,
+		optionValue(args, "--config"),
+		MAINNET_CONFIG_FILE,
+	)
 	const config = readMainnetConfig(configFile)
 	const setupKeys = setupKeysOf(net.name)
 	if (command === "verify") {
@@ -91,7 +94,7 @@ async function main(): Promise<void> {
 		config,
 		file,
 		setupKeys,
-		deployed: existsSync(deploymentFile(net.name)),
+		deployed: deployStarted(net.name),
 		send: args.includes("--send"),
 		env: process.env,
 		confirm: () =>

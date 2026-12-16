@@ -5,6 +5,8 @@ import {
 	DEPLOY_ARGUMENTS,
 	EXTEND_ARGUMENTS,
 	HANDOVER_ARGUMENTS,
+	MULTISIG_APPLY_ARGUMENTS,
+	MULTISIG_VERIFY_ARGUMENTS,
 	refuseUnknownArguments,
 } from "./arguments.js"
 
@@ -48,6 +50,27 @@ describe("refuseUnknownArguments", () => {
 			refuseUnknownArguments(
 				["--config", "r.json", "--env", "production", "--days", "90"],
 				EXTEND_ARGUMENTS,
+			),
+		).not.toThrow()
+	})
+
+	it("keeps verify and apply to their own arguments", () => {
+		expect(() =>
+			refuseUnknownArguments(
+				["--network", "testnet", "--config", "c.json"],
+				MULTISIG_VERIFY_ARGUMENTS,
+			),
+		).not.toThrow()
+		expect(() =>
+			refuseUnknownArguments(["--send"], MULTISIG_VERIFY_ARGUMENTS),
+		).toThrow('unknown argument "--send"')
+		expect(() =>
+			refuseUnknownArguments(["--file", "m.json"], MULTISIG_VERIFY_ARGUMENTS),
+		).toThrow('unknown argument "--file"')
+		expect(() =>
+			refuseUnknownArguments(
+				["--network", "testnet", "--config", "c", "--file", "m", "--send"],
+				MULTISIG_APPLY_ARGUMENTS,
 			),
 		).not.toThrow()
 	})

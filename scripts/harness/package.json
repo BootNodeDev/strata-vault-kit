@@ -23,7 +23,7 @@
     "test:queue": "vitest run redemption-queue.test.ts",
     "test:sep40": "vitest run sep40-consumer.test.ts",
     "test:handover": "vitest run owner-handover.test.ts",
-    "test:multisig": "vitest run multisig.test.ts",
+    "test:multisig": "vitest run multisig-auth.test.ts",
     "seed": "tsx seed.ts"
   },
   "dependencies": {

@@ -1,3 +1,5 @@
+import { resolve } from "node:path"
+
 import {
 	BASE_FEE,
 	Keypair,
@@ -8,7 +10,7 @@ import {
 	type xdr,
 } from "@stellar/stellar-sdk"
 
-import { exists, fund, submit } from "./accounts.js"
+import { fund, submit } from "./accounts.js"
 import { classicAmount } from "./balances.js"
 import { accountEntry, type MainnetConfig } from "./mainnet.js"
 import { type Network } from "./network.js"
@@ -19,6 +21,7 @@ export const AUTHORITIES = [
 	"treasury",
 	"attester",
 	"compliance",
+	"compliance-backup",
 ] as const
 export type Authority = (typeof AUTHORITIES)[number]
 
@@ -60,6 +63,19 @@ const classOf = (authority: Authority): PolicyClass =>
 const sum = (weights: readonly number[]): number =>
 	weights.reduce((total, weight) => total + weight, 0)
 
+export function rolesFileFor(
+	network: Network["name"],
+	given: string | undefined,
+	mainnetFile: string,
+): string {
+	if (network === "mainnet") return given ?? mainnetFile
+	if (given === undefined || resolve(given) === resolve(mainnetFile))
+		throw new Error(
+			`on ${network}, name a roles file of its own with --config: mainnet.json holds the mainnet addresses`,
+		)
+	return given
+}
+
 export function addressOf(config: MainnetConfig, authority: Authority): string {
 	return authority === "governance" ? config.owner : config.roles[authority]
 }
@@ -71,21 +87,23 @@ export function policyProblems(
 ): string[] {
 	const { masterWeight, low, medium, high, signers } = policy
 	if (signers.length === 0)
-		return [`${authority}: not a multisig: only the master key signs`]
+		return [
+			masterWeight === 0
+				? `${authority}: locked out: no signer and the master key has weight 0`
+				: `${authority}: not a multisig: only the master key signs`,
+		]
 	const problems: string[] = []
 	const weights = signers.map((signer) => signer.weight)
-	if (masterWeight > 0) weights.push(masterWeight)
-	const total = sum(weights)
-	const signerTotal = sum(signers.map((signer) => signer.weight))
+	const signerTotal = sum(weights)
 	if (masterWeight > 0)
 		problems.push(`the master key has weight ${masterWeight}: set it to 0`)
-	if (total - Math.max(0, ...weights) < high)
+	if (signerTotal - Math.max(0, ...weights) < high)
 		problems.push(
 			`losing the heaviest key leaves less weight than the high threshold ${high}`,
 		)
-	if (medium < 1 || medium > total)
+	if (medium < 1 || medium > signerTotal)
 		problems.push(
-			`the medium threshold ${medium} cannot be reached: the signers weigh ${total}`,
+			`the medium threshold ${medium} cannot be reached: the signers weigh ${signerTotal}`,
 		)
 	if (low !== medium)
 		problems.push(
@@ -105,6 +123,10 @@ export function policyProblems(
 		if (kind === "governance" && medium !== high)
 			problems.push(
 				`governance needs medium = high, found ${medium} and ${high}`,
+			)
+		else if (high < medium)
+			problems.push(
+				`the high threshold ${high} is below the medium threshold ${medium}: high must be at least medium, or fewer keys than medium can rewrite the signers`,
 			)
 		if (medium * 2 <= signerTotal)
 			problems.push(
@@ -131,6 +153,7 @@ export function sharedAddressProblems(
 			const address = addresses[first]
 			if (
 				address !== undefined &&
+				StrKey.isValidEd25519PublicKey(address) &&
 				address === addresses[second] &&
 				classOf(first) !== classOf(second)
 			)
@@ -204,13 +227,13 @@ export async function verifyAuthorities(
 	for (const authority of authorities) {
 		const address = addressOf(config, authority)
 		addresses[authority] = address
-		lines.push(`${authority} ${address}`)
+		lines.push(`${authority} ${address}`.trimEnd())
 		const policy = StrKey.isValidEd25519PublicKey(address)
 			? await readPolicy(server, address)
 			: undefined
 		if (policy === undefined) {
 			problems.push(
-				`${authority}: ${address} is not an account that exists on ${net.name}`,
+				`${authority}:${address === "" ? "" : ` ${address}`} is not an account that exists on ${net.name}`,
 			)
 			continue
 		}
@@ -250,8 +273,12 @@ function signersProblems(authority: string, raw: unknown, account: string) {
 	return problems
 }
 
-function entryProblems(authority: string, raw: Partial<AuthorityEntry>) {
-	const { account, signers, thresholds } = raw
+function entryProblems(authority: string, raw: unknown) {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+		return [
+			`${authority} is not an object with account, signers and thresholds`,
+		]
+	const { account, signers, thresholds } = raw as Partial<AuthorityEntry>
 	const accountText = typeof account === "string" ? account : ""
 	const problems: string[] = []
 	if (accountText !== "create" && !StrKey.isValidEd25519PublicKey(accountText))
@@ -266,6 +293,24 @@ function entryProblems(authority: string, raw: Partial<AuthorityEntry>) {
 	return problems
 }
 
+function duplicateAccountProblems(file: MultisigFile): string[] {
+	const problems: string[] = []
+	const named = AUTHORITIES.flatMap((authority) => {
+		const account = file[authority]?.account
+		return typeof account === "string" &&
+			StrKey.isValidEd25519PublicKey(account)
+			? [{ authority, account }]
+			: []
+	})
+	for (const [at, first] of named.entries())
+		for (const second of named.slice(at + 1))
+			if (first.account === second.account)
+				problems.push(
+					`${first.authority} and ${second.authority} name the same account ${first.account}: give each its own, or the second send fails once the first removes the master key`,
+				)
+	return problems
+}
+
 export function parseMultisigFile(text: string): MultisigFile {
 	let raw: unknown
 	try {
@@ -276,7 +321,7 @@ export function parseMultisigFile(text: string): MultisigFile {
 	}
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw))
 		throw new Error("the multisig file is not an object of authorities")
-	const entries = Object.entries(raw as Record<string, Partial<AuthorityEntry>>)
+	const entries = Object.entries(raw as Record<string, unknown>)
 	const problems: string[] = []
 	for (const [name, entry] of entries) {
 		if (!AUTHORITIES.includes(name as Authority))
@@ -287,6 +332,7 @@ export function parseMultisigFile(text: string): MultisigFile {
 	}
 	if (entries.length === 0)
 		problems.push("the multisig file names no authority")
+	problems.push(...duplicateAccountProblems(raw as MultisigFile))
 	if (problems.length > 0)
 		throw new Error(
 			`the multisig file is not usable:\n  ${problems.join("\n  ")}`,
@@ -378,7 +424,8 @@ async function gatherPlans(
 	const plans: Plan[] = []
 	const problems: string[] = []
 	const setupOpen = async () => {
-		for (const key of setupKeys) if (await exists(server, key)) return true
+		for (const key of setupKeys)
+			if ((await accountEntry(server, key)) !== undefined) return true
 		return false
 	}
 	for (const authority of AUTHORITIES) {
@@ -450,9 +497,8 @@ function startingBalanceOf(plan: Plan): bigint {
 	)
 }
 
-function addedSigners(plan: Plan): number {
-	return plan.changes.filter((change) => change.signer !== undefined).length
-}
+const addedSigners = (plan: Plan): number =>
+	plan.after.signers.length - (plan.before?.signers.length ?? 0)
 
 const usesFaucet = (run: ApplyRun): boolean =>
 	run.net.name !== "mainnet" && !run.env["MULTISIG_FUNDER_SECRET"]
@@ -477,12 +523,18 @@ function show(run: ApplyRun, plan: Plan): void {
 }
 
 const secretName = (authority: Authority): string =>
-	`MULTISIG_SECRET_${authority.toUpperCase()}`
+	`MULTISIG_SECRET_${authority.toUpperCase().replaceAll("-", "_")}`
 
 const masterSigns = (plan: Plan): boolean =>
 	plan.before !== undefined &&
 	plan.before.masterWeight > 0 &&
 	plan.before.masterWeight >= plan.before.high
+
+function keypairFrom(variable: string, secret: string): Keypair {
+	if (!StrKey.isValidEd25519SecretSeed(secret))
+		throw new Error(`${variable} is not a valid Stellar secret key`)
+	return Keypair.fromSecret(secret)
+}
 
 interface Keys {
 	funder: Keypair | undefined
@@ -498,7 +550,7 @@ function keysFor(run: ApplyRun, plans: readonly Plan[]): Keys {
 		if (plan.address === undefined) {
 			const secret = run.env["MULTISIG_FUNDER_SECRET"]
 			if (secret !== undefined && secret !== "")
-				funder = Keypair.fromSecret(secret)
+				funder = keypairFrom("MULTISIG_FUNDER_SECRET", secret)
 			else if (run.net.name === "mainnet")
 				missing.push("MULTISIG_FUNDER_SECRET")
 		} else if (masterSigns(plan)) {
@@ -506,7 +558,7 @@ function keysFor(run: ApplyRun, plans: readonly Plan[]): Keys {
 			if (secret === undefined || secret === "")
 				missing.push(secretName(plan.authority))
 			else {
-				const master = Keypair.fromSecret(secret)
+				const master = keypairFrom(secretName(plan.authority), secret)
 				if (master.publicKey() !== plan.address)
 					throw new Error(
 						`${secretName(plan.authority)} is the secret of ${master.publicKey()}, not of ${plan.authority}'s account ${plan.address}`,
@@ -620,7 +672,11 @@ export async function applyMultisig(run: ApplyRun): Promise<void> {
 		run.log("dry run: nothing was sent; add --send to apply")
 		return
 	}
-	if (run.net.name === "mainnet") run.confirm()
+	if (
+		run.net.name === "mainnet" &&
+		plans.some((plan) => plan.changes.length > 0)
+	)
+		run.confirm()
 	const keys = keysFor(run, plans)
 	const sent: Array<{ authority: Authority; address: string }> = []
 	for (const plan of plans) {

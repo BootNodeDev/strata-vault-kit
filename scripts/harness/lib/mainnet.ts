@@ -34,7 +34,7 @@ import {
 	type SetPlan,
 	type SetStart,
 } from "./deployment.js"
-import { verifyAuthorities, type Authority } from "./multisig.js"
+import { addressOf, verifyAuthorities, type Authority } from "./multisig.js"
 import { assertRpcServes, networkNamed, type Network } from "./network.js"
 
 export const MAINNET_CONFIG_FILE = join(PACKAGE_ROOT, "mainnet.json")
@@ -49,6 +49,7 @@ const GATED_AUTHORITIES: readonly Authority[] = [
 	"treasury",
 	"attester",
 	"compliance",
+	"compliance-backup",
 ]
 
 /** Public values only: the deposit asset and the owner's addresses. */
@@ -509,7 +510,9 @@ export async function startMainnet(
 		server,
 		config,
 		[deployer, keys.governance.publicKey()],
-		GATED_AUTHORITIES,
+		GATED_AUTHORITIES.filter((authority) =>
+			StrKey.isValidEd25519PublicKey(addressOf(config, authority)),
+		),
 	)
 	const read = [
 		...multisigProblems,

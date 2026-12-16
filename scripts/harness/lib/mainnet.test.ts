@@ -63,7 +63,13 @@ const multisigFor = (guardian: boolean): Multisig => ({
 	})),
 })
 
-const GATED = ["guardian", "treasury", "attester", "compliance"] as const
+const GATED = [
+	"guardian",
+	"treasury",
+	"attester",
+	"compliance",
+	"compliance-backup",
+] as const
 
 const configFor = (): MainnetConfig => {
 	const config: MainnetConfig = {
@@ -276,6 +282,27 @@ describe("startMainnet", () => {
 		expect(sent).toEqual([])
 	})
 
+	it.each([true, false])(
+		"throws, and does not pass the gate, when a gated authority's read errors (dry run %s)",
+		async (dryRun) => {
+			const keys = setupKeys()
+			const config = configFor()
+			const { server, sent } = fakeMainnet(fundedFor(keys, config))
+			const read = server.getLedgerEntries.bind(server)
+			server.getLedgerEntries = (ledgerKey: xdr.LedgerKey) =>
+				StrKey.encodeEd25519PublicKey(
+					ledgerKey.account().accountId().ed25519(),
+				) === config.roles.treasury
+					? Promise.reject(new Error("503 from the RPC"))
+					: read(ledgerKey)
+
+			const { started } = start(config, keys, server, dryRun)
+
+			await expect(started).rejects.toThrow("503 from the RPC")
+			expect(sent).toEqual([])
+		},
+	)
+
 	it("a dry run prints what the configuration still lacks", async () => {
 		const { server, sent } = fakeMainnet(new Map())
 		const config = {
@@ -289,6 +316,19 @@ describe("startMainnet", () => {
 		expect(await started).toBeUndefined()
 		expect(sent).toEqual([])
 		expect(log.join("\n")).toMatch(/depositAsset.*\n.*leftoverTo/)
+	})
+
+	it("a dry run names an unset authority once, not again from the multisig check", async () => {
+		const { server } = fakeMainnet(new Map())
+		const config = configFor()
+		config.roles.guardian = ""
+
+		const { started, log } = start(config, setupKeys(), server, true)
+
+		await started
+		const text = log.join("\n")
+		expect(text).toContain("roles.guardian is not an address")
+		expect(text).not.toMatch(/guardian:\s+is not an account that exists/)
 	})
 
 	it("a dry run lists an asset with no contract at its id among the problems", async () => {
@@ -840,6 +880,20 @@ describe("runMainnet", () => {
 			/the deploy did not start:[\s\S]*guardian/,
 		)
 		expect(steps).not.toContain("deploy after 0 sent")
+		expect(plans).toEqual([])
+		expect(sent).toEqual([])
+	})
+
+	it("refuses a single-key compliance-backup before anything is deployed", async () => {
+		const { ran, config, plans, sent } = run(false)
+		multisigs.set(config.roles["compliance-backup"], {
+			thresholds: [1, 0, 0, 0],
+			signers: [],
+		})
+
+		await expect(ran).rejects.toThrow(
+			/the deploy did not start:[\s\S]*compliance-backup: not a multisig/,
+		)
 		expect(plans).toEqual([])
 		expect(sent).toEqual([])
 	})
