@@ -23,6 +23,7 @@ import {
 	describeFixed,
 	describeIssuerFlags,
 	describeSettings,
+	DryRunNotReadyError,
 	issuerFlagsOf,
 	mergeLeftover,
 	readIssuerFlags,
@@ -256,7 +257,7 @@ describe("startMainnet", () => {
 
 		const { started, log } = start(config, keys, server, true)
 
-		expect(await started).toBeUndefined()
+		await expect(started).rejects.toBeInstanceOf(DryRunNotReadyError)
 		expect(sent).toEqual([])
 		const text = log.join("\n")
 		expect(text).toContain(keys.deployer.publicKey())
@@ -313,7 +314,7 @@ describe("startMainnet", () => {
 
 		const { started, log } = start(config, setupKeys(), server, true)
 
-		expect(await started).toBeUndefined()
+		await expect(started).rejects.toBeInstanceOf(DryRunNotReadyError)
 		expect(sent).toEqual([])
 		expect(log.join("\n")).toMatch(/depositAsset.*\n.*leftoverTo/)
 	})
@@ -325,7 +326,7 @@ describe("startMainnet", () => {
 
 		const { started, log } = start(config, setupKeys(), server, true)
 
-		await started
+		await expect(started).rejects.toBeInstanceOf(DryRunNotReadyError)
 		const text = log.join("\n")
 		expect(text).toContain("roles.guardian is not an address")
 		expect(text).not.toMatch(/guardian:\s+is not an account that exists/)
@@ -339,7 +340,7 @@ describe("startMainnet", () => {
 			Promise.resolve(undefined),
 		)
 
-		expect(await started).toBeUndefined()
+		await expect(started).rejects.toBeInstanceOf(DryRunNotReadyError)
 		expect(sent).toEqual([])
 		expect(log.join("\n")).toContain(`no contract at ${usdc}`)
 	})
@@ -601,7 +602,7 @@ describe("the deposit asset's issuer flags", () => {
 			fakeMainnet(fundedFor(keys, config), new Map()).server,
 			true,
 		)
-		await dry.started
+		await expect(dry.started).rejects.toBeInstanceOf(DryRunNotReadyError)
 		expect(dry.log.join("\n")).toMatch(
 			new RegExp(
 				`not ready:\\n  the deposit asset's issuer ${usdcIssuer} has no account`,
@@ -618,11 +619,51 @@ describe("what a dry run says before a real deploy", () => {
 
 		const { started, log } = start(config, keys, server, true)
 
-		await started
+		await expect(started).rejects.toBeInstanceOf(DryRunNotReadyError)
 		const text = log.join("\n")
 		expect(text).toContain(
 			`not ready:\n  the deployer ${keys.deployer.publicKey()} holds 100.0000000 XLM, and a mainnet deploy needs 330.0000000 XLM: pay it 230.0000000 XLM more`,
 		)
+		expect(text).not.toContain("the deploy would start now")
+		expect(sent).toEqual([])
+	})
+
+	it("prints the whole report before raising DryRunNotReadyError when several problems exist", async () => {
+		const keys = setupKeys()
+		const config = { ...configFor(), leftoverTo: "" }
+		multisigs.set(config.roles.guardian, {
+			thresholds: [1, 0, 0, 0],
+			signers: [],
+		})
+		const { server, sent } = fakeMainnet(
+			new Map([[keys.deployer.publicKey(), 100n * XLM]]),
+		)
+
+		const { started, log } = start(config, keys, server, true, () =>
+			Promise.resolve(undefined),
+		)
+
+		let caught: unknown
+		try {
+			await started
+		} catch (error) {
+			caught = error
+		}
+		expect(caught).toBeInstanceOf(DryRunNotReadyError)
+		const error = caught as DryRunNotReadyError
+		expect(error.problems).toEqual(
+			expect.arrayContaining([
+				expect.stringContaining("leftoverTo is not an account address"),
+				expect.stringContaining("guardian: not a multisig"),
+				expect.stringContaining(`no contract at ${usdc}`),
+				expect.stringContaining("pay it 230.0000000 XLM more"),
+			]),
+		)
+		const text = log.join("\n")
+		expect(text).toContain(`dry run of a deploy to ${net.name}`)
+		expect(text).toContain(`owner        ${config.owner}`)
+		expect(text).toContain("not ready:")
+		for (const problem of error.problems) expect(text).toContain(`  ${problem}`)
 		expect(text).not.toContain("the deploy would start now")
 		expect(sent).toEqual([])
 	})
@@ -634,7 +675,7 @@ describe("what a dry run says before a real deploy", () => {
 
 		const { started, log } = start(config, keys, server, true)
 
-		await started
+		expect(await started).toBeUndefined()
 		expect(log).toContain("ready: the deploy would start now")
 		expect(log.join("\n")).not.toContain("not ready")
 	})
@@ -815,7 +856,7 @@ describe("runMainnet", () => {
 			{ build: UNCOMPARED_BUILD },
 		)
 
-		await ran
+		await expect(ran).rejects.toBeInstanceOf(DryRunNotReadyError)
 		expect(log.join("\n")).toContain(
 			`not ready:\n  ${UNCOMPARED_BUILD.message}`,
 		)
@@ -918,7 +959,7 @@ describe("runMainnet", () => {
 			signers: [],
 		})
 
-		await ran
+		await expect(ran).rejects.toBeInstanceOf(DryRunNotReadyError)
 		const text = log.join("\n")
 		expect(text).toMatch(/not ready:[\s\S]*guardian: not a multisig/)
 		expect(text).not.toContain("the deploy would start now")

@@ -213,9 +213,11 @@ before deploying: no one can change any of these afterwards.
 2. `npm run deploy -- --network mainnet --dry-run` creates the two keys if
    they are missing. It prints their public keys, the configuration, the
    asset's code, issuer and contract ID, the balance the deployer needs, and
-   what is not ready yet. It sends nothing. The required balance, 330 XLM, is
-   set in `lib/network.ts`; estimate the deploy's cost again before a real
-   deploy, since fees and rent change.
+   what is not ready yet. It sends nothing. It exits 0 only when the report
+   ends `ready: the deploy would start now`, and exits non-zero after printing
+   the full report when anything is listed under `not ready:`. The required
+   balance, 330 XLM, is set in `lib/network.ts`; estimate the deploy's cost
+   again before a real deploy, since fees and rent change.
 3. Pay the deployer that balance, from any wallet.
 4. Build the Wasm in the container and compare it with CI's hashes for the
    commit, saved as in
@@ -439,9 +441,8 @@ gives the order and a testnet drill.
 
 The mainnet deploy runs `verify` on guardian, treasury, attester,
 compliance and compliance-backup before it deploys anything, and refuses unless
-all five pass; its
-dry run lists the failures as not ready. Governance is left out: it becomes a
-multisig after the hand-over.
+all five pass; its dry run lists the failures under `not ready:` and exits
+non-zero. Governance is left out: it becomes a multisig after the hand-over.
 
 ### Onboarding the demonstration wallets
 

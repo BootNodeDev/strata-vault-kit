@@ -632,12 +632,14 @@ How to read each line:
 | `the deployer's leftover XLM is merged into ...` | Where the deployer's XLM goes | It must not end `which has no account on mainnet` |
 | `oracle ...`, `vault ...` and the count line | Each setting, in seconds, basis points and 14-decimal prices, marked when it equals the test network's value. The count includes the name and symbol | Each is the value you decided (2.1) |
 | `owner ...` | The account that takes the contracts over | It is yours and it exists |
-| `ready: the deploy would start now`, or `not ready:` and a list | Whether a real deploy would start, counting the deployer's balance | Fix everything listed: [A.2](#a2-the-dry-runs-messages) |
+| `ready: the deploy would start now`, or `not ready:` and a list | Whether a real deploy would start, counting the deployer's balance. Exits 0 when ready, and non-zero after printing the whole report when not ready | Fix everything listed: [A.2](#a2-the-dry-runs-messages) |
 
-The dry run stops with an error, before it prints the configuration, when the
-Wasm is not built, when `deployed.mainnet.incomplete.json` exists, when the
-checkout has uncommitted changes, or when the network is not mainnet. Commit
-each fix, then run the dry run again.
+The dry run exits 0 only when it ends `ready: the deploy would start now`.
+When anything is listed under `not ready:`, it exits non-zero after printing
+the whole report. It stops with an error, before it prints the configuration,
+when the Wasm is not built, when `deployed.mainnet.incomplete.json` exists,
+when the checkout has uncommitted changes, or when the network is not mainnet.
+Commit each fix, then run the dry run again.
 
 #### Back up the setup key file now
 
@@ -669,7 +671,7 @@ stellar tx new create-account --source-account <your funding identity> \
 
 The 350 XLM is set in `lib/network.ts`. If your own estimate is higher (2.7),
 pay more: the deploy only checks that the deployer holds at least 350 XLM. Run
-the dry run again. It should end `ready: the deploy would start now`.
+the dry run again. It should end `ready: the deploy would start now` and exit 0.
 
 ### 4.3 The deploy
 
@@ -1642,8 +1644,9 @@ It stops with an error, and prints no configuration, when the Wasm is not
 built (`no wasm for ...`), when `deployed.mainnet.incomplete.json` exists
 (A.3), when the checkout has uncommitted changes, or when the network is not
 mainnet (`--dry-run` is for mainnet only). Everything else it lists under
-`not ready:`, and the deploy refuses to start on any of these. When an authority's address is
-empty or not a `G...` address, only the `roles.<name>` line appears:
+`not ready:` and exits non-zero after printing the whole report, and the
+deploy refuses to start on any of these. When an authority's address is empty
+or not a `G...` address, only the `roles.<name>` line appears:
 
 | Message | Fix |
 |---|---|
