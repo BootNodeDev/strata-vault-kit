@@ -24,20 +24,23 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      wasm: ${{ steps.filter.outputs.wasm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The test merge commit and its parents, to diff a pull request against its base.
           fetch-depth: 2
-      - name: Check whether anything besides docs changed
+      - name: Check which job groups the change affects
         id: filter
         run: |
           code=true
+          wasm=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             CHANGED=$(git diff --no-renames --name-only HEAD^1 HEAD)
             printf '%s\n' "$CHANGED"
             code=false
+            wasm=false
             while IFS= read -r path; do
               case "$path" in
                 "") ;;
@@ -46,9 +49,15 @@ jobs:
                 *.md) ;;
                 *) code=true ;;
               esac
+              case "$path" in
+                contracts/* | crates/* | examples/* | Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/* | scripts/ci/install-tools.sh | scripts/reproducible-build.mjs | scripts/reproducible-build/* | .github/workflows/build.yml)
+                  wasm=true
+                  ;;
+              esac
             done <<< "$CHANGED"
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+          echo "wasm=$wasm" | tee -a "$GITHUB_OUTPUT"
 
   # Runs for docs-only changes too: the js tests read the README.
   contracts:
@@ -65,6 +74,10 @@ jobs:
         run: scripts/ci/install-tools.sh stellar
       - name: Build the contracts
         run: stellar contract build
+      - name: Build the vault without the wind-down minimum
+        run:
+          CARGO_TARGET_DIR=target/short-wind-down stellar contract build
+          --package async-vault --features short_wind_down
       # A build path in the Wasm would tie its hash to the checkout location.
       - name: Print the Wasm hashes and check no build path is embedded
         run: |
@@ -76,6 +89,7 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
+          cache: npm
       - run: npm i -g npm@11.7.0
       - run: npm ci
       - name: Generate the TypeScript clients from the Wasm
@@ -87,21 +101,34 @@ jobs:
           path: app-lib/clients/
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-wasm
+          path: target/wasm32v1-none/release/*.wasm
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: short-wind-down-wasm
+          path: target/short-wind-down/wasm32v1-none/release/*.wasm
+          if-no-files-found: error
+          retention-days: 1
 
   # The container build anyone can run must give the Wasm CI builds.
   wasm-hashes:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
+    needs: [changes, contracts]
+    if: needs.changes.outputs.wasm == 'true'
     # The release scripts/reproducible-build/Dockerfile builds on.
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the stellar CLI
-        run: scripts/ci/install-tools.sh stellar
-      - name: Build the contracts
-        run: stellar contract build
+      - name: Download the native Wasm built by contracts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-wasm
+          path: target/wasm32v1-none/release
       - name: Print the Wasm hashes
         run: |
           # So a failed listing is not hidden by `tee`
@@ -110,9 +137,29 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
+      - name: Cache the pinned reproducible build image
+        id: repro-image
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/repro-image.tar.gz
+          key: ${{ runner.os }}-repro-image-v1-${{ hashFiles('scripts/reproducible-build/Dockerfile', 'rust-toolchain.toml', 'scripts/ci/install-tools.sh') }}
+      - name: Load the cached build image
+        if: steps.repro-image.outputs.cache-hit == 'true'
+        run: docker load -i "$RUNNER_TEMP/repro-image.tar.gz"
       - name: Build in the container and compare with the build above
-        run:
-          npm run build:reproducible -- --compare "$RUNNER_TEMP/native.sha256"
+        env:
+          CACHE_HIT: ${{ steps.repro-image.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" = true ]; then
+            npm run build:reproducible -- --compare "$RUNNER_TEMP/native.sha256" --image strata-vault-kit-build
+          else
+            npm run build:reproducible -- --compare "$RUNNER_TEMP/native.sha256"
+          fi
+      - name: Save the build image for the cache
+        if: steps.repro-image.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          docker save strata-vault-kit-build | gzip -1 > "$RUNNER_TEMP/repro-image.tar.gz"
 
   js:
     needs: contracts
@@ -124,6 +171,7 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
+          cache: npm
       - run: npm i -g npm@11.7.0
       - run: npm --version
       - run: npm ci
@@ -166,6 +214,22 @@ jobs:
           fi
           gitleaks git --redact --no-banner --log-opts="$RANGE" .
 
+  doc-pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history so pinned commits in docs resolve.
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - name: Install tokei
+        run: scripts/ci/install-tools.sh tokei
+      - name: Check security doc pins, SLOC, and threat-to-test matrix
+        run: node scripts/check-doc-pins.mjs
+
   rust-tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -202,8 +266,8 @@ jobs:
           cargo test --locked -p async-vault -p nav-oracle -p sep40-feed --features upgrade_wasm with_wasm 2>&1 | tee upgrade-tests.log
           scripts/ci/check-tests-ran.sh upgrade-tests.log test::upgrade::with_wasm test::governance::with_wasm test::timelock::with_wasm
 
-  network:
-    needs: changes
+  network-scaffold:
+    needs: [changes, contracts]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -213,12 +277,11 @@ jobs:
       # In the background, so the steps up to "Wait for the local network" run while it boots.
       - name: Start Stellar local network
         run: scripts/ci/local-network.sh start
-
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
+          cache: npm
       - run: npm i -g npm@11.7.0
-      - run: npm --version
       - run: npm ci
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -226,13 +289,6 @@ jobs:
       - run: sudo scripts/ci/apt-install.sh libudev-dev libdbus-1-dev pkg-config
       - name: Install the stellar CLI and stellar-scaffold
         run: scripts/ci/install-tools.sh stellar stellar-scaffold
-      # The same cargo build Scaffold runs, so its build below reuses the Wasm.
-      - name: Build the contracts
-        run: stellar contract build
-      - name: Build the vault without the wind-down minimum
-        run:
-          CARGO_TARGET_DIR=target/short-wind-down stellar contract build
-          --package async-vault --features short_wind_down
       - name: Read the Playwright version
         id: playwright
         run: |
@@ -253,7 +309,6 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
         working-directory: e2e
-
       - name: Wait for the local network
         timeout-minutes: 12
         run: scripts/ci/local-network.sh wait
@@ -326,20 +381,67 @@ jobs:
       - name: Run smoke tests
         run: npx playwright test
         working-directory: e2e
+
+  network-happy-path:
+    needs: [changes, contracts]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      HARNESS_NETWORK: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Stellar local network
+        run: scripts/ci/local-network.sh start
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm i -g npm@11.7.0
+      - run: npm ci
+      - run: sudo scripts/ci/apt-install.sh libudev-dev libdbus-1-dev pkg-config
+      - name: Install the stellar CLI
+        run: scripts/ci/install-tools.sh stellar
+      - name: Download the native Wasm
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-wasm
+          path: target/wasm32v1-none/release
+      - name: Download the generated clients
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: clients
+          path: app-lib/clients
+      - name: Read the Playwright version
+        id: playwright
+        run: |
+          VERSION=$(jq -r '.packages["node_modules/playwright-core"].version' package-lock.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browser
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key:
+            ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+      - name: Install Playwright browser
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Install Playwright's system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+        working-directory: e2e
+      - name: Wait for the local network
+        timeout-minutes: 12
+        run: scripts/ci/local-network.sh wait
       - name: Deploy the vault set to the local network
         run: npm run deploy -w scripts/harness
-        env:
-          HARNESS_NETWORK: local
       - name: Run the vault happy path on the local network
         run: npm run test:happy-path -w scripts/harness
-        env:
-          HARNESS_NETWORK: local
       - name: Read the share price through SEP-40 on the local network
         run: npm run test:sep40 -w scripts/harness
-        env:
-          HARNESS_NETWORK: local
-      # The scaffold's aliases name the contracts it deployed with every setup
-      # open; the harness's set is wired, closed and priced.
       - name: Point the app at the vault set the harness deployed
         run: |
           RPC=http://localhost:8000/rpc
@@ -362,31 +464,116 @@ jobs:
         env:
           E2E_DEPLOYMENT:
             ${{ github.workspace }}/scripts/harness/deployed.local.json
-      - name: Run the vault guards on the local network
-        run: npm run test:guards -w scripts/harness
-        env:
-          HARNESS_NETWORK: local
-      - name: Run a wind-down on a throwaway vault on the local network
-        run: npm run test:wind-down -w scripts/harness
-        env:
-          HARNESS_NETWORK: local
-      - name: Hand a throwaway set over to an owner key on the local network
-        run: npm run test:handover -w scripts/harness
-        env:
-          HARNESS_NETWORK: local
       - name: Keep the harness report when it fails
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: harness-runs
+          name: harness-runs-happy-path
+          path: scripts/harness/runs/
+          if-no-files-found: ignore
+
+  network-guards:
+    needs: [changes, contracts]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      HARNESS_NETWORK: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Stellar local network
+        run: scripts/ci/local-network.sh start
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm i -g npm@11.7.0
+      - run: npm ci
+      - run: sudo scripts/ci/apt-install.sh libudev-dev libdbus-1-dev pkg-config
+      - name: Install the stellar CLI
+        run: scripts/ci/install-tools.sh stellar
+      - name: Download the native Wasm
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-wasm
+          path: target/wasm32v1-none/release
+      - name: Download the generated clients
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: clients
+          path: app-lib/clients
+      - name: Wait for the local network
+        timeout-minutes: 12
+        run: scripts/ci/local-network.sh wait
+      - name: Deploy the vault set to the local network
+        run: npm run deploy -w scripts/harness
+      - name: Run the vault guards on the local network
+        run: npm run test:guards -w scripts/harness
+      - name: Keep the harness report when it fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harness-runs-guards
+          path: scripts/harness/runs/
+          if-no-files-found: ignore
+
+  network-lifecycle:
+    needs: [changes, contracts]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      HARNESS_NETWORK: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start Stellar local network
+        run: scripts/ci/local-network.sh start
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm i -g npm@11.7.0
+      - run: npm ci
+      - run: sudo scripts/ci/apt-install.sh libudev-dev libdbus-1-dev pkg-config
+      - name: Install the stellar CLI
+        run: scripts/ci/install-tools.sh stellar
+      - name: Download the native Wasm
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-wasm
+          path: target/wasm32v1-none/release
+      - name: Download the vault without the wind-down minimum
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: short-wind-down-wasm
+          path: target/short-wind-down/wasm32v1-none/release
+      - name: Download the generated clients
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: clients
+          path: app-lib/clients
+      - name: Wait for the local network
+        timeout-minutes: 12
+        run: scripts/ci/local-network.sh wait
+      - name: Run a wind-down on a throwaway vault on the local network
+        run: npm run test:wind-down -w scripts/harness
+      - name: Hand a throwaway set over to an owner key on the local network
+        run: npm run test:handover -w scripts/harness
+      - name: Keep the harness report when it fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: harness-runs-lifecycle
           path: scripts/harness/runs/
           if-no-files-found: ignore
 
   # Each entry deploys on a local network of its own under one named
-  # configuration (docs/TESTING.md). The network job runs the default
+  # configuration (docs/TESTING.md). The network jobs run the default
   # configuration's other scenarios.
   configurations:
-    needs: changes
+    needs: [changes, contracts]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
@@ -410,32 +597,31 @@ jobs:
       # In the background, so the steps up to "Wait for the local network" run while it boots.
       - name: Start Stellar local network
         run: scripts/ci/local-network.sh start
-
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
+          cache: npm
       - run: npm i -g npm@11.7.0
       - run: npm ci
-      # The action keys a cache by job id, which every matrix entry shares.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          cache-bin: "false"
-          key: ${{ matrix.configuration }}
       - run: sudo scripts/ci/apt-install.sh libudev-dev libdbus-1-dev pkg-config
       - name: Install the stellar CLI
         run: scripts/ci/install-tools.sh stellar
-      - name: Build the contracts
-        run: stellar contract build
-      - name: Build the vault without the wind-down minimum
+      - name: Download the native Wasm
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-wasm
+          path: target/wasm32v1-none/release
+      - name: Download the vault without the wind-down minimum
         if: contains(matrix.scenarios, 'test:wind-down')
-        run:
-          CARGO_TARGET_DIR=target/short-wind-down stellar contract build
-          --package async-vault --features short_wind_down
-      # The harness imports the clients when it starts, before its deploy
-      # writes them; the network job gets them from its Scaffold build.
-      - name: Generate the TypeScript clients from the Wasm
-        run: npm run build:clients
-
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: short-wind-down-wasm
+          path: target/short-wind-down/wasm32v1-none/release
+      - name: Download the generated clients
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: clients
+          path: app-lib/clients
       - name: Wait for the local network
         timeout-minutes: 12
         run: scripts/ci/local-network.sh wait
@@ -480,23 +666,7 @@ jobs:
           arguments: --locked
           command: check
 
-  doc-pins:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Full history so pinned commits in docs resolve.
-          fetch-depth: 0
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-      - name: Install tokei
-        run: scripts/ci/install-tools.sh tokei
-      - name: Check security doc pins, SLOC, and threat-to-test matrix
-        run: node scripts/check-doc-pins.mjs
-
-  # The check branch protection requires. Rust, network and configurations skip only for docs; secret-scan and doc-pins always run.
+  # The check branch protection requires. Rust, network and configurations skip only for docs; wasm-hashes skips only when no Wasm input changes; secret-scan and doc-pins always run.
   build:
     if: always()
     needs:
@@ -509,7 +679,10 @@ jobs:
         doc-pins,
         rust-tests,
         rust-checks,
-        network,
+        network-scaffold,
+        network-happy-path,
+        network-guards,
+        network-lifecycle,
         configurations,
       ]
     runs-on: ubuntu-latest
@@ -517,6 +690,7 @@ jobs:
       - name: Check the results
         env:
           CODE: ${{ needs.changes.outputs.code }}
+          WASM: ${{ needs.changes.outputs.wasm }}
           CHANGES: ${{ needs.changes.result }}
           CONTRACTS: ${{ needs.contracts.result }}
           WASM_HASHES: ${{ needs.wasm-hashes.result }}
@@ -526,12 +700,18 @@ jobs:
           DOC_PINS: ${{ needs.doc-pins.result }}
           RUST_TESTS: ${{ needs.rust-tests.result }}
           RUST_CHECKS: ${{ needs.rust-checks.result }}
-          NETWORK: ${{ needs.network.result }}
+          NETWORK_SCAFFOLD: ${{ needs.network-scaffold.result }}
+          NETWORK_HAPPY_PATH: ${{ needs.network-happy-path.result }}
+          NETWORK_GUARDS: ${{ needs.network-guards.result }}
+          NETWORK_LIFECYCLE: ${{ needs.network-lifecycle.result }}
           CONFIGURATIONS: ${{ needs.configurations.result }}
         run: |
-          echo "changes=$CHANGES contracts=$CONTRACTS wasm-hashes=$WASM_HASHES js=$JS event=$EVENT secret-scan=$SECRET_SCAN doc-pins=$DOC_PINS rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network=$NETWORK configurations=$CONFIGURATIONS code=$CODE"
+          echo "changes=$CHANGES contracts=$CONTRACTS wasm-hashes=$WASM_HASHES js=$JS event=$EVENT secret-scan=$SECRET_SCAN doc-pins=$DOC_PINS rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network-scaffold=$NETWORK_SCAFFOLD network-happy-path=$NETWORK_HAPPY_PATH network-guards=$NETWORK_GUARDS network-lifecycle=$NETWORK_LIFECYCLE configurations=$CONFIGURATIONS code=$CODE wasm=$WASM"
           [ "$CHANGES" = success ] && [ "$CONTRACTS" = success ] && [ "$JS" = success ] || exit 1
           [ "$SECRET_SCAN" = success ] && [ "$DOC_PINS" = success ] || exit 1
           if [ "$CODE" != false ]; then
-            [ "$WASM_HASHES" = success ] && [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK" = success ] && [ "$CONFIGURATIONS" = success ] || exit 1
+            [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK_SCAFFOLD" = success ] && [ "$NETWORK_HAPPY_PATH" = success ] && [ "$NETWORK_GUARDS" = success ] && [ "$NETWORK_LIFECYCLE" = success ] && [ "$CONFIGURATIONS" = success ] || exit 1
+          fi
+          if [ "$WASM" != false ]; then
+            [ "$WASM_HASHES" = success ] || exit 1
           fi

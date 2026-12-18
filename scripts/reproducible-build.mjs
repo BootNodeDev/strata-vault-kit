@@ -21,7 +21,7 @@ import {
 	wasmHashes,
 } from "./lib/wasm-hashes.mjs"
 
-const USAGE = `usage: npm run build:reproducible -- [--compare <file> [--install]]
+const USAGE = `usage: npm run build:reproducible -- [--compare <file> [--install]] [--image <tag>]
 
 Builds the checked-out commit's contracts in a pinned Linux x86_64 container,
 the way CI builds them, and prints the SHA-256 of each Wasm file. Needs git
@@ -32,7 +32,9 @@ and Docker. Uncommitted changes are left out.
                     such as the one CI prints, and exit 1 on any difference
   --install         when every file equals <file>, copy the Wasm into
                     target/wasm32v1-none/release, where the deploy uploads
-                    from, and record the comparison there`
+                    from, and record the comparison there
+  --image <tag>     reuse an already-built container image instead of
+                    rebuilding the Dockerfile (for cached CI runs)`
 
 const IMAGE = "strata-vault-kit-build"
 const PLATFORM = "linux/amd64"
@@ -52,6 +54,7 @@ function options() {
 			options: {
 				compare: { type: "string" },
 				install: { type: "boolean", default: false },
+				image: { type: "string" },
 				help: { type: "boolean", default: false },
 			},
 		})
@@ -188,10 +191,10 @@ function compare(built, file, expected) {
 }
 
 function main() {
-	const { compare: file, install } = options()
+	const { compare: file, install, image } = options()
 	const expected = file === undefined ? undefined : expectedHashes(file)
 	const commit = sourceCommit()
-	const built = buildContracts(buildImage())
+	const built = buildContracts(image ?? buildImage())
 	process.stdout.write(formatHashes(built))
 	console.error("the Wasm files are in target/reproducible")
 	if (expected === undefined) return 0
