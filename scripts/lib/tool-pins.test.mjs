@@ -24,6 +24,7 @@ describe("the installer's pins", () => {
 			"scripts/ci/install-tools.sh stellar stellar-scaffold",
 		)
 		expect(workflow).toContain("scripts/ci/install-tools.sh gitleaks")
+		expect(workflow).toContain("scripts/ci/install-tools.sh tokei")
 	})
 
 	it("the build container is pinned and installs the CLI through the checked installer", () => {
