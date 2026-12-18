@@ -11,6 +11,7 @@
     "format:check": "prettier . --check",
     "build:clients": "npm run build:clients -w scripts/harness",
     "build:reproducible": "node scripts/reproducible-build.mjs",
+    "check:docs": "node scripts/check-doc-pins.mjs",
     "seed": "npm run seed -w scripts/harness --",
     "pretest": "node scripts/clients-guard.mjs && node scripts/generate-addresses.mjs",
     "test": "vitest run",
