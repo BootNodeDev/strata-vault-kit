@@ -50,7 +50,7 @@ jobs:
                 *) code=true ;;
               esac
               case "$path" in
-                contracts/* | crates/* | examples/* | Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/* | scripts/ci/install-tools.sh | scripts/reproducible-build.mjs | scripts/reproducible-build/* | .github/workflows/build.yml)
+                contracts/* | crates/* | examples/* | Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/* | package.json | scripts/ci/install-tools.sh | scripts/lib/wasm-hashes.mjs | scripts/reproducible-build.mjs | scripts/reproducible-build/* | .github/workflows/build.yml)
                   wasm=true
                   ;;
               esac
@@ -142,10 +142,17 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/repro-image.tar.gz
-          key: ${{ runner.os }}-repro-image-v1-${{ hashFiles('scripts/reproducible-build/Dockerfile', 'rust-toolchain.toml', 'scripts/ci/install-tools.sh') }}
+          key:
+            ${{ runner.os }}-repro-image-v1-${{
+            hashFiles('scripts/reproducible-build/Dockerfile',
+            'rust-toolchain.toml', 'scripts/ci/install-tools.sh') }}
       - name: Load the cached build image
         if: steps.repro-image.outputs.cache-hit == 'true'
         run: docker load -i "$RUNNER_TEMP/repro-image.tar.gz"
+      # On a cache hit, the container check reuses the cached base image instead
+      # of rebuilding from the Dockerfile; the cache key hashes the Dockerfile,
+      # rust-toolchain.toml, and install-tools.sh, and contracts still compile
+      # inside a fresh container with no mounts.
       - name: Build in the container and compare with the build above
         env:
           CACHE_HIT: ${{ steps.repro-image.outputs.cache-hit }}
@@ -381,67 +388,25 @@ jobs:
       - name: Run smoke tests
         run: npx playwright test
         working-directory: e2e
-
-  network-happy-path:
-    needs: [changes, contracts]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    env:
-      HARNESS_NETWORK: local
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Start Stellar local network
-        run: scripts/ci/local-network.sh start
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm i -g npm@11.7.0
-      - run: npm ci
-      - run: sudo scripts/ci/apt-install.sh libudev-dev libdbus-1-dev pkg-config
-      - name: Install the stellar CLI
-        run: scripts/ci/install-tools.sh stellar
       - name: Download the native Wasm
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-wasm
           path: target/wasm32v1-none/release
-      - name: Download the generated clients
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: clients
-          path: app-lib/clients
-      - name: Read the Playwright version
-        id: playwright
-        run: |
-          VERSION=$(jq -r '.packages["node_modules/playwright-core"].version' package-lock.json)
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-      - name: Cache the Playwright browser
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key:
-            ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
-      - name: Install Playwright browser
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-        working-directory: e2e
-      - name: Install Playwright's system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-        working-directory: e2e
-      - name: Wait for the local network
-        timeout-minutes: 12
-        run: scripts/ci/local-network.sh wait
       - name: Deploy the vault set to the local network
         run: npm run deploy -w scripts/harness
+        env:
+          HARNESS_NETWORK: local
       - name: Run the vault happy path on the local network
         run: npm run test:happy-path -w scripts/harness
+        env:
+          HARNESS_NETWORK: local
       - name: Read the share price through SEP-40 on the local network
         run: npm run test:sep40 -w scripts/harness
+        env:
+          HARNESS_NETWORK: local
+      # The scaffold's aliases name the contracts it deployed with every setup
+      # open; the harness's set is wired, closed and priced.
       - name: Point the app at the vault set the harness deployed
         run: |
           RPC=http://localhost:8000/rpc
@@ -468,7 +433,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: harness-runs-happy-path
+          name: harness-runs
           path: scripts/harness/runs/
           if-no-files-found: ignore
 
@@ -680,7 +645,6 @@ jobs:
         rust-tests,
         rust-checks,
         network-scaffold,
-        network-happy-path,
         network-guards,
         network-lifecycle,
         configurations,
@@ -701,16 +665,15 @@ jobs:
           RUST_TESTS: ${{ needs.rust-tests.result }}
           RUST_CHECKS: ${{ needs.rust-checks.result }}
           NETWORK_SCAFFOLD: ${{ needs.network-scaffold.result }}
-          NETWORK_HAPPY_PATH: ${{ needs.network-happy-path.result }}
           NETWORK_GUARDS: ${{ needs.network-guards.result }}
           NETWORK_LIFECYCLE: ${{ needs.network-lifecycle.result }}
           CONFIGURATIONS: ${{ needs.configurations.result }}
         run: |
-          echo "changes=$CHANGES contracts=$CONTRACTS wasm-hashes=$WASM_HASHES js=$JS event=$EVENT secret-scan=$SECRET_SCAN doc-pins=$DOC_PINS rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network-scaffold=$NETWORK_SCAFFOLD network-happy-path=$NETWORK_HAPPY_PATH network-guards=$NETWORK_GUARDS network-lifecycle=$NETWORK_LIFECYCLE configurations=$CONFIGURATIONS code=$CODE wasm=$WASM"
+          echo "changes=$CHANGES contracts=$CONTRACTS wasm-hashes=$WASM_HASHES js=$JS event=$EVENT secret-scan=$SECRET_SCAN doc-pins=$DOC_PINS rust-tests=$RUST_TESTS rust-checks=$RUST_CHECKS network-scaffold=$NETWORK_SCAFFOLD network-guards=$NETWORK_GUARDS network-lifecycle=$NETWORK_LIFECYCLE configurations=$CONFIGURATIONS code=$CODE wasm=$WASM"
           [ "$CHANGES" = success ] && [ "$CONTRACTS" = success ] && [ "$JS" = success ] || exit 1
           [ "$SECRET_SCAN" = success ] && [ "$DOC_PINS" = success ] || exit 1
           if [ "$CODE" != false ]; then
-            [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK_SCAFFOLD" = success ] && [ "$NETWORK_HAPPY_PATH" = success ] && [ "$NETWORK_GUARDS" = success ] && [ "$NETWORK_LIFECYCLE" = success ] && [ "$CONFIGURATIONS" = success ] || exit 1
+            [ "$RUST_TESTS" = success ] && [ "$RUST_CHECKS" = success ] && [ "$NETWORK_SCAFFOLD" = success ] && [ "$NETWORK_GUARDS" = success ] && [ "$NETWORK_LIFECYCLE" = success ] && [ "$CONFIGURATIONS" = success ] || exit 1
           fi
           if [ "$WASM" != false ]; then
             [ "$WASM_HASHES" = success ] || exit 1
