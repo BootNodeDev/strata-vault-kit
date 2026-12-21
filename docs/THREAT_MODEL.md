@@ -8,7 +8,7 @@ test that exercises it.
 
 ## Scope
 
-- **Contracts.** The kit's ten contracts at `tranche-3` commit `c57fd07`:
+- **Contracts.** The kit's ten contracts at `main` commit `f669377`:
   `async-vault`, `share-token`, `nav-oracle`, `sep40-feed` and `compliance`,
   and the identity stack, which is `identity-registry`, `identity-verifier`,
   `claim-topics`, `claim-issuer` and `investor-identity`. Also the shared
@@ -18,9 +18,10 @@ test that exercises it.
   `identity_stack.rs` runs the vault against the real one.
 - **The console**, as far as signing goes: the `/sign` page that collects an
   authority's signatures (R12).
-- **Not the testnet deployment.** The deployment listed in the
-  [README](../README.md) was built from `tranche-3` at `fedb336`. A later
-  change reaches it only through another redeploy.
+- **Not the deployed instances.** The testnet deployment listed in the
+  [README](../README.md) was built from `tranche-3` at `fedb336`, and the
+  mainnet reference deployment from `c253604` (whose `contracts/` and `crates/`
+  match `f669377`). A later change reaches either only through another redeploy.
 
 The design doc
 ([§8.9](./strata-product-and-architecture.md#89-trust-boundaries--failure-modes)),
@@ -2216,8 +2217,10 @@ These are decided, and stated as they stand:
    constructor's four refusals forbid today at construction.
 5. No test signs through a relayer: the kit runs none, and whoever sends a
    transaction pays its fee (R4).
-6. The testnet deployment in the README runs `tranche-3` at `fedb336`; a
-   later change reaches it only through another redeploy ([Scope](#scope)).
+6. The testnet deployment in the README runs `tranche-3` at `fedb336` and the
+   mainnet reference deployment runs `c253604` (same `contracts/` and `crates/`
+   as `f669377`); a later change reaches either only through another redeploy
+   ([Scope](#scope)).
 7. A clawback of the vault's cash by the asset's issuer is a loss of the fund
    that the vault does not assign. While it lasts, the vault refuses by name
    what its balance cannot cover: `EscrowNotCovered` for cancellations and new

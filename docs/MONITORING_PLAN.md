@@ -8,9 +8,9 @@ expires.
 This is a plan, not running alerts. Nothing in the kit watches the chain or
 sends a message today; push alerts are planned after v1
 ([design doc §11](./strata-product-and-architecture.md#11-potential-future-features)).
-Getter, event and entrypoint names are those of the contracts at commit
-`641765d`. The testnet deployment in the [README](../README.md) runs
-`tranche-3` at `fedb336`.
+Getter, event and entrypoint names are those of the contracts at `main` commit
+`f669377`. The testnet deployment in the [README](../README.md) runs
+`tranche-3` at `fedb336`, and the mainnet reference deployment runs `c253604`.
 
 Every threshold below is a default. It depends on the deployment's parameters,
 so set each one from the values in
@@ -466,8 +466,10 @@ lists the powers that act at once.
 
 ### P7. Change applied, cancelled or due
 
-- **Source:** `ChangeApplied` and `ChangeCancelled` on the four contracts and
-  the SEP-40 feed; the `eta` of each entry in `pending_changes()`.
+- **Source:** `ChangeApplied` and `ChangeCancelled` on the vault, the share
+  token, the oracle, the compliance contract, the topics contract, the identity
+  registry, the identity verifier and the SEP-40 feed; the `eta` of each entry
+  in `pending_changes()`.
 - **Threshold:** every applied or cancelled change, and a pending change within
   24 hours of its `eta`.
 - **Severity:** Warning. **Told:** governance.
